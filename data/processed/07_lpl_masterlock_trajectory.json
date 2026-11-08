@@ -12,6 +12,35 @@
     "thickness": 10.0,
     "height": 21.6
   },
+  "workpiece_physics": {
+    "dimensions_mm": {
+      "width": 18.8,
+      "thickness": 10.0,
+      "height": 21.6
+    },
+    "volume_cm3": 4.07,
+    "density_g_cm3": 7.85,
+    "estimated_mass_g": 23.0,
+    "estimated_mass_kg": 0.023,
+    "mass_class": "light_hollow",
+    "inertia_tensor_kg_m2": {
+      "Ixx": 1.09e-06,
+      "Iyy": 1.57e-06,
+      "Izz": 8.7e-07
+    },
+    "min_grip_force_n": 0.28
+  },
+  "anthropometrics": {
+    "palm_breadth_mm": 78.0,
+    "hand_length_mm": 184.0,
+    "is_physiologically_valid": true,
+    "bounds": {
+      "min_length_mm": 150.0,
+      "max_length_mm": 250.0,
+      "min_breadth_mm": 65.0,
+      "max_breadth_mm": 95.0
+    }
+  },
   "frames": [
     {
       "t": 0.0,

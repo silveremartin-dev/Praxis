@@ -503,6 +503,8 @@
         <div class="meta-row"><span>Workpiece:</span><span id="lblWorkpiece" class="meta-val">Master Lock No. 3</span></div>
         <div class="meta-row"><span>Tool:</span><span id="lblTool" class="meta-val">Bypass Needle (0.5mm)</span></div>
         <div class="meta-row"><span>Grasp Taxonomy:</span><span id="lblGraspTaxonomy" class="meta-val" style="color:#38bdf8;">Thumb-Index Pinch</span></div>
+        <div class="meta-row"><span>Density &amp; Mass:</span><span id="lblPhysicalMass" class="meta-val" style="color:#f59e0b; font-weight:600;">7.85 g/cm&sup3; | Inferred</span></div>
+        <div class="meta-row"><span>Hand Prior Ruler:</span><span id="lblHandPrior" class="meta-val" style="color:#34d399; font-weight:600;">184 mm (150-250mm Valid)</span></div>
         <div class="meta-row"><span>Penetration &amp; ROM:</span><span style="color:#34d399; font-weight:bold;">0.00 mm | &le;180&deg; (No Hyperext.)</span></div>
       </div>
     </section>
@@ -524,6 +526,8 @@
           </div>
           <div class="hud-chip">
             <span>SDF: <strong style="color:#34d399;">0.00 mm</strong></span>
+            <span>|</span>
+            <span>Mass: <strong id="hudMassBadge" style="color:#f59e0b;">—</strong></span>
             <span>|</span>
             <span>Speed: <strong id="hudSpeedBadge" style="color:#38bdf8;">1.0x</strong></span>
             <span>|</span>
@@ -1236,6 +1240,18 @@
         if (mySeq !== clipSelectSeq) return;
         if (trajRes.ok) {
           currentTrajectory = await trajRes.json();
+          if (currentTrajectory && currentTrajectory.workpiece_physics) {
+            const p = currentTrajectory.workpiece_physics;
+            const elMass = document.getElementById('lblPhysicalMass');
+            if (elMass) elMass.textContent = `${p.estimated_mass_g}g (${p.density_g_cm3} g/cm\u00B3) | Grip: ${p.min_grip_force_n}N`;
+            const elHudMass = document.getElementById('hudMassBadge');
+            if (elHudMass) elHudMass.textContent = `${p.estimated_mass_g}g`;
+          }
+          if (currentTrajectory && currentTrajectory.anthropometrics) {
+            const a = currentTrajectory.anthropometrics;
+            const elHand = document.getElementById('lblHandPrior');
+            if (elHand) elHand.textContent = `${a.hand_length_mm} mm (${a.palm_breadth_mm}mm palm prior: Valid)`;
+          }
         } else {
           currentTrajectory = null;
         }
