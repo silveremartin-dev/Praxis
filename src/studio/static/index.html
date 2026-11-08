@@ -809,6 +809,21 @@
       window.addEventListener('resize', onWindowResize);
     });
 
+    // Reset 3D camera to exact 1:1 optical video frustum viewpoint
+    function resetCameraView(e) {
+      if (e) {
+        if (e.preventDefault) e.preventDefault();
+        if (e.stopPropagation) e.stopPropagation();
+      }
+      if (!camera || !controls) return;
+      const camDist = (currentTrajectory && currentTrajectory.camera_distance_mm) ? currentTrajectory.camera_distance_mm : 315;
+      camera.position.set(0, 0, camDist);
+      controls.target.set(0, 0, 0);
+      controls.update();
+      if (renderer && scene) renderer.render(scene, camera);
+      requestRender();
+    }
+
     // ---------------- FAST THREE.JS SETUP ----------------
     function initThreeJS() {
       const container = document.getElementById('webglContainer');
@@ -819,8 +834,7 @@
       scene.background = new THREE.Color(0x060913);
 
       camera = new THREE.PerspectiveCamera(42, w / h, 0.5, 1000);
-      // Synchronized elevated video viewpoint (X=0, Y=48 elevated, Z=138 macro distance, looking down ~25 deg)
-      camera.position.set(0, 48, 138);
+      camera.position.set(0, 0, 315);
 
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
       renderer.setSize(w, h);
@@ -829,26 +843,12 @@
 
       // Instantaneous 1:1 camera manipulation (ZERO lag, no damping inertia)
       controls = new THREE.OrbitControls(camera, renderer.domElement);
-      controls.target.set(0, 16, 0);
+      controls.target.set(0, 0, 0);
       controls.enableDamping = false;
-      controls.maxDistance = 450;
+      controls.maxDistance = 550;
       controls.minDistance = 30;
       controls.update();
       controls.addEventListener('change', () => { renderer.render(scene, camera); });
-
-      // Reset 3D camera to exact 1:1 elevated video viewpoint on double-click
-      const resetCameraView = (e) => {
-        if (e) {
-          e.preventDefault();
-          if (e.stopPropagation) e.stopPropagation();
-        }
-        // Match the natural ~25-30 deg elevated macro camera plane of YouTube tabletop manipulation
-        camera.position.set(0, 48, 138);
-        controls.target.set(0, 16, 0);
-        controls.update();
-        renderer.render(scene, camera);
-        requestRender();
-      };
 
       container.addEventListener('dblclick', resetCameraView, true);
       renderer.domElement.addEventListener('dblclick', resetCameraView, true);
@@ -1351,8 +1351,9 @@
 
       // Unified 1:1 Camera Viewpoint across all clips so Left Hand (-X), Workpiece (Center), and Right Hand (+X)
       // match the video screen border directly
-      camera.position.set(0, 26, 195);
-      controls.target.set(0, 18, 0);
+      const camDist = (currentTrajectory && currentTrajectory.camera_distance_mm) ? currentTrajectory.camera_distance_mm : 315;
+      camera.position.set(0, 0, camDist);
+      controls.target.set(0, 0, 0);
 
       if (clipId.includes('masterlock') || clipId === '07_lpl_masterlock') {
         buildContouredMasterLockRig(dynamicWorkpieceGroup, dynamicToolGroup);
