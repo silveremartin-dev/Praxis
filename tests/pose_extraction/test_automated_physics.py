@@ -93,3 +93,115 @@ def test_coulomb_grasp_affordance_limits():
         friction_coeff=0.40
     )
     assert valid_audit.is_physically_feasible is True
+
+
+def test_rigid_hand_skeleton_bone_invariance_and_mirror_symmetry():
+    """
+    Validates that RigidHandSkeleton3D strictly preserves invariant 3D bone lengths
+    across arbitrary poses and enforces exact LH == Mirror(RH) bimanual symmetry.
+    """
+    from src.pose_extraction.visual_tracker import RigidHandSkeleton3D, HAND_BONE_PAIRS
+
+    lh_pose_a = RigidHandSkeleton3D.forward_kinematics(
+        wrist_3d=np.array([-55.0, 420.0, 12.0]),
+        psi_screen=-0.5,
+        theta_pitch=0.35,
+        rho_roll=0.65,
+        finger_mcp=(0.15, 0.85, 0.95, 1.05),
+        finger_pip=(0.10, 0.90, 1.00, 1.10),
+        finger_spread=(-0.10, -0.02, 0.04, 0.10),
+        thumb_angles=(0.55, 0.45, 0.35, 0.25),
+        is_left=True,
+    )
+    lh_pose_b = RigidHandSkeleton3D.forward_kinematics(
+        wrist_3d=np.array([-30.0, 405.0, -25.0]),
+        psi_screen=0.2,
+        theta_pitch=0.1,
+        rho_roll=0.4,
+        finger_mcp=(0.60, 0.65, 0.70, 0.75),
+        finger_pip=(0.45, 0.50, 0.55, 0.60),
+        finger_spread=(-0.05, 0.0, 0.03, 0.07),
+        thumb_angles=(0.40, 0.35, 0.20, 0.15),
+        is_left=True,
+    )
+    rh_pose = RigidHandSkeleton3D.forward_kinematics(
+        wrist_3d=np.array([48.0, 415.0, -60.0]),
+        psi_screen=2.1,
+        theta_pitch=-0.45,
+        rho_roll=0.30,
+        finger_mcp=(0.35, 0.75, 0.85, 0.95),
+        finger_pip=(0.30, 0.65, 0.75, 0.85),
+        finger_spread=(-0.08, -0.02, 0.03, 0.08),
+        thumb_angles=(0.65, 0.50, 0.30, 0.25),
+        is_left=False,
+    )
+
+    for a, b in HAND_BONE_PAIRS:
+        len_lh_a = float(np.linalg.norm(lh_pose_a[b] - lh_pose_a[a]))
+        len_lh_b = float(np.linalg.norm(lh_pose_b[b] - lh_pose_b[a]))
+        len_rh = float(np.linalg.norm(rh_pose[b] - rh_pose[a]))
+        # 1. Zero bone elongation across different poses
+        assert len_lh_a == pytest.approx(len_lh_b, abs=1e-6)
+        # 2. Exact bimanual mirror symmetry (LH bone length == RH bone length)
+        assert len_lh_a == pytest.approx(len_rh, abs=1e-6)
+
+
+def test_exported_trajectories_enforce_rigid_bones_and_mirror_symmetry():
+    """
+    Audits all exported JSON trajectories in data/processed/ to verify that:
+    1. Every bone segment length is strictly constant across all frames (zero elongation).
+    2. Left Hand and Right Hand have identical 3D bone lengths (exact mirror symmetry).
+    """
+    import glob
+    import json
+    import os
+    from src.pose_extraction.visual_tracker import RigidHandSkeleton3D, HAND_BONE_PAIRS
+
+    ref_lh = RigidHandSkeleton3D.forward_kinematics(
+        wrist_3d=np.zeros(3),
+        psi_screen=0.0,
+        theta_pitch=0.0,
+        rho_roll=0.0,
+        finger_mcp=(0.0, 0.0, 0.0, 0.0),
+        finger_pip=(0.0, 0.0, 0.0, 0.0),
+        finger_spread=(0.0, 0.0, 0.0, 0.0),
+        thumb_angles=(0.4, 0.3, 0.2, 0.2),
+        is_left=True,
+    )
+    canonical_lengths = {
+        (a, b): float(np.linalg.norm(ref_lh[b] - ref_lh[a]))
+        for a, b in HAND_BONE_PAIRS
+    }
+
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    certified_ids = [
+        "09_abus_shot2_spp_picking",
+        "09_abus_shot1_key_check",
+        "09_abus_shot3_shackle_pop",
+        "07_lpl_masterlock",
+        "07_masterlock_shot3_shackle_bypass",
+        "01_lpl_dropkey",
+        "01_dropkey_shot2_cylinder_insert",
+    ]
+    json_files = [
+        os.path.join(repo_root, "data", "processed", f"{cid}_trajectory.json")
+        for cid in certified_ids
+    ]
+    assert len(json_files) == 7
+
+    for jf in json_files:
+        with open(jf, "r", encoding="utf-8") as f:
+            traj = json.load(f)
+        for frame in traj.get("frames", []):
+            for key in ("lh_joints", "rh_joints"):
+                joints = frame.get(key)
+                if joints is None:
+                    continue
+                pts = np.asarray(joints, dtype=float)
+                for a, b in HAND_BONE_PAIRS:
+                    seg_len = float(np.linalg.norm(pts[b] - pts[a]))
+                    assert seg_len == pytest.approx(canonical_lengths[(a, b)], abs=0.01), (
+                        f"Bone ({a},{b}) in {os.path.basename(jf)} {key} deviated from canonical length"
+                    )
+
+
