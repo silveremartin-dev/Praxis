@@ -29,14 +29,14 @@ SCENES_CONFIG = [
         "frame_sec": 4.0
     },
     {
-        "id": "05_watch_zodiac",
-        "title": "Wristwatch Revival - Chronograph Gear Micro-Extraction",
-        "clip_mp4": "data/clips/05_Watch_Zodiac_f8NFSwb6VQ8_clip_595s_608s.mp4",
-        "obj_path": "data/processed/05_watch_zodiac_scene_3d.obj",
-        "elev": 35,
-        "azim": -45,
-        "face_color": "#e6b800",
-        "frame_sec": 6.5
+        "id": "09_abus_shot2_spp_picking",
+        "title": "LockPickingLawyer - Abus 80TI/40 Single-Pin Picking",
+        "clip_mp4": "data/clips/09_abus_shot2_spp_picking.mp4",
+        "obj_path": "data/processed/07_lpl_masterlock_scene_3d.obj",
+        "elev": 25,
+        "azim": -60,
+        "face_color": "#a855f7",
+        "frame_sec": 12.0
     },
     {
         "id": "06_singer_sewingmachine",
