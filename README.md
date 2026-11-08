@@ -8,6 +8,8 @@ Automated data-engineering engine transforming monocular in-the-wild web videos 
 > - **Biocompatible Metric Scale Grounding**: The adult human hand serves as the universal metric ruler (palm breadth $\approx 78\text{ mm}$, hand length $[150, 250]\text{ mm}$), calibrating pixels to metric millimeters automatically without manual markers.
 > - **Direct Video-Driven Kinematics**: Hand positions $(X, Z)$ are directly projected from observed video centroids $(u_t, v_t)$ frame-by-frame, guaranteeing that visual movement in the video translates to exact spatial displacement in 3D.
 > - **Dynamic Physical Grounding & Material Variance**: Workpiece dimensions and physical dynamics (volumetric mass, inertia tensors, Coulomb grip forces) are computed from authentic material densities ($\rho_{\text{steel}} \approx 7.85\text{ g/cm}^3$, $\rho_{\text{titalium}} \approx 2.85\text{ g/cm}^3$, $\rho_{\text{brass}} \approx 8.4\text{ g/cm}^3$, $\rho_{\text{polymer}} \approx 1.15\text{ g/cm}^3$)—eliminating synthetic constant clamps and ensuring genuine physical variance across all demonstrations.
+> - **Web Physical Grounding & Dual-Calibration**: Queries manufacturer catalogs and web specs (mass in grams, dimensions in mm) to ground CAD models and cross-validate visual bounding boxes alongside the biological hand ruler.
+> - **1:1 Video-to-3D Superposition Mode**: Direct visual overlay of the extracted 21-joint skeleton onto video frames with adjustable opacity, certifying zero-drift frame-by-frame alignment.
 > - **Zero-Phantom Mandate**: Hands are only rendered when visually detected. When hands exit the camera plane, the 3D rig hides automatically, preventing phantom manipulations.
 
 ---
@@ -28,7 +30,9 @@ Then navigate to **`http://localhost:8000`** in any modern web browser.
 
 ### Features of Praxis Studio:
 1. **Synchronized Video & 3D Scrubber**: Plays demonstrated YouTube MP4 clips alongside interactive Three.js 3D meshes with synchronized timeline scrubbing and frame-by-frame stepping (-1f / +1f).
-2. **Slow-Motion Inspection (0.1x)**: Toggle 1/10x speed playback to audit micro-movements, contact points, and tool articulation in high precision.
+2. **1:1 Video-to-3D Superposition Mode**: Superimposes the extracted 21-joint anatomical skeleton (LH cyan, RH emerald, workpiece ruby anchor) directly over the video frames via HTML5 Canvas with adjustable opacity (10%-100%) and 3D Viewport Video Backdrop (`THREE.VideoTexture`) to visually certify pixel-perfect tracking.
+3. **Automated Web Physical Grounding**: Integrates `WebObjectPhysicalSpecsResolver` to query manufacturer specifications (dimensions in mm, mass in g, material density), displaying validation audit cards directly in the studio.
+4. **Slow-Motion Inspection (0.1x)**: Toggle 1/10x speed playback to audit micro-movements, contact points, and tool articulation in high precision.
 3. **Automated Video Quality Auditor & Yield Gate**: Evaluates input videos on single-shot continuity (0 cuts), bimanual hand-to-wrist presence, and compact single-object interaction, assigning objective Quality Scores (0-100) and Grades (`A+`, `A`, `B`, `REJECTED`).
 4. **Dynamic Workpiece Sizing from Visual Gap**: Dynamically bounds object metric dimensions ($D_x \le 0.75 \times \text{gap}_{\text{mm}}$) from the visually measured inter-hand interaction gap, guaranteeing workpieces are realistically proportioned and never oversized.
 5. **Dense Optical Flow & Temporal Dynamics**: Uses Farneback dense optical flow fields $(\dot{u}, \dot{v})$ across sequential frames to extract continuous velocity $\vec{v}(t)$ and acceleration $\vec{a}(t)$ curves, maintaining kinematic momentum and occlusion memory when fingers pass behind workpieces.

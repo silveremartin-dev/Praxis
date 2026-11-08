@@ -12,8 +12,10 @@
 >    In every video frame, the 3D reconstructed hands (LH, RH) MUST follow the true pixel trajectory $(u_t, v_t)$ of the hands in the video. Static hardcoded coordinate offsets, identical copy-pasted masses, or sluggish frozen rigs are STRICTLY FORBIDDEN.
 > 3. **Physical Object Properties from Volumetric Density**:
 >    Workpieces and tools have distinct physical realities. Their dimensions are bounded by hand grasp affordances, and their masses ($m = V \times \rho$) must reflect actual object specifications (e.g. Master Lock $\approx 195\text{ g}$, Abus 80TI/40 $\approx 175\text{ g}$, Drop Key $\approx 47\text{ g}$), never clamped identical constants.
-> 4. **1:1 Visual-to-3D Alignment**:
->    When viewing the 3D digital twin alongside the video, the hands in 3D space MUST match the movements, approaches, tools, and gestures seen on screen in exact temporal and spatial synchrony.
+> 4. **1:1 Visual-to-3D Alignment & Superposition**:
+>    When viewing the 3D digital twin alongside the video, the hands in 3D space MUST match the movements, approaches, tools, and gestures seen on screen in exact temporal and spatial synchrony. Praxis Studio must support an interactive 1:1 Video/3D Superposition Mode with normalized 2D screen projections ($u_t, v_t$) rendering the 21-joint skeleton and affordances directly over the video frames.
+> 5. **Web Physical Grounding & Dual-Calibration Constraint**:
+>    For every manipulated object in video demonstrations, the pipeline must query and resolve verified manufacturer physical specifications (model, dimensions in mm, mass in grams, material density $\rho$). These web-grounded physical priors cross-validate visual bounding boxes and anchor simulation physics alongside the universal biocompatible hand ruler.
 
 ---
 
@@ -185,7 +187,14 @@ Tabletop hand manipulation recorded in fixed camera views operates under strict 
   - `PALMAR_CRADLE` (palm cupping from below): Normal reaction directly opposes gravity ($R_z \ge m g$), supporting payloads up to $8.0\text{ kg}$.
   - `POWER_WRAP`: Full cylindrical grasp with $F_N \le 350\text{ N}$, payload up to $5.0\text{ kg}$.
 
-### 4. The 3-Method Robot Exploitation Architecture
+### 4. Web Physical Grounding & Dual-Calibration Architecture
+* **Web Manufacturer Ground Truth**: Handled via `WebObjectPhysicalSpecsResolver` (`src/ingestion/object_specs_resolver.py`), which resolves manufacturer model numbers, dimensions ($L \times W \times H$), volumetric mass $m$, and material density $\rho$ directly from structured video queries.
+* **Dual-Calibration Principle**:
+  1. Primary metric scale is calibrated via the universal biological hand ruler ($L_{\text{hand}} \approx 184\text{ mm}$).
+  2. Manipulated workpiece bounding boxes and interaction gaps are cross-validated against manufacturer CAD ground truth ($|\Delta \text{dim}| \le 20\text{ mm}$, relative error $< 25\%$).
+* **1:1 2D Screen Overlay Serialization**: Trajectory frames serialize both 3D metric joints $(X_k, Y_k, Z_k)$ and normalized 2D screen projections $(u_k/W, v_k/H)$ for all 21 joints, enabling pixel-perfect overlay rendering on real video frames without perspective drift.
+
+### 5. The 3-Method Robot Exploitation Architecture
 Praxis feeds physical manipulation data into modern robot imitation learning (LeRobot, ACT, Diffusion Policy, OpenVLA) using three complementary strategies:
 1. **Method 1: Automated Curation Filter Gate (Yield Filter)**:
    Discards 100% of non-physical demonstrations (speed > 2.0 m/s, penetration > 1.0 mm, unfeasible grasps), ensuring foundation models never learn from non-physical artifacts.

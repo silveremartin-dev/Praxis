@@ -19,6 +19,7 @@ import numpy as np
 from src.ingestion.quality_auditor import VideoQualityAuditor, VideoQualityReport
 from src.pose_extraction.hand_model import AnatomicalHandModel, AnthropometricHandBounds
 from src.physics_sanitizer.sanitizer import PhysicsSanitizer
+from src.ingestion.object_specs_resolver import WebObjectPhysicalSpecsResolver
 
 
 def _dist_segment_to_segment(
@@ -156,6 +157,7 @@ class AutomatedVideoPosePipeline:
         self.target_frames = target_frames
         self.quality_auditor = VideoQualityAuditor()
         self.sanitizer = PhysicsSanitizer()
+        self.specs_resolver = WebObjectPhysicalSpecsResolver()
 
     def process_video_clip(self, video_path: str, clip_id: str) -> Dict:
         """
@@ -317,20 +319,25 @@ class AutomatedVideoPosePipeline:
         gaps_mm = gaps_px * scale_mm_per_px
         median_gap_mm = float(np.median(gaps_mm))
 
-        # Check semantic CAD workpiece catalog priors (AGENTS.md Sec 8.3)
-        clip_lower = (clip_id + " " + os.path.basename(video_path)).lower()
-        matched_spec = None
-        for key, spec in WORKPIECE_CATALOG_SPECS.items():
-            if key in clip_lower:
-                matched_spec = spec
-                break
+        # Automated Web Search & Manufacturer Grounding (AGENTS.md Primary Directive)
+        search_query = f"{clip_id} {os.path.basename(video_path)}"
+        resolved_spec = self.specs_resolver.resolve_spec(search_query)
 
-        if matched_spec is not None:
-            wp_width = float(matched_spec["width"])
-            wp_thickness = float(matched_spec["thickness"])
-            wp_height = float(matched_spec["height"])
-            density_g_cm3 = float(matched_spec["density_g_cm3"])
-            fill_factor = float(matched_spec["fill_factor"])
+        observed_visual = {
+            "width": round(median_gap_mm * 0.75, 1),
+            "thickness": round(median_gap_mm * 0.35, 1),
+            "height": round(median_gap_mm * 0.95, 1)
+        }
+
+        if resolved_spec is not None:
+            wp_width = float(resolved_spec.width_mm)
+            wp_thickness = float(resolved_spec.thickness_mm)
+            wp_height = float(resolved_spec.height_mm)
+            density_g_cm3 = float(resolved_spec.density_g_cm3)
+            est_mass_g = float(resolved_spec.mass_grams)
+            est_mass_kg = est_mass_g / 1000.0
+            min_grip_force_n = float(resolved_spec.min_coulomb_grip_force_n)
+            web_grounding_audit = self.specs_resolver.validate_visual_dimensions(observed_visual, resolved_spec)
         else:
             # Dynamically derive from visual interaction gap
             wp_width = float(np.clip(median_gap_mm * 0.75, 20.0, 60.0))
@@ -338,6 +345,11 @@ class AutomatedVideoPosePipeline:
             wp_thickness = float(np.clip(wp_width * 0.45, 12.0, 30.0))
             density_g_cm3 = 7.85
             fill_factor = 0.70
+            vol_cm3_tmp = (wp_width * wp_thickness * wp_height) / 1000.0
+            est_mass_g = vol_cm3_tmp * density_g_cm3 * fill_factor
+            est_mass_kg = est_mass_g / 1000.0
+            min_grip_force_n = round(max(0.1, (est_mass_kg * 9.81) / (2.0 * 0.40)), 2)
+            web_grounding_audit = None
 
         workpiece_dims_mm = {
             "width": round(wp_width, 1),
@@ -347,18 +359,12 @@ class AutomatedVideoPosePipeline:
 
         # Dynamic physical mass and inertia estimation from volumetric density priors (AGENTS.md Sec 8.3)
         vol_cm3 = (wp_width * wp_thickness * wp_height) / 1000.0
-        est_mass_g = vol_cm3 * density_g_cm3 * fill_factor
-        est_mass_kg = est_mass_g / 1000.0
 
         # Principal moments of inertia (kg*m^2)
         w_m, t_m, h_m = wp_width / 1000.0, wp_thickness / 1000.0, wp_height / 1000.0
         ixx = round((1.0 / 12.0) * est_mass_kg * (t_m**2 + h_m**2), 8)
         iyy = round((1.0 / 12.0) * est_mass_kg * (w_m**2 + h_m**2), 8)
         izz = round((1.0 / 12.0) * est_mass_kg * (w_m**2 + t_m**2), 8)
-
-        # Coulomb friction normal grip force (mu = 0.40) to prevent gravity slip
-        mu_friction = 0.40
-        min_grip_force_n = round(max(0.1, (est_mass_kg * 9.81) / (2.0 * mu_friction)), 2)
 
         workpiece_physics = {
             "dimensions_mm": workpiece_dims_mm,
@@ -613,6 +619,24 @@ class AutomatedVideoPosePipeline:
 
             tool_tip = pinch_pos + np.array([0.0, -10.0, -15.0])
 
+            # 2D Screen projection (normalized 0.0 - 1.0) for 1:1 Pixel-Accurate Video Superposition
+            lh_2d = [
+                [round(float((pt[0] / scale_px_to_mm + cx_ref) / 320.0), 4),
+                 round(float((-pt[2] / scale_px_to_mm + cy_ref) / 180.0), 4)]
+                for pt in lh_joints
+            ] if (has_lh and lh_joints is not None) else None
+
+            rh_2d = [
+                [round(float((pt[0] / scale_px_to_mm + cx_ref) / 320.0), 4),
+                 round(float((-pt[2] / scale_px_to_mm + cy_ref) / 180.0), 4)]
+                for pt in rh_joints
+            ] if (has_rh and rh_joints is not None) else None
+
+            wp_2d = [
+                round(float((wp_pos[0] / scale_px_to_mm + cx_ref) / 320.0), 4),
+                round(float((-wp_pos[2] / scale_px_to_mm + cy_ref) / 180.0), 4)
+            ]
+
             frames.append({
                 "t": round(t, 4),
                 "has_lh": bool(has_lh),
@@ -624,6 +648,9 @@ class AutomatedVideoPosePipeline:
                 "workpiece_dims": [wp_width, wp_thickness, wp_height],
                 "lh_joints": lh_joints.round(2).tolist() if (has_lh and lh_joints is not None) else None,
                 "rh_joints": rh_joints.round(2).tolist() if (has_rh and rh_joints is not None) else None,
+                "lh_2d": lh_2d,
+                "rh_2d": rh_2d,
+                "wp_2d": wp_2d,
                 "contacts": contacts,
                 "pinch_pos": pinch_pos.round(2).tolist(),
                 "tool_tip": tool_tip.round(2).tolist(),
@@ -683,6 +710,7 @@ class AutomatedVideoPosePipeline:
             "total_frames": total_video_frames,
             "workpiece_dims_mm": workpiece_dims_mm,
             "workpiece_physics": workpiece_physics,
+            "web_physical_grounding": web_grounding_audit,
             "anthropometrics": anthropometric_report,
             "frames": frames,
         }
