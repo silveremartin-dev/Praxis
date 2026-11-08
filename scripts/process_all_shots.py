@@ -16,12 +16,12 @@ if REPO_ROOT not in sys.path:
 from src.pose_extraction.visual_tracker import AutomatedVideoPosePipeline
 
 CERTIFIED_SHOTS = [
-    ("09_abus_shot1_key_check", "data/clips/09_abus_shot1_key_check.mp4"),
     ("09_abus_shot2_spp_picking", "data/clips/09_abus_shot2_spp_picking.mp4"),
+    ("09_abus_shot1_key_check", "data/clips/09_abus_shot1_key_check.mp4"),
     ("09_abus_shot3_shackle_pop", "data/clips/09_abus_shot3_shackle_pop.mp4"),
-    ("09_abus_shot5_pin_extraction", "data/clips/09_abus_shot5_pin_extraction.mp4"),
-    ("07_masterlock_shot1_key_check", "data/clips/07_masterlock_shot1_key_check.mp4"),
+    ("07_lpl_masterlock", "data/clips/LPL_MasterLock_No3_clip_40s_50s.mp4"),
     ("07_masterlock_shot3_shackle_bypass", "data/clips/07_masterlock_shot3_shackle_bypass.mp4"),
+    ("01_lpl_dropkey", "data/clips/01_LPL_DropKey_RRunwAI7N5Q_clip_18s_26s.mp4"),
     ("01_dropkey_shot2_cylinder_insert", "data/clips/01_dropkey_shot2_cylinder_insert.mp4"),
 ]
 

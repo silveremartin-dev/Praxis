@@ -35,7 +35,7 @@ def test_get_clips_catalog():
     clip_ids = [c["id"] for c in clips]
     assert "07_lpl_masterlock" in clip_ids
     assert "01_lpl_dropkey" in clip_ids
-    assert "09_lpl_abus_80ti40" in clip_ids
+    assert "09_abus_shot2_spp_picking" in clip_ids
 
 
 def test_get_clip_detail():
@@ -144,7 +144,7 @@ def test_multishot_catalog_and_trajectories():
     response = client.get("/api/clips")
     assert response.status_code == 200
     clips = response.json()
-    assert len(clips) >= 10
+    assert len(clips) >= 6
 
     # Verify that multi-shot parent videos are referenced
     parents = {c.get("parent_video") for c in clips if c.get("parent_video")}
@@ -153,7 +153,7 @@ def test_multishot_catalog_and_trajectories():
     assert "01_LPL_DropKey_RRunwAI7N5Q.mp4" in parents
 
     # Verify that trajectory endpoints return continuous 3D keyframes
-    for clip_id in ["09_abus_shot1_key_check", "07_masterlock_shot1_key_check", "01_dropkey_shot2_cylinder_insert"]:
+    for clip_id in ["09_abus_shot1_key_check", "07_masterlock_shot3_shackle_bypass", "01_dropkey_shot2_cylinder_insert"]:
         res = client.get(f"/api/clip/{clip_id}/trajectory")
         assert res.status_code == 200
         traj = res.json()

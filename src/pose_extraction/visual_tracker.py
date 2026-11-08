@@ -133,11 +133,11 @@ class AutomatedVideoPosePipeline:
             ycrcb = cv2.cvtColor(small, cv2.COLOR_BGR2YCrCb)
             hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
 
-            mask1 = cv2.inRange(ycrcb, np.array([30, 133, 77]), np.array([255, 178, 132]))
-            mask2 = cv2.inRange(hsv, np.array([0, 20, 45]), np.array([25, 200, 255]))
-            skin = cv2.bitwise_and(mask1, mask2)
-            skin = cv2.morphologyEx(skin, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-            skin = cv2.morphologyEx(skin, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+            # Strict skin segmentation: eliminates brass/wood table reflections & shadows
+            mask_ycrcb = cv2.inRange(ycrcb, np.array([40, 138, 85]), np.array([255, 175, 125]))
+            mask_hsv = cv2.inRange(hsv, np.array([0, 25, 45]), np.array([22, 215, 255]))
+            skin = cv2.bitwise_and(mask_ycrcb, mask_hsv)
+            skin = cv2.morphologyEx(skin, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
 
             # Temporal Dense Optical Flow (Farneback) between consecutive video frames
             flow_lh = np.zeros(2, dtype=float)
@@ -152,72 +152,73 @@ class AutomatedVideoPosePipeline:
                 flow = None
             prev_gray = small_gray
 
-            ys, xs = np.where(skin > 0)
-            if len(xs) < 40:
-                # Fallback to center defaults
-                raw_tracking.append({
-                    "frame": int(f_idx),
-                    "t": round(int(f_idx) / fps, 4),
-                    "lh_palm": np.array([100.0, 110.0]),
-                    "rh_palm": np.array([220.0, 110.0]),
-                    "lh_inner": np.array([135.0, 105.0]),
-                    "rh_inner": np.array([185.0, 105.0]),
-                    "flow_lh": flow_lh,
-                    "flow_rh": flow_rh,
-                    "palm_r": 20.0,
-                    "valid": False,
-                })
-                continue
+            # Spatial bisection & connected component analysis for Left and Right hands
+            lh_cand = skin.copy()
+            lh_cand[:, 175:] = 0
+            rh_cand = skin.copy()
+            rh_cand[:, :145] = 0
 
-            mid_x = int(np.median(xs))
-            lh_mask = np.zeros_like(skin)
-            rh_mask = np.zeros_like(skin)
+            def detect_hand_blob(mask):
+                num_labels, labels, stats, centroids = cv2.connectedComponentsWithStats(mask)
+                best_area = 0
+                best_l = -1
+                for l in range(1, num_labels):
+                    area = stats[l, cv2.CC_STAT_AREA]
+                    if area > best_area:
+                        best_area = area
+                        best_l = l
+                # Real hand or finger blob threshold in 320x180 resolution
+                if best_area >= 200 and best_l > 0:
+                    hand_m = (labels == best_l).astype(np.uint8) * 255
+                    dist = cv2.distanceTransform(hand_m, cv2.DIST_L2, 5)
+                    _, max_val, _, max_loc = cv2.minMaxLoc(dist)
+                    r = max(float(max_val), 10.0)
+                    pts = np.column_stack(np.where(hand_m > 0))
+                    return True, np.array([max_loc[0], max_loc[1]], dtype=float), r, pts
+                return False, None, 15.0, None
 
-            lh_mask[skin > 0] = (xs < mid_x).astype(np.uint8) * 255
-            rh_mask[skin > 0] = (xs >= mid_x).astype(np.uint8) * 255
+            has_lh, lh_palm_loc, lh_r, lh_pts = detect_hand_blob(lh_cand)
+            has_rh, rh_palm_loc, rh_r, rh_pts = detect_hand_blob(rh_cand)
 
-            dist_lh = cv2.distanceTransform(lh_mask, cv2.DIST_L2, 5)
-            dist_rh = cv2.distanceTransform(rh_mask, cv2.DIST_L2, 5)
+            if has_lh:
+                palm_radii.append(lh_r)
+            if has_rh:
+                palm_radii.append(rh_r)
 
-            _, max_val_lh, _, max_loc_lh = cv2.minMaxLoc(dist_lh)
-            _, max_val_rh, _, max_loc_rh = cv2.minMaxLoc(dist_rh)
-
-            palm_r = max(max_val_lh, max_val_rh, 10.0)
-            palm_radii.append(palm_r)
-
-            lh_pts = np.column_stack(np.where(lh_mask > 0))  # (y, x)
-            rh_pts = np.column_stack(np.where(rh_mask > 0))  # (y, x)
-
-            # Sample temporal motion flow vectors on hand surfaces
-            if flow is not None:
-                if len(lh_pts) > 10:
-                    flow_lh = np.mean(flow[lh_pts[:, 0], lh_pts[:, 1]], axis=0)
-                if len(rh_pts) > 10:
-                    flow_rh = np.mean(flow[rh_pts[:, 0], rh_pts[:, 1]], axis=0)
-
-            if len(lh_pts) > 10:
+            if has_lh and lh_pts is not None and len(lh_pts) > 10:
                 lh_inner_idx = np.argmax(lh_pts[:, 1])
                 lh_inner = np.array([lh_pts[lh_inner_idx, 1], lh_pts[lh_inner_idx, 0]], dtype=float)
+            elif has_lh and lh_palm_loc is not None:
+                lh_inner = lh_palm_loc + np.array([lh_r, 0.0])
             else:
-                lh_inner = np.array([max_loc_lh[0] + palm_r, max_loc_lh[1]], dtype=float)
+                lh_inner = None
 
-            if len(rh_pts) > 10:
+            if has_rh and rh_pts is not None and len(rh_pts) > 10:
                 rh_inner_idx = np.argmin(rh_pts[:, 1])
                 rh_inner = np.array([rh_pts[rh_inner_idx, 1], rh_pts[rh_inner_idx, 0]], dtype=float)
+            elif has_rh and rh_palm_loc is not None:
+                rh_inner = rh_palm_loc - np.array([rh_r, 0.0])
             else:
-                rh_inner = np.array([max_loc_rh[0] - palm_r, max_loc_rh[1]], dtype=float)
+                rh_inner = None
+
+            if flow is not None:
+                if has_lh and lh_pts is not None and len(lh_pts) > 10:
+                    flow_lh = np.mean(flow[lh_pts[:, 0], lh_pts[:, 1]], axis=0)
+                if has_rh and rh_pts is not None and len(rh_pts) > 10:
+                    flow_rh = np.mean(flow[rh_pts[:, 0], rh_pts[:, 1]], axis=0)
 
             raw_tracking.append({
                 "frame": int(f_idx),
                 "t": round(int(f_idx) / fps, 4),
-                "lh_palm": np.array([max_loc_lh[0], max_loc_lh[1]], dtype=float),
-                "rh_palm": np.array([max_loc_rh[0], max_loc_rh[1]], dtype=float),
-                "lh_inner": lh_inner,
-                "rh_inner": rh_inner,
+                "has_lh": has_lh,
+                "has_rh": has_rh,
+                "lh_palm": lh_palm_loc if has_lh else np.array([100.0, 110.0]),
+                "rh_palm": rh_palm_loc if has_rh else np.array([220.0, 110.0]),
+                "lh_inner": lh_inner if lh_inner is not None else np.array([135.0, 105.0]),
+                "rh_inner": rh_inner if rh_inner is not None else np.array([185.0, 105.0]),
                 "flow_lh": flow_lh,
                 "flow_rh": flow_rh,
-                "palm_r": palm_r,
-                "valid": True,
+                "palm_r": max(lh_r if has_lh else 15.0, rh_r if has_rh else 15.0),
             })
 
         cap.release()
@@ -282,12 +283,22 @@ class AutomatedVideoPosePipeline:
             lh_in_px = lh_inners_s[i]
             rh_in_px = rh_inners_s[i]
 
-            # Workpiece center tracking: midpoint between inner grips
-            wp_center_px = (lh_in_px + rh_in_px) / 2.0
+            has_lh = item["has_lh"]
+            has_rh = item["has_rh"]
+
+            # Workpiece center tracking: midpoint between inner grips when both present
+            if has_lh and has_rh:
+                wp_center_px = (lh_in_px + rh_in_px) / 2.0
+            elif has_lh:
+                wp_center_px = lh_in_px + np.array([wp_width / 2.0, 0.0])
+            elif has_rh:
+                wp_center_px = rh_in_px - np.array([wp_width / 2.0, 0.0])
+            else:
+                wp_center_px = np.array([cx_ref, cy_ref])
+
             wp_x = (wp_center_px[0] - cx_ref) * scale_px_to_mm
             wp_z = -(wp_center_px[1] - cy_ref) * scale_px_to_mm + (wp_height / 2.0)
             wp_y = 0.0
-
             wp_pos = np.array([round(wp_x, 2), round(wp_y, 2), round(wp_z, 2)])
 
             # Palm metric coordinates
@@ -302,77 +313,6 @@ class AutomatedVideoPosePipeline:
             lh_palm = np.array([lh_x, lh_y, lh_z])
             rh_palm = np.array([rh_x, rh_y, rh_z])
 
-            # Inward affordance orientation
-            # Left Hand points rightward (+X) and slightly up (+Z) toward workpiece
-            z_lh = (wp_pos - lh_palm)
-            z_lh[1] = 0.0
-            norm_z_lh = np.linalg.norm(z_lh)
-            if norm_z_lh > 1e-4:
-                z_lh /= norm_z_lh
-            else:
-                z_lh = np.array([0.95, 0.0, 0.31])
-
-            y_lh = np.array([0.0, 1.0, 0.0])
-            y_lh = y_lh - np.dot(y_lh, z_lh) * z_lh
-            y_lh /= np.linalg.norm(y_lh)
-            x_lh = np.cross(y_lh, z_lh)
-            x_lh /= np.linalg.norm(x_lh)
-            R_lh = np.column_stack([x_lh, y_lh, z_lh])
-
-            # Right Hand points leftward (-X) toward workpiece / tool
-            z_rh = (wp_pos - rh_palm)
-            z_rh[1] = 0.0
-            norm_z_rh = np.linalg.norm(z_rh)
-            if norm_z_rh > 1e-4:
-                z_rh /= norm_z_rh
-            else:
-                z_rh = np.array([-0.95, 0.0, 0.31])
-
-            y_rh = np.array([0.0, 1.0, 0.0])
-            y_rh = y_rh - np.dot(y_rh, z_rh) * z_rh
-            y_rh /= np.linalg.norm(y_rh)
-            x_rh = np.cross(y_rh, z_rh)
-            x_rh /= np.linalg.norm(x_rh)
-            R_rh = np.column_stack([x_rh, y_rh, z_rh])
-
-            # Target thumb tips
-            lh_thumb_target = wp_pos + np.array([-wp_width * 0.15, wp_thickness / 2.0 + 2.0, 0.0])
-            rh_thumb_target = wp_pos + np.array([wp_width * 0.20, wp_thickness / 2.0 + 2.0, 2.0])
-
-            # Build initial hand kinematics with strict forward flexion (no hyperextension)
-            lh_model = AnatomicalHandModel(is_left_hand=True, scale=0.86)
-            lh_curls = {
-                "index": (0.35, 0.45, 0.25),
-                "middle": (0.40, 0.50, 0.30),
-                "ring": (0.45, 0.55, 0.35),
-                "pinky": (0.50, 0.60, 0.40),
-            }
-            lh_model.build_articulated_parts(
-                palm_center=lh_palm,
-                palm_rot=R_lh,
-                finger_curls=lh_curls,
-                thumb_tip_target_world=lh_thumb_target,
-            )
-            lh_joints = np.array(lh_model.get_skeleton_joints(), dtype=float)
-
-            rh_model = AnatomicalHandModel(is_left_hand=False, scale=0.86)
-            rh_curls = {
-                "index": (0.45, 0.55, 0.35),
-                "middle": (0.95, 1.10, 0.70),
-                "ring": (1.05, 1.18, 0.75),
-                "pinky": (1.15, 1.25, 0.80),
-            }
-            rh_model.build_articulated_parts(
-                palm_center=rh_palm,
-                palm_rot=R_rh,
-                finger_curls=rh_curls,
-                thumb_tip_target_world=rh_thumb_target,
-            )
-            rh_joints = np.array(rh_model.get_skeleton_joints(), dtype=float)
-
-            # -------------------------------------------------------------
-            # COLLISION SOLVER 1: Workpiece SDF Non-Penetration (Zero Penetration)
-            # -------------------------------------------------------------
             half_box = np.array([wp_width / 2.0, wp_thickness / 2.0, wp_height / 2.0])
 
             def solve_sdf_non_penetration(joints: np.ndarray, is_left: bool) -> np.ndarray:
@@ -386,10 +326,8 @@ class AutomatedVideoPosePipeline:
                     inside_dist = min(max(q[0], max(q[1], q[2])), 0.0)
                     sdf = outside_dist + inside_dist
 
-                    # If penetrating or within skin capsule margin, project outward
                     min_margin = r_skin + 0.5
                     if sdf < min_margin:
-                        # Find closest surface normal
                         abs_rel = np.abs(rel)
                         diffs = half_box - abs_rel
                         min_axis = int(np.argmin(diffs))
@@ -399,66 +337,128 @@ class AutomatedVideoPosePipeline:
                         j_out[k] += normal * push_dist
                 return j_out
 
-            lh_joints = solve_sdf_non_penetration(lh_joints, is_left=True)
-            rh_joints = solve_sdf_non_penetration(rh_joints, is_left=False)
+            lh_joints = None
+            if has_lh:
+                # Inward affordance orientation for Left Hand
+                z_lh = (wp_pos - lh_palm)
+                z_lh[1] = 0.0
+                norm_z_lh = np.linalg.norm(z_lh)
+                z_lh = z_lh / norm_z_lh if norm_z_lh > 1e-4 else np.array([0.95, 0.0, 0.31])
+                y_lh = np.array([0.0, 1.0, 0.0])
+                y_lh = y_lh - np.dot(y_lh, z_lh) * z_lh
+                y_lh /= np.linalg.norm(y_lh)
+                x_lh = np.cross(y_lh, z_lh)
+                x_lh /= np.linalg.norm(x_lh)
+                R_lh = np.column_stack([x_lh, y_lh, z_lh])
 
-            # -------------------------------------------------------------
+                lh_thumb_target = wp_pos + np.array([-wp_width * 0.15, wp_thickness / 2.0 + 2.0, 0.0])
+                lh_model = AnatomicalHandModel(is_left_hand=True, scale=0.86)
+                lh_curls = {
+                    "index": (0.35, 0.45, 0.25),
+                    "middle": (0.40, 0.50, 0.30),
+                    "ring": (0.45, 0.55, 0.35),
+                    "pinky": (0.50, 0.60, 0.40),
+                }
+                lh_model.build_articulated_parts(
+                    palm_center=lh_palm,
+                    palm_rot=R_lh,
+                    finger_curls=lh_curls,
+                    thumb_tip_target_world=lh_thumb_target,
+                )
+                lh_joints = np.array(lh_model.get_skeleton_joints(), dtype=float)
+                lh_joints = solve_sdf_non_penetration(lh_joints, is_left=True)
+
+            rh_joints = None
+            if has_rh:
+                # Inward affordance orientation for Right Hand
+                z_rh = (wp_pos - rh_palm)
+                z_rh[1] = 0.0
+                norm_z_rh = np.linalg.norm(z_rh)
+                z_rh = z_rh / norm_z_rh if norm_z_rh > 1e-4 else np.array([-0.95, 0.0, 0.31])
+                y_rh = np.array([0.0, 1.0, 0.0])
+                y_rh = y_rh - np.dot(y_rh, z_rh) * z_rh
+                y_rh /= np.linalg.norm(y_rh)
+                x_rh = np.cross(y_rh, z_rh)
+                x_rh /= np.linalg.norm(x_rh)
+                R_rh = np.column_stack([x_rh, y_rh, z_rh])
+
+                rh_thumb_target = wp_pos + np.array([wp_width * 0.20, wp_thickness / 2.0 + 2.0, 2.0])
+                rh_model = AnatomicalHandModel(is_left_hand=False, scale=0.86)
+                rh_curls = {
+                    "index": (0.45, 0.55, 0.35),
+                    "middle": (0.95, 1.10, 0.70),
+                    "ring": (1.05, 1.18, 0.75),
+                    "pinky": (1.15, 1.25, 0.80),
+                }
+                rh_model.build_articulated_parts(
+                    palm_center=rh_palm,
+                    palm_rot=R_rh,
+                    finger_curls=rh_curls,
+                    thumb_tip_target_world=rh_thumb_target,
+                )
+                rh_joints = np.array(rh_model.get_skeleton_joints(), dtype=float)
+                rh_joints = solve_sdf_non_penetration(rh_joints, is_left=False)
+
             # COLLISION SOLVER 2: Inter-Hand Finger Non-Collision (LH vs RH)
-            # -------------------------------------------------------------
-            # Bone segments: 20 per hand
-            lh_segs = HAND_BONE_PAIRS
-            rh_segs = HAND_BONE_PAIRS
+            if has_lh and has_rh and lh_joints is not None and rh_joints is not None:
+                lh_segs = HAND_BONE_PAIRS
+                rh_segs = HAND_BONE_PAIRS
+                for _ in range(3):
+                    collided = False
+                    for s_lh in lh_segs:
+                        p1, q1 = lh_joints[s_lh[0]], lh_joints[s_lh[1]]
+                        r1 = 3.5
+                        for s_rh in rh_segs:
+                            p2, q2 = rh_joints[s_rh[0]], rh_joints[s_rh[1]]
+                            r2 = 3.5
+                            min_clearance = r1 + r2 + 1.0  # 8.0 mm
+                            dist, c1, c2 = _dist_segment_to_segment(p1, q1, p2, q2)
+                            if dist < min_clearance:
+                                collided = True
+                                penetration = min_clearance - dist
+                                sep_dir = (c1 - c2) / dist if dist > 1e-4 else np.array([-1.0, 0.0, 0.0])
+                                lh_joints[s_lh[0]] += sep_dir * (0.5 * penetration)
+                                lh_joints[s_lh[1]] += sep_dir * (0.5 * penetration)
+                                rh_joints[s_rh[0]] -= sep_dir * (0.5 * penetration)
+                                rh_joints[s_rh[1]] -= sep_dir * (0.5 * penetration)
+                    if not collided:
+                        break
 
-            # Resolve inter-hand collision iterations
-            for _ in range(3):
-                collided = False
-                for s_lh in lh_segs:
-                    p1, q1 = lh_joints[s_lh[0]], lh_joints[s_lh[1]]
-                    r1 = 3.5
-                    for s_rh in rh_segs:
-                        p2, q2 = rh_joints[s_rh[0]], rh_joints[s_rh[1]]
-                        r2 = 3.5
-                        min_clearance = r1 + r2 + 1.0  # 8.0 mm
-                        dist, c1, c2 = _dist_segment_to_segment(p1, q1, p2, q2)
-                        if dist < min_clearance:
-                            collided = True
-                            penetration = min_clearance - dist
-                            if dist > 1e-4:
-                                sep_dir = (c1 - c2) / dist
-                            else:
-                                sep_dir = np.array([-1.0, 0.0, 0.0])  # Push LH left, RH right
-                            # Symmetrically push segments apart
-                            lh_joints[s_lh[0]] += sep_dir * (0.5 * penetration)
-                            lh_joints[s_lh[1]] += sep_dir * (0.5 * penetration)
-                            rh_joints[s_rh[0]] -= sep_dir * (0.5 * penetration)
-                            rh_joints[s_rh[1]] -= sep_dir * (0.5 * penetration)
-                if not collided:
-                    break
+            # Contacts & pinch point
+            contacts = []
+            if has_lh and lh_joints is not None:
+                contacts.append(lh_joints[20].round(2).tolist())  # Left thumb tip
+                contacts.append(lh_joints[4].round(2).tolist())   # Left index tip
+            if has_rh and rh_joints is not None:
+                contacts.append(rh_joints[20].round(2).tolist())  # Right thumb tip
+                contacts.append(rh_joints[4].round(2).tolist())   # Right index tip
 
-            # Tool / Pinch Front coordinates
-            pinch_pos = (lh_joints[20] + rh_joints[20]) / 2.0
+            if has_lh and has_rh and lh_joints is not None and rh_joints is not None:
+                pinch_pos = (lh_joints[20] + rh_joints[20]) / 2.0
+            elif has_rh and rh_joints is not None:
+                pinch_pos = rh_joints[20].copy()
+            elif has_lh and lh_joints is not None:
+                pinch_pos = lh_joints[20].copy()
+            else:
+                pinch_pos = wp_pos.copy()
+
             tool_tip = pinch_pos + np.array([0.0, 0.0, -15.0])
-
-            contacts = [
-                lh_joints[20].round(2).tolist(),  # Left thumb tip
-                lh_joints[4].round(2).tolist(),   # Left index tip
-                rh_joints[20].round(2).tolist(),  # Right thumb tip
-                rh_joints[4].round(2).tolist(),   # Right index tip
-            ]
 
             frames.append({
                 "t": round(t, 4),
+                "has_lh": bool(has_lh),
+                "has_rh": bool(has_rh),
                 "phase": f"Visual Manipulation Frame {i+1}/{n_pts}",
                 "workpiece_pos": wp_pos.round(2).tolist(),
                 "lock_pos": wp_pos.round(2).tolist(),
                 "lock_euler": [0.0, 0.0, 0.0],
                 "workpiece_dims": [wp_width, wp_thickness, wp_height],
-                "lh_joints": lh_joints.round(2).tolist(),
-                "rh_joints": rh_joints.round(2).tolist(),
+                "lh_joints": lh_joints.round(2).tolist() if (has_lh and lh_joints is not None) else None,
+                "rh_joints": rh_joints.round(2).tolist() if (has_rh and rh_joints is not None) else None,
                 "contacts": contacts,
                 "pinch_pos": pinch_pos.round(2).tolist(),
                 "tool_tip": tool_tip.round(2).tolist(),
-                "needle_visible": True,
+                "needle_visible": bool(has_lh or has_rh),
             })
 
         # Compute continuous temporal velocities & accelerations across sequential frames
@@ -467,19 +467,23 @@ class AutomatedVideoPosePipeline:
         for i in range(len(frames)):
             dt = (frames[i]["t"] - frames[i - 1]["t"]) if i > 0 else (frames[1]["t"] - frames[0]["t"] if len(frames) > 1 else 0.033)
             dt = max(dt, 1e-4)
-            if i > 0:
-                # Wrist velocity in m/s (coordinates are in mm)
+            if i > 0 and frames[i]["lh_joints"] is not None and frames[i - 1]["lh_joints"] is not None:
                 v_lh = (np.array(frames[i]["lh_joints"][0]) - np.array(frames[i - 1]["lh_joints"][0])) / (dt * 1000.0)
-                v_rh = (np.array(frames[i]["rh_joints"][0]) - np.array(frames[i - 1]["rh_joints"][0])) / (dt * 1000.0)
                 a_lh = (v_lh - prev_v_lh) / dt
-                a_rh = (v_rh - prev_v_rh) / dt
                 prev_v_lh = v_lh
-                prev_v_rh = v_rh
             else:
                 v_lh = np.zeros(3)
-                v_rh = np.zeros(3)
                 a_lh = np.zeros(3)
+                prev_v_lh = np.zeros(3)
+
+            if i > 0 and frames[i]["rh_joints"] is not None and frames[i - 1]["rh_joints"] is not None:
+                v_rh = (np.array(frames[i]["rh_joints"][0]) - np.array(frames[i - 1]["rh_joints"][0])) / (dt * 1000.0)
+                a_rh = (v_rh - prev_v_rh) / dt
+                prev_v_rh = v_rh
+            else:
+                v_rh = np.zeros(3)
                 a_rh = np.zeros(3)
+                prev_v_rh = np.zeros(3)
 
             frames[i]["temporal_dynamics"] = {
                 "vel_lh_m_s": round(float(np.linalg.norm(v_lh)), 3),
@@ -488,10 +492,23 @@ class AutomatedVideoPosePipeline:
                 "accel_rh_m_s2": round(float(np.linalg.norm(a_rh)), 3),
             }
 
+        # AGENTS.md Sec 9.2: Active Hand Manipulation Intake Filter (>= 65% duration)
+        active_count = sum(1 for f in frames if f.get("has_lh") or f.get("has_rh"))
+        active_ratio = active_count / max(1, len(frames))
+        final_quality = quality_report.overall_score
+        final_grade = quality_report.grade
+        rejection_reason = None
+        if active_ratio < 0.65:
+            final_quality = 0.0
+            final_grade = "F"
+            rejection_reason = f"Rejected: Active hand manipulation ratio ({active_ratio*100:.1f}%) < 65% threshold (Mandate Sec 9.2)"
+
         return {
             "clip_id": clip_id,
-            "quality_score": quality_report.overall_score,
-            "grade": quality_report.grade,
+            "quality_score": final_quality,
+            "grade": final_grade,
+            "active_hand_ratio": round(active_ratio, 3),
+            "rejection_reason": rejection_reason,
             "duration_sec": round(duration_sec, 2),
             "fps": round(fps, 2),
             "total_frames": total_video_frames,

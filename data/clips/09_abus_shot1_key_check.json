@@ -2,26 +2,26 @@
   "clip_file": "09_abus_shot1_key_check.mp4",
   "source_raw_video": "09_LPL_Abus_80TI40.mp4",
   "timing": {
-    "t_start_seconds": 6.0,
-    "t_end_seconds": 18.0,
-    "duration_seconds": 12.03,
+    "t_start_seconds": 57.5,
+    "t_end_seconds": 72.0,
+    "duration_seconds": 14.53,
     "fps": 30.0,
-    "total_frames": 361
+    "total_frames": 436
   },
   "action_annotation": {
-    "what_is_the_person_doing": "Abus 80TI/40 key insertion, 90° clockwise plug rotation, shackle pop, key relock & extraction",
-    "action_verb": "insert",
-    "target_tool": "Abus standard brass pin tumbler key",
-    "target_workpiece": "Abus 80TI/40 Titalium Padlock Body & Shackle (14x10x20mm, 175g)",
-    "hand_engagement": "bi-manual bare hands (LH body cradle, RH thumb-index key grip)",
+    "what_is_the_person_doing": "Demonstrating physical tool manipulation",
+    "action_verb": "manipulate",
+    "target_tool": "unspecified_tool",
+    "target_workpiece": "unspecified_object",
+    "hand_engagement": "bi-manual",
     "camera_context": "static_macro"
   },
   "task_teleology": {
-    "is_goal_directed": true,
+    "is_goal_directed": false,
     "is_state_irreversible": true,
-    "pre_condition": "Padlock locked with shackle closed; key held ready outside keyway",
-    "post_condition": "Key inserted, shackle unlocked & opened, key returned and extracted",
-    "action_verb": "insert"
+    "pre_condition": "initial_unmanipulated_state",
+    "post_condition": "target_manipulated_state",
+    "action_verb": "manipulate"
   },
   "physical_affordances": {},
   "next_pipeline_stages": [

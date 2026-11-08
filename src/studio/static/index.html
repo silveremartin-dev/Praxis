@@ -812,6 +812,18 @@
       controls.update();
       controls.addEventListener('change', () => { renderer.render(scene, camera); });
 
+      // Reset 3D camera to exact 1:1 front-facing viewpoint on double-click
+      const resetCameraView = (e) => {
+        if (e) e.preventDefault();
+        camera.position.set(0, 26, 195);
+        controls.target.set(0, 18, 0);
+        controls.update();
+        renderer.render(scene, camera);
+        requestRender();
+      };
+      container.addEventListener('dblclick', resetCameraView);
+      renderer.domElement.addEventListener('dblclick', resetCameraView);
+
       const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
       scene.add(ambientLight);
 
@@ -1026,18 +1038,24 @@
     }
 
     function updateSingleHandRigKinematics(rig, j0, j1, alpha) {
-      const hasHand = j0 && j1 && j0.length === 21 && j1.length === 21;
+      const has0 = j0 && Array.isArray(j0) && j0.length === 21;
+      const has1 = j1 && Array.isArray(j1) && j1.length === 21;
+      const hasHand = has0 || has1;
       rig.skinGroup.visible = hasHand;
       rig.boneGroup.visible = hasHand && showSkeleton;
       if (!hasHand) return;
 
+      const valid0 = has0 ? j0 : j1;
+      const valid1 = has1 ? j1 : j0;
+      const effAlpha = (has0 && has1) ? alpha : (has0 ? 0.0 : 1.0);
+
       const nodes = rig.nodes;
       for (let i = 0; i < 21; i++) {
-        const p0 = j0[i];
-        const p1 = j1[i];
-        const x = p0[0] + (p1[0] - p0[0]) * alpha;
-        const y = p0[1] + (p1[1] - p0[1]) * alpha;
-        const z = p0[2] + (p1[2] - p0[2]) * alpha;
+        const p0 = valid0[i];
+        const p1 = valid1[i];
+        const x = p0[0] + (p1[0] - p0[0]) * effAlpha;
+        const y = p0[1] + (p1[1] - p0[1]) * effAlpha;
+        const z = p0[2] + (p1[2] - p0[2]) * effAlpha;
         // CAD (x, y, z) -> Three.js (x, z, y)
         nodes[i].set(x, z, y);
       }

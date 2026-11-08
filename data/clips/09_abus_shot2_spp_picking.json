@@ -2,26 +2,26 @@
   "clip_file": "09_abus_shot2_spp_picking.mp4",
   "source_raw_video": "09_LPL_Abus_80TI40.mp4",
   "timing": {
-    "t_start_seconds": 35.0,
-    "t_end_seconds": 60.0,
-    "duration_seconds": 25.03,
+    "t_start_seconds": 138.0,
+    "t_end_seconds": 182.0,
+    "duration_seconds": 44.03,
     "fps": 30.0,
-    "total_frames": 751
+    "total_frames": 1321
   },
   "action_annotation": {
-    "what_is_the_person_doing": "Single-Pin Picking (SPP): TOK prybar clockwise tensioning and short hook pick pin lifting",
-    "action_verb": "pick",
-    "target_tool": "0.050in TOK Tension Wrench + 0.025in Short Hook Pick",
-    "target_workpiece": "Abus 80TI/40 Titalium Padlock Body & Shackle (14x10x20mm, 175g)",
-    "hand_engagement": "bi-manual bare hands (LH index/thumb tension hold, RH tripod pick grasp)",
+    "what_is_the_person_doing": "Demonstrating physical tool manipulation",
+    "action_verb": "manipulate",
+    "target_tool": "unspecified_tool",
+    "target_workpiece": "unspecified_object",
+    "hand_engagement": "bi-manual",
     "camera_context": "static_macro"
   },
   "task_teleology": {
     "is_goal_directed": false,
     "is_state_irreversible": true,
-    "pre_condition": "Abus lock locked with 6 spool/serrated pin stacks below shear line",
-    "post_condition": "Pin stacks 1-6 lifted sequentially under controlled tension feedback",
-    "action_verb": "pick"
+    "pre_condition": "initial_unmanipulated_state",
+    "post_condition": "target_manipulated_state",
+    "action_verb": "manipulate"
   },
   "physical_affordances": {},
   "next_pipeline_stages": [
