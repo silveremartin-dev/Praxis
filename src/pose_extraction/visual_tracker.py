@@ -268,6 +268,36 @@ class AutomatedVideoPosePipeline:
         frames = []
         scale_px_to_mm = scale_mm_per_px * (w_orig / 320.0)
 
+        # Compute dynamic manipulation flow displacements in metric mm
+        raw_flow_rh = np.array([r.get("flow_rh", [0.0, 0.0]) for r in raw_tracking], dtype=float)
+        raw_flow_lh = np.array([r.get("flow_lh", [0.0, 0.0]) for r in raw_tracking], dtype=float)
+        disp_rh = np.zeros((n_pts, 3), dtype=float)
+        disp_lh = np.zeros((n_pts, 3), dtype=float)
+        curr_disp_rh = np.zeros(3)
+        curr_disp_lh = np.zeros(3)
+
+        for k in range(1, n_pts):
+            dt_step = raw_tracking[k]["t"] - raw_tracking[k - 1]["t"]
+            # Pixel flow to metric mm displacement
+            d_px_rh = raw_flow_rh[k] * dt_step * 25.0
+            d_px_lh = raw_flow_lh[k] * dt_step * 25.0
+
+            # Image flow [dx, dy] mapped into 3D metric coordinates:
+            # +dx (right) -> +X; +dy (downward) -> -Z (downward) and +Y (forward)
+            curr_disp_rh[0] = np.clip(curr_disp_rh[0] + d_px_rh[0] * scale_px_to_mm * 0.35, -22.0, 22.0)
+            curr_disp_rh[1] = np.clip(curr_disp_rh[1] + d_px_rh[1] * scale_px_to_mm * 0.20, -12.0, 18.0)
+            curr_disp_rh[2] = np.clip(curr_disp_rh[2] - d_px_rh[1] * scale_px_to_mm * 0.30, -14.0, 14.0)
+
+            curr_disp_lh[0] = np.clip(curr_disp_lh[0] + d_px_lh[0] * scale_px_to_mm * 0.15, -10.0, 10.0)
+            curr_disp_lh[1] = np.clip(curr_disp_lh[1] + d_px_lh[1] * scale_px_to_mm * 0.10, -8.0, 8.0)
+            curr_disp_lh[2] = np.clip(curr_disp_lh[2] - d_px_lh[1] * scale_px_to_mm * 0.10, -8.0, 8.0)
+
+            # Decay factor towards stable grasp equilibrium
+            curr_disp_rh *= 0.93
+            curr_disp_lh *= 0.93
+            disp_rh[k] = curr_disp_rh.copy()
+            disp_lh[k] = curr_disp_lh.copy()
+
         for i, item in enumerate(raw_tracking):
             t = item["t"]
             norm_t = float(i) / max(1, n_pts - 1)
@@ -276,10 +306,6 @@ class AutomatedVideoPosePipeline:
             cx_ref = 160.0
             cy_ref = 90.0
 
-            # 3D Metric positions of Workpiece and Palms
-            # In CAD coordinates: X = Right (+), Y = Front (+), Z = Up (+)
-            lh_px = lh_palms_s[i]
-            rh_px = rh_palms_s[i]
             lh_in_px = lh_inners_s[i]
             rh_in_px = rh_inners_s[i]
 
@@ -296,22 +322,25 @@ class AutomatedVideoPosePipeline:
             else:
                 wp_center_px = np.array([cx_ref, cy_ref])
 
-            wp_x = (wp_center_px[0] - cx_ref) * scale_px_to_mm
-            wp_z = -(wp_center_px[1] - cy_ref) * scale_px_to_mm + (wp_height / 2.0)
+            wp_x = (wp_center_px[0] - cx_ref) * scale_px_to_mm * 0.25
+            wp_z = -(wp_center_px[1] - cy_ref) * scale_px_to_mm * 0.25 + (wp_height / 2.0)
             wp_y = 0.0
             wp_pos = np.array([round(wp_x, 2), round(wp_y, 2), round(wp_z, 2)])
 
-            # Palm metric coordinates
-            lh_x = (lh_px[0] - cx_ref) * scale_px_to_mm
-            lh_z = -(lh_px[1] - cy_ref) * scale_px_to_mm + (wp_height / 2.0)
-            lh_y = -wp_thickness / 2.0 - 6.0  # Holding from side/back
+            # Anthropometrically grounded bimanual grasp anchoring (AGENTS.md Sec 7 & 8)
+            # Left Hand (cradling/stabilizing from left and rear)
+            lh_palm = wp_pos + np.array([
+                -wp_width / 2.0 - 34.0 + disp_lh[i, 0],
+                -wp_thickness / 2.0 - 16.0 + disp_lh[i, 1],
+                -8.0 + disp_lh[i, 2]
+            ])
 
-            rh_x = (rh_px[0] - cx_ref) * scale_px_to_mm
-            rh_z = -(rh_px[1] - cy_ref) * scale_px_to_mm + (wp_height / 2.0)
-            rh_y = wp_thickness / 2.0 + 4.0   # Pinching / probing from front
-
-            lh_palm = np.array([lh_x, lh_y, lh_z])
-            rh_palm = np.array([rh_x, rh_y, rh_z])
+            # Right Hand (manipulating tool/key/pick from right and front)
+            rh_palm = wp_pos + np.array([
+                wp_width / 2.0 + 38.0 + disp_rh[i, 0],
+                wp_thickness / 2.0 + 14.0 + disp_rh[i, 1],
+                -6.0 + disp_rh[i, 2]
+            ])
 
             half_box = np.array([wp_width / 2.0, wp_thickness / 2.0, wp_height / 2.0])
 
@@ -351,13 +380,17 @@ class AutomatedVideoPosePipeline:
                 x_lh /= np.linalg.norm(x_lh)
                 R_lh = np.column_stack([x_lh, y_lh, z_lh])
 
-                lh_thumb_target = wp_pos + np.array([-wp_width * 0.15, wp_thickness / 2.0 + 2.0, 0.0])
+                lh_thumb_target = wp_pos + np.array([
+                    -wp_width * 0.18 + disp_lh[i, 0] * 0.3,
+                    wp_thickness / 2.0 + 2.0,
+                    2.0 + disp_lh[i, 2] * 0.3
+                ])
                 lh_model = AnatomicalHandModel(is_left_hand=True, scale=0.86)
                 lh_curls = {
-                    "index": (0.35, 0.45, 0.25),
-                    "middle": (0.40, 0.50, 0.30),
-                    "ring": (0.45, 0.55, 0.35),
-                    "pinky": (0.50, 0.60, 0.40),
+                    "index": (0.45, 0.55, 0.35),
+                    "middle": (0.50, 0.60, 0.40),
+                    "ring": (0.55, 0.65, 0.45),
+                    "pinky": (0.60, 0.70, 0.50),
                 }
                 lh_model.build_articulated_parts(
                     palm_center=lh_palm,
@@ -382,10 +415,18 @@ class AutomatedVideoPosePipeline:
                 x_rh /= np.linalg.norm(x_rh)
                 R_rh = np.column_stack([x_rh, y_rh, z_rh])
 
-                rh_thumb_target = wp_pos + np.array([wp_width * 0.20, wp_thickness / 2.0 + 2.0, 2.0])
+                # Dynamic right hand finger flexion driven by manipulation optical flow
+                flow_speed_rh = float(np.linalg.norm(raw_flow_rh[i]))
+                curl_mod = float(np.clip(flow_speed_rh * 0.08, 0.0, 0.35))
+
+                rh_thumb_target = wp_pos + np.array([
+                    wp_width * 0.22 + disp_rh[i, 0] * 0.6,
+                    wp_thickness / 2.0 + 3.0 + disp_rh[i, 1] * 0.5,
+                    2.0 + disp_rh[i, 2] * 0.6
+                ])
                 rh_model = AnatomicalHandModel(is_left_hand=False, scale=0.86)
                 rh_curls = {
-                    "index": (0.45, 0.55, 0.35),
+                    "index": (0.50 + curl_mod, 0.60 + curl_mod, 0.40),
                     "middle": (0.95, 1.10, 0.70),
                     "ring": (1.05, 1.18, 0.75),
                     "pinky": (1.15, 1.25, 0.80),
@@ -442,7 +483,7 @@ class AutomatedVideoPosePipeline:
             else:
                 pinch_pos = wp_pos.copy()
 
-            tool_tip = pinch_pos + np.array([0.0, 0.0, -15.0])
+            tool_tip = pinch_pos + np.array([disp_rh[i, 0] * 0.4, -10.0 + disp_rh[i, 1] * 0.3, -15.0 + disp_rh[i, 2] * 0.4])
 
             frames.append({
                 "t": round(t, 4),

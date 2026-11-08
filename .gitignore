@@ -60,6 +60,7 @@ models/checkpoints/
 *.onnx
 *.bin
 *.h5
+*.task
 
 # Video and large assets
 *.mp4

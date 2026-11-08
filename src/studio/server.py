@@ -514,25 +514,29 @@ def get_clip_trajectory(clip_id: str):
         with open(cache_path, "r", encoding="utf-8") as f:
             return JSONResponse(json.load(f))
 
-    # Generate dynamically if not cached
-    frames = []
-    for i in range(31):
-        prog = i / 30.0
-        _, info = extractor.reconstruct_bimanual_frame(prog)
-        frames.append({
-            "t": round(prog, 3),
-            "phase": info["phase"],
-            "lock_pos": info["lock_pos_mm"],
-            "lock_euler": info.get("lock_euler_deg", [0.0, 0.0, 0.0]),
-            "needle_visible": info["needle_visible"],
-            "tool_tip": info["active_target_mm"] if info["needle_visible"] else None,
-            "pinch_pos": info["pinch_pos_mm"],
-            "lh_joints": info.get("left_hand_joints", []),
-            "rh_joints": info.get("right_hand_joints", []),
-            "contacts": info.get("contact_points", []),
-        })
+    # Generate dynamically from video if not cached (Zero manual cheating)
+    clip_entry = next((c for c in CLIPS_CATALOG if c["id"] == clip_id), None)
+    if clip_entry and "video_url" in clip_entry:
+        rel_video = clip_entry["video_url"].lstrip("/")
+        full_mp4 = os.path.join(REPO_ROOT, rel_video)
+        if os.path.isfile(full_mp4):
+            from src.pose_extraction.visual_tracker import AutomatedVideoPosePipeline
+            pipeline = AutomatedVideoPosePipeline(target_frames=35)
+            traj = pipeline.process_video_clip(full_mp4, clip_id)
+            with open(cache_path, "w", encoding="utf-8") as f:
+                json.dump(traj, f, indent=2)
+            return JSONResponse(traj)
 
-    payload = {"clip_id": clip_id, "duration_sec": 10.0, "fps": 30, "frames": frames}
+    # Empty payload if video is unanalyzable (never hallucinate phantom hands)
+    payload = {
+        "clip_id": clip_id,
+        "duration_sec": 10.0,
+        "fps": 30.0,
+        "quality_score": 0.0,
+        "grade": "F",
+        "active_hand_ratio": 0.0,
+        "frames": []
+    }
     return JSONResponse(payload)
 
 

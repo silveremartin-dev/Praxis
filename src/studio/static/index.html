@@ -533,7 +533,7 @@
 
         <!-- 3D Tools -->
         <div class="canvas-tools">
-          <button id="btnCameraReset" class="btn btn-secondary" style="padding:4px 8px; font-size:10px;">Reset Cam</button>
+          <button id="btnCameraReset" class="btn btn-secondary" style="padding:4px 8px; font-size:10px;" title="Reset 3D camera to video perspective (or double-click canvas)">⟲ Reset View (Double-Click)</button>
           <button id="btnToggleSkeleton" class="btn btn-secondary" style="padding:4px 8px; font-size:10px; color:#38bdf8;">🦴 Skeleton [ON]</button>
           <button id="btnToggleWireframe" class="btn btn-secondary" style="padding:4px 8px; font-size:10px;">Wireframe</button>
           <button id="btnToggleContacts" class="btn btn-secondary" style="padding:4px 8px; font-size:10px; color:#34d399;">Contacts [ON]</button>
@@ -795,8 +795,8 @@
       scene.background = new THREE.Color(0x060913);
 
       camera = new THREE.PerspectiveCamera(42, w / h, 0.5, 1000);
-      // Front-facing camera at +Z looking at scene center (X=Right, Y=Up, Z=Front toward camera)
-      camera.position.set(0, 26, 195);
+      // Synchronized elevated video viewpoint (X=0, Y=48 elevated, Z=138 macro distance, looking down ~25 deg)
+      camera.position.set(0, 48, 138);
 
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
       renderer.setSize(w, h);
@@ -805,24 +805,41 @@
 
       // Instantaneous 1:1 camera manipulation (ZERO lag, no damping inertia)
       controls = new THREE.OrbitControls(camera, renderer.domElement);
-      controls.target.set(0, 18, 0);
+      controls.target.set(0, 16, 0);
       controls.enableDamping = false;
       controls.maxDistance = 450;
       controls.minDistance = 30;
       controls.update();
       controls.addEventListener('change', () => { renderer.render(scene, camera); });
 
-      // Reset 3D camera to exact 1:1 front-facing viewpoint on double-click
+      // Reset 3D camera to exact 1:1 elevated video viewpoint on double-click
       const resetCameraView = (e) => {
-        if (e) e.preventDefault();
-        camera.position.set(0, 26, 195);
-        controls.target.set(0, 18, 0);
+        if (e) {
+          e.preventDefault();
+          if (e.stopPropagation) e.stopPropagation();
+        }
+        // Match the natural ~25-30 deg elevated macro camera plane of YouTube tabletop manipulation
+        camera.position.set(0, 48, 138);
+        controls.target.set(0, 16, 0);
         controls.update();
         renderer.render(scene, camera);
         requestRender();
       };
-      container.addEventListener('dblclick', resetCameraView);
-      renderer.domElement.addEventListener('dblclick', resetCameraView);
+
+      container.addEventListener('dblclick', resetCameraView, true);
+      renderer.domElement.addEventListener('dblclick', resetCameraView, true);
+
+      // Bulletproof dual-click detector in case OrbitControls consumes native dblclick
+      let lastPointerDownTime = 0;
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        const now = performance.now();
+        if (now - lastPointerDownTime < 340) {
+          resetCameraView(e);
+          lastPointerDownTime = 0;
+        } else {
+          lastPointerDownTime = now;
+        }
+      }, true);
 
       const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
       scene.add(ambientLight);
@@ -1762,11 +1779,8 @@
       });
 
       // Viewport buttons
-      document.getElementById('btnCameraReset').addEventListener('click', () => {
-        camera.position.set(0, 26, 195);
-        controls.target.set(0, 18, 0);
-        controls.update();
-        requestRender();
+      document.getElementById('btnCameraReset').addEventListener('click', (e) => {
+        resetCameraView(e);
       });
 
       document.getElementById('btnToggleSkeleton').addEventListener('click', (e) => {
