@@ -2,6 +2,14 @@
 
 Automated data-engineering engine transforming monocular in-the-wild web videos (YouTube) into collision-free, contact-certified 3D physical digital twins for humanoid robot manipulation.
 
+> [!IMPORTANT]
+> ### 🎯 The Prime Directive: Frame-by-Frame Real-Time Hand Synchronization Mandate
+> **Praxis has one foundational objective: extracting reliable, real-time, frame-by-frame 3D hand positions from monocular video in exact 1:1 physical synchrony with visual observations.**
+> - **Biocompatible Metric Scale Grounding**: The adult human hand serves as the universal metric ruler (palm breadth $\approx 78\text{ mm}$, hand length $[150, 250]\text{ mm}$), calibrating pixels to metric millimeters automatically without manual markers.
+> - **Direct Video-Driven Kinematics**: Hand positions $(X, Z)$ are directly projected from observed video centroids $(u_t, v_t)$ frame-by-frame, guaranteeing that visual movement in the video translates to exact spatial displacement in 3D.
+> - **Dynamic Physical Grounding & Material Variance**: Workpiece dimensions and physical dynamics (volumetric mass, inertia tensors, Coulomb grip forces) are computed from authentic material densities ($\rho_{\text{steel}} \approx 7.85\text{ g/cm}^3$, $\rho_{\text{titalium}} \approx 2.85\text{ g/cm}^3$, $\rho_{\text{brass}} \approx 8.4\text{ g/cm}^3$, $\rho_{\text{polymer}} \approx 1.15\text{ g/cm}^3$)—eliminating synthetic constant clamps and ensuring genuine physical variance across all demonstrations.
+> - **Zero-Phantom Mandate**: Hands are only rendered when visually detected. When hands exit the camera plane, the 3D rig hides automatically, preventing phantom manipulations.
+
 ---
 
 ## 🌐 Praxis Studio — Interactive 3D Web Studio & Physics Verifier

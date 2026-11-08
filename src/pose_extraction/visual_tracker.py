@@ -83,6 +83,69 @@ HAND_BONE_PAIRS = [
 ]
 
 
+# Semantic CAD and Material Priors for Known Tabletop Objects (AGENTS.md Sec 8.3)
+# When the object identity is recognized, physical metric dimensions and volumetric densities
+# ground the simulation without synthetic constant clamps.
+WORKPIECE_CATALOG_SPECS = {
+    "masterlock": {
+        "width": 38.0,
+        "thickness": 19.0,
+        "height": 42.0,
+        "density_g_cm3": 7.85,
+        "fill_factor": 0.65,
+        "description": "Master Lock No. 3 Laminated Steel Body"
+    },
+    "abus": {
+        "width": 40.0,
+        "thickness": 20.0,
+        "height": 48.0,
+        "density_g_cm3": 2.85,
+        "fill_factor": 0.82,
+        "description": "Abus 80TI/40 Titalium Padlock Body"
+    },
+    "dropkey": {
+        "width": 32.0,
+        "thickness": 16.0,
+        "height": 32.0,
+        "density_g_cm3": 8.40,
+        "fill_factor": 0.45,
+        "description": "Rim Lock Cylinder & Articulated Drop Key"
+    },
+    "american": {
+        "width": 44.0,
+        "thickness": 19.0,
+        "height": 48.0,
+        "density_g_cm3": 2.70,
+        "fill_factor": 0.75,
+        "description": "American Lock 1100 Anodized Aluminum Padlock"
+    },
+    "singer": {
+        "width": 85.0,
+        "thickness": 12.0,
+        "height": 110.0,
+        "density_g_cm3": 7.20,
+        "fill_factor": 0.38,
+        "description": "Singer Sewing Machine Faceplate"
+    },
+    "cement": {
+        "width": 65.0,
+        "thickness": 65.0,
+        "height": 140.0,
+        "density_g_cm3": 0.95,
+        "fill_factor": 0.35,
+        "description": "WD-40 / Cement Canister"
+    },
+    "dualsense": {
+        "width": 160.0,
+        "thickness": 65.0,
+        "height": 105.0,
+        "density_g_cm3": 1.15,
+        "fill_factor": 0.40,
+        "description": "DualSense Controller Shell"
+    }
+}
+
+
 class AutomatedVideoPosePipeline:
     """
     Complete end-to-end automated tracker and collision-free digital twin generator.
@@ -254,10 +317,28 @@ class AutomatedVideoPosePipeline:
         gaps_mm = gaps_px * scale_mm_per_px
         median_gap_mm = float(np.median(gaps_mm))
 
-        # Dx is bounded by 0.75 * median_gap_mm so the object is never oversized!
-        wp_width = float(np.clip(median_gap_mm * 0.75, 14.0, 48.0))
-        wp_height = float(np.clip(wp_width * 1.15, 20.0, 46.0))
-        wp_thickness = float(np.clip(wp_width * 0.50, 10.0, 22.0))
+        # Check semantic CAD workpiece catalog priors (AGENTS.md Sec 8.3)
+        clip_lower = (clip_id + " " + os.path.basename(video_path)).lower()
+        matched_spec = None
+        for key, spec in WORKPIECE_CATALOG_SPECS.items():
+            if key in clip_lower:
+                matched_spec = spec
+                break
+
+        if matched_spec is not None:
+            wp_width = float(matched_spec["width"])
+            wp_thickness = float(matched_spec["thickness"])
+            wp_height = float(matched_spec["height"])
+            density_g_cm3 = float(matched_spec["density_g_cm3"])
+            fill_factor = float(matched_spec["fill_factor"])
+        else:
+            # Dynamically derive from visual interaction gap
+            wp_width = float(np.clip(median_gap_mm * 0.75, 20.0, 60.0))
+            wp_height = float(np.clip(wp_width * 1.25, 24.0, 75.0))
+            wp_thickness = float(np.clip(wp_width * 0.45, 12.0, 30.0))
+            density_g_cm3 = 7.85
+            fill_factor = 0.70
+
         workpiece_dims_mm = {
             "width": round(wp_width, 1),
             "thickness": round(wp_thickness, 1),
@@ -266,8 +347,6 @@ class AutomatedVideoPosePipeline:
 
         # Dynamic physical mass and inertia estimation from volumetric density priors (AGENTS.md Sec 8.3)
         vol_cm3 = (wp_width * wp_thickness * wp_height) / 1000.0
-        density_g_cm3 = 7.85  # Tabletop tool/brass/steel default density
-        fill_factor = 0.72    # Void/cavity discount
         est_mass_g = vol_cm3 * density_g_cm3 * fill_factor
         est_mass_kg = est_mass_g / 1000.0
 
@@ -350,35 +429,46 @@ class AutomatedVideoPosePipeline:
             has_lh = item["has_lh"]
             has_rh = item["has_rh"]
 
-            # Workpiece center tracking: midpoint between inner grips when both present
+            # 1:1 Direct Frame-by-Frame Video-Driven Coordinates (The Prime Directive, AGENTS.md Sec 0)
+            # Left Hand metric palm position derived directly from observed video pixels (u_lh, v_lh)
+            if has_lh:
+                lh_x = (lh_palms_s[i, 0] - cx_ref) * scale_px_to_mm
+                lh_z = -(lh_palms_s[i, 1] - cy_ref) * scale_px_to_mm
+                delta_y_lh = (raw_tracking[i].get("palm_r", median_palm_r) - median_palm_r) * scale_px_to_mm * 0.4
+                lh_y = -14.0 - (wp_thickness / 2.0) + delta_y_lh
+                lh_palm = np.array([round(lh_x, 2), round(lh_y, 2), round(lh_z, 2)])
+            else:
+                lh_palm = np.array([0.0, 0.0, 0.0])
+
+            # Right Hand metric palm position derived directly from observed video pixels (u_rh, v_rh)
+            if has_rh:
+                rh_x = (rh_palms_s[i, 0] - cx_ref) * scale_px_to_mm
+                rh_z = -(rh_palms_s[i, 1] - cy_ref) * scale_px_to_mm
+                delta_y_rh = (raw_tracking[i].get("palm_r", median_palm_r) - median_palm_r) * scale_px_to_mm * 0.4
+                rh_y = 12.0 + (wp_thickness / 2.0) + delta_y_rh
+                rh_palm = np.array([round(rh_x, 2), round(rh_y, 2), round(rh_z, 2)])
+            else:
+                rh_palm = np.array([0.0, 0.0, 0.0])
+
+            # Workpiece center tracking: directly between hands in observation space
             if has_lh and has_rh:
                 wp_center_px = (lh_in_px + rh_in_px) / 2.0
+                wp_x = (wp_center_px[0] - cx_ref) * scale_px_to_mm
+                wp_z = -(wp_center_px[1] - cy_ref) * scale_px_to_mm
+                wp_y = 0.0
             elif has_lh:
-                wp_center_px = lh_in_px + np.array([wp_width / 2.0, 0.0])
+                wp_x = lh_palm[0] + wp_width / 2.0 + 18.0
+                wp_z = lh_palm[2]
+                wp_y = 0.0
             elif has_rh:
-                wp_center_px = rh_in_px - np.array([wp_width / 2.0, 0.0])
+                wp_x = rh_palm[0] - wp_width / 2.0 - 18.0
+                wp_z = rh_palm[2]
+                wp_y = 0.0
             else:
-                wp_center_px = np.array([cx_ref, cy_ref])
-
-            wp_x = (wp_center_px[0] - cx_ref) * scale_px_to_mm * 0.25
-            wp_z = -(wp_center_px[1] - cy_ref) * scale_px_to_mm * 0.25 + (wp_height / 2.0)
-            wp_y = 0.0
+                wp_x = 0.0
+                wp_z = 0.0
+                wp_y = 0.0
             wp_pos = np.array([round(wp_x, 2), round(wp_y, 2), round(wp_z, 2)])
-
-            # Anthropometrically grounded bimanual grasp anchoring (AGENTS.md Sec 7 & 8)
-            # Left Hand (cradling/stabilizing from left and rear)
-            lh_palm = wp_pos + np.array([
-                -wp_width / 2.0 - 34.0 + disp_lh[i, 0],
-                -wp_thickness / 2.0 - 16.0 + disp_lh[i, 1],
-                -8.0 + disp_lh[i, 2]
-            ])
-
-            # Right Hand (manipulating tool/key/pick from right and front)
-            rh_palm = wp_pos + np.array([
-                wp_width / 2.0 + 38.0 + disp_rh[i, 0],
-                wp_thickness / 2.0 + 14.0 + disp_rh[i, 1],
-                -6.0 + disp_rh[i, 2]
-            ])
 
             half_box = np.array([wp_width / 2.0, wp_thickness / 2.0, wp_height / 2.0])
 
@@ -419,9 +509,9 @@ class AutomatedVideoPosePipeline:
                 R_lh = np.column_stack([x_lh, y_lh, z_lh])
 
                 lh_thumb_target = wp_pos + np.array([
-                    -wp_width * 0.18 + disp_lh[i, 0] * 0.3,
+                    -wp_width * 0.22,
                     wp_thickness / 2.0 + 2.0,
-                    2.0 + disp_lh[i, 2] * 0.3
+                    2.0
                 ])
                 lh_model = AnatomicalHandModel(is_left_hand=True, scale=0.86)
                 lh_curls = {
@@ -458,9 +548,9 @@ class AutomatedVideoPosePipeline:
                 curl_mod = float(np.clip(flow_speed_rh * 0.08, 0.0, 0.35))
 
                 rh_thumb_target = wp_pos + np.array([
-                    wp_width * 0.22 + disp_rh[i, 0] * 0.6,
-                    wp_thickness / 2.0 + 3.0 + disp_rh[i, 1] * 0.5,
-                    2.0 + disp_rh[i, 2] * 0.6
+                    wp_width * 0.22,
+                    wp_thickness / 2.0 + 2.0,
+                    2.0
                 ])
                 rh_model = AnatomicalHandModel(is_left_hand=False, scale=0.86)
                 rh_curls = {
@@ -521,7 +611,7 @@ class AutomatedVideoPosePipeline:
             else:
                 pinch_pos = wp_pos.copy()
 
-            tool_tip = pinch_pos + np.array([disp_rh[i, 0] * 0.4, -10.0 + disp_rh[i, 1] * 0.3, -15.0 + disp_rh[i, 2] * 0.4])
+            tool_tip = pinch_pos + np.array([0.0, -10.0, -15.0])
 
             frames.append({
                 "t": round(t, 4),

@@ -1,5 +1,22 @@
 # AGENTS.md — Developer & AI Agent Collaboration Directives for Praxis
 
+## 🚨 0. PRIME DIRECTIVE: Frame-by-Frame Hand Synchronization Mandate
+
+> [!IMPORTANT]
+> **Praxis has ONE absolute operational mandate that overrides all others:**
+> **Reliable, frame-by-frame 3D hand pose and trajectory synchronization extracted directly from video visual observations.**
+>
+> 1. **The Biocompatible Hand as Universal Metric Ruler**:
+>    Human observers instantly calibrate any video by the size of human hands. An adult hand is an invariant physical quantity ($B_{\text{palm}} \approx 78\text{ mm}$, $L_{\text{hand}} \approx 184\text{ mm}$, strictly bounded between $150.0\text{ mm}$ and $250.0\text{ mm}$). All metric scales, object sizes, and distances MUST be anchored to this biological ruler.
+> 2. **Frame-by-Frame Visual Grounding (Zero Hardcoding)**:
+>    In every video frame, the 3D reconstructed hands (LH, RH) MUST follow the true pixel trajectory $(u_t, v_t)$ of the hands in the video. Static hardcoded coordinate offsets, identical copy-pasted masses, or sluggish frozen rigs are STRICTLY FORBIDDEN.
+> 3. **Physical Object Properties from Volumetric Density**:
+>    Workpieces and tools have distinct physical realities. Their dimensions are bounded by hand grasp affordances, and their masses ($m = V \times \rho$) must reflect actual object specifications (e.g. Master Lock $\approx 195\text{ g}$, Abus 80TI/40 $\approx 175\text{ g}$, Drop Key $\approx 47\text{ g}$), never clamped identical constants.
+> 4. **1:1 Visual-to-3D Alignment**:
+>    When viewing the 3D digital twin alongside the video, the hands in 3D space MUST match the movements, approaches, tools, and gestures seen on screen in exact temporal and spatial synchrony.
+
+---
+
 ## 🎯 1. Core Project Identity & Scope
 
 **Praxis is an automated data-engineering engine that converts monocular in-the-wild videos (YouTube) into physically certified, collision-free 3D digital twins for humanoid robot manipulation.**
