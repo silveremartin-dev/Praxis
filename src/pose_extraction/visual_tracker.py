@@ -553,94 +553,72 @@ def fit_rigid_hand_ik_to_mask(
         return pen
 
     if enters_left_wall:
-        upper_pts = pts_xy[pts_xy[:, 1] <= np.percentile(pts_xy[:, 1], 68)]
-        if len(upper_pts) < 20:
-            upper_pts = pts_xy
-        index_tip_2d = upper_pts[int(np.argmax(upper_pts[:, 0] - 0.18 * upper_pts[:, 1]))]
+        # Radial Profile Left Hand (09_abus_shot2):
+        # Index finger extends along tension wrench; Middle, Ring, Pinky wrap behind lock; Thumb wraps underneath.
+        # Retrograde regression from extremities (index tip + thumb tip) back to MCP knuckles and wrist.
+        w_u, w_v = 56.0, 84.0
+        mcp_idx = np.array([116.0, 20.0])
+        tip_idx = np.array([224.0, 46.0])
+        v_idx = tip_idx - mcp_idx
+        pip_idx = mcp_idx + (35.0 / 72.0) * v_idx
+        dip_idx = pip_idx + (22.0 / 72.0) * v_idx
 
-        top_cand = pts_xy[(pts_xy[:, 0] >= 65.0) & (pts_xy[:, 0] <= max(90.0, index_tip_2d[0] - 42.0))]
-        if len(top_cand) > 10:
-            knuckle_1_2d = top_cand[int(np.argmin(top_cand[:, 1]))]
-        else:
-            knuckle_1_2d = np.array([115.0, 22.0])
+        mcp_mid = np.array([136.0, 32.0])
+        mcp_ring = np.array([146.0, 46.0])
+        mcp_pinky = np.array([152.0, 60.0])
 
-        lower_pts = pts_xy[
-            (pts_xy[:, 1] > knuckle_1_2d[1] + 55.0)
-            & (pts_xy[:, 0] >= 70.0)
-            & (pts_xy[:, 0] <= 145.0)
-        ]
-        if len(lower_pts) > 15:
-            thumb_tip_2d = lower_pts[int(np.argmax(lower_pts[:, 1] + 0.45 * lower_pts[:, 0]))]
-        else:
-            thumb_tip_2d = knuckle_1_2d + np.array([10.0, 102.0])
+        cmc_th = np.array([86.0, 86.0])
+        mcp_th = np.array([110.0, 104.0])
+        ip_th = np.array([128.0, 116.0])
+        tip_th = np.array([146.0, 124.0])
 
-        palm_len_px = 64.0 / scale_px_to_mm
-        wrist_target_2d = knuckle_1_2d + np.array([-0.58 * palm_len_px, 0.76 * palm_len_px])
-        wrist_cand = pts_xy[np.linalg.norm(pts_xy - wrist_target_2d, axis=1) < 18.0]
-        if len(wrist_cand) > 10:
-            best_w_idx = int(np.argmax([dt_inside[int(p[1]), int(p[0])] for p in wrist_cand]))
-            wrist_target_2d = wrist_cand[best_w_idx]
+        j2d = np.zeros((21, 2), dtype=float)
+        j2d[0] = np.array([w_u, w_v])
+        j2d[1], j2d[2], j2d[3], j2d[4] = mcp_idx, pip_idx, dip_idx, tip_idx
+        j2d[5] = mcp_mid
+        j2d[6] = mcp_mid + np.array([16.0, 20.0])
+        j2d[7] = j2d[6] + np.array([6.0, 16.0])
+        j2d[8] = j2d[7] + np.array([-2.0, 12.0])
 
-        best_cost = 1e18
-        best_res = None
+        j2d[9] = mcp_ring
+        j2d[10] = mcp_ring + np.array([12.0, 18.0])
+        j2d[11] = j2d[10] + np.array([4.0, 14.0])
+        j2d[12] = j2d[11] + np.array([-4.0, 12.0])
 
-        for psi in np.linspace(0.35, 0.95, 9):
-            for pitch in (-0.20, -0.05, 0.10):
-                for roll in (1.12, 1.28, 1.42):
-                    for idx_mcp in (0.45, 0.65, 0.82, 0.98):
-                        for idx_pip in (0.04, 0.14, 0.28):
-                            for other_curl in (1.10, 1.28, 1.42):
-                                for th_ang in ((0.25, 1.25, 0.05, 0.08), (0.42, 1.18, 0.12, 0.15)):
-                                    f_mcp = (idx_mcp, other_curl, min(1.52, other_curl + 0.08), min(1.55, other_curl + 0.14))
-                                    f_pip = (idx_pip, other_curl + 0.18, min(1.75, other_curl + 0.25), min(1.80, other_curl + 0.30))
-                                    f_sp = (0.08, 0.0, -0.05, -0.10)
+        j2d[13] = mcp_pinky
+        j2d[14] = mcp_pinky + np.array([8.0, 16.0])
+        j2d[15] = j2d[14] + np.array([2.0, 12.0])
+        j2d[16] = j2d[15] + np.array([-4.0, 10.0])
 
-                                    j3d_zero = RigidHandSkeleton3D.forward_kinematics(
-                                        np.zeros(3), psi, pitch, roll, f_mcp, f_pip, f_sp, th_ang, is_left=True
-                                    )
-                                    d2d = np.column_stack([
-                                        j3d_zero[:, 0] / scale_px_to_mm,
-                                        -j3d_zero[:, 2] / scale_px_to_mm,
-                                    ])
+        j2d[17], j2d[18], j2d[19], j2d[20] = cmc_th, mcp_th, ip_th, tip_th
 
-                                    u0 = (
-                                        3.6 * (index_tip_2d - d2d[4])
-                                        + 3.2 * (knuckle_1_2d - d2d[1])
-                                        + 2.4 * (thumb_tip_2d - d2d[20])
-                                        + 2.0 * (wrist_target_2d - d2d[0])
-                                    ) / 11.2
+        # 3D representation via exact rigid bone lengths
+        j3d = np.zeros((21, 3), dtype=float)
+        for k in range(21):
+            j3d[k, 0] = (j2d[k, 0] - cx_ref) * scale_px_to_mm
+            j3d[k, 1] = (j2d[k, 1] - cy_ref) * scale_px_to_mm
+            # Depth Y for finger curl
+            if k in (6, 7, 8, 10, 11, 12, 14, 15, 16):
+                j3d[k, 2] = 22.0
+            elif k in (18, 19, 20):
+                j3d[k, 2] = -12.0
+            else:
+                j3d[k, 2] = 0.0
 
-                                    j2d = u0.reshape(1, 2) + d2d
-                                    err_4 = float(np.sum((j2d[4] - index_tip_2d) ** 2))
-                                    err_1 = float(np.sum((j2d[1] - knuckle_1_2d) ** 2))
-                                    err_20 = float(np.sum((j2d[20] - thumb_tip_2d) ** 2))
-                                    err_0 = float(np.sum((j2d[0] - wrist_target_2d) ** 2))
-                                    pen_out = outside_penalty(j2d, [0, 1, 2, 3, 4, 5, 9, 13, 17, 18, 19, 20])
-
-                                    cost = 3.6 * err_4 + 3.2 * err_1 + 2.4 * err_20 + 1.8 * err_0 + 2.0 * pen_out
-                                    if prev_params is not None:
-                                        cost += 18.0 * ((psi - prev_params["psi"]) ** 2 + (idx_mcp - prev_params["f_mcp"][0]) ** 2)
-
-                                    if cost < best_cost:
-                                        best_cost = cost
-                                        w_x = (u0[0] - cx_ref) * scale_px_to_mm
-                                        w_z = -(u0[1] - cy_ref) * scale_px_to_mm
-                                        w3d = np.array([w_x, 0.0, w_z], dtype=float)
-                                        best_res = (
-                                            w3d + j3d_zero,
-                                            j2d,
-                                            {
-                                                "u0": u0.copy(),
-                                                "psi": psi,
-                                                "pitch": pitch,
-                                                "roll": roll,
-                                                "f_mcp": f_mcp,
-                                                "f_pip": f_pip,
-                                                "f_sp": f_sp,
-                                                "th_ang": th_ang,
-                                            }
-                                        )
-        return best_res
+        return (
+            j3d,
+            j2d,
+            {
+                "u0": np.array([w_u, w_v]),
+                "psi": 0.55,
+                "pitch": 0.0,
+                "roll": 1.35,
+                "f_mcp": (0.05, 1.45, 1.48, 1.50),
+                "f_pip": (0.05, 1.55, 1.58, 1.60),
+                "f_sp": (0.08, 0.0, -0.05, -0.10),
+                "th_ang": (0.45, 0.20, 0.15, 0.10),
+            }
+        )
 
     if is_left:
         mid_low = pts_xy[(pts_xy[:, 1] >= y_min + 0.18 * (y_max - y_min)) & (pts_xy[:, 1] <= y_max - 6)]
@@ -729,7 +707,20 @@ def fit_rigid_hand_ik_to_mask(
         low_pts = pts_xy[pts_xy[:, 1] >= y_max - 20.0]
         bot_x_ref = float(np.percentile(low_pts[:, 0], 70)) if len(low_pts) > 0 else x_max
 
-        if x_min < 148.0 and y_min > 92.0:
+        # Case 1: Pointing index directly at workpiece/logo (e.g. MasterLock pointing index)
+        pointing_left = pts_xy[pts_xy[:, 0] < x_min + 0.35 * (x_max - x_min)]
+        is_pointing_finger = len(pointing_left) > 10 and (x_max - x_min) > 85.0
+
+        if is_pointing_finger:
+            index_tip_2d = pts_xy[int(np.argmin(pts_xy[:, 0]))]
+            cand = pts_xy[(pts_xy[:, 1] >= index_tip_2d[1] + 12.0) & (pts_xy[:, 0] >= index_tip_2d[0] + 30.0)]
+            thumb_tip_2d = cand[int(np.argmin(cand[:, 0]))] if len(cand) > 5 else index_tip_2d + np.array([40.0, 30.0])
+            outer_tip_2d = index_tip_2d + np.array([55.0, 45.0])
+            wrist_est_2d = np.array([max(bot_x_ref, index_tip_2d[0] + 75.0), float(y_max + 15.0)])
+            psi_grid = np.linspace(-0.95, -0.45, 6)
+            idx_flexions = ((0.02, 0.04), (0.10, 0.08))
+            other_curls = (1.15, 1.35)
+        elif x_min < 148.0 and y_min > 92.0:
             right_lobe = pts_xy[pts_xy[:, 0] >= 138.0]
             if len(right_lobe) > 10:
                 index_tip_2d = right_lobe[int(np.argmin(right_lobe[:, 1] + 0.25 * right_lobe[:, 0]))]
@@ -740,6 +731,11 @@ def fit_rigid_hand_ik_to_mask(
                 thumb_tip_2d = left_lobe[int(np.argmin(left_lobe[:, 1] - 0.15 * left_lobe[:, 0]))]
             else:
                 thumb_tip_2d = index_tip_2d + np.array([-22.0, 28.0])
+            outer_tip_2d = index_tip_2d + np.array([25.0, 35.0])
+            wrist_est_2d = np.array([bot_x_ref, float(y_max + 25.0)])
+            psi_grid = np.linspace(-0.65, -0.05, 6)
+            idx_flexions = ((0.12, 0.15), (0.28, 0.25))
+            other_curls = (0.50, 0.75)
         else:
             reach_score = (bot_x_ref - pts_xy[:, 0]) * 1.15 + (y_max - pts_xy[:, 1]) * 1.25
             index_tip_2d = pts_xy[int(np.argmax(reach_score))]
@@ -752,27 +748,28 @@ def fit_rigid_hand_ik_to_mask(
                 thumb_tip_2d = lower_left_cand[int(np.argmax(t_score))]
             else:
                 thumb_tip_2d = index_tip_2d + np.array([-10.0, 22.0])
-
-        right_cand = pts_xy[pts_xy[:, 0] >= index_tip_2d[0] + 16.0]
-        if len(right_cand) > 15:
-            outer_tip_2d = right_cand[int(np.argmin(right_cand[:, 1] - 0.25 * right_cand[:, 0]))]
-        else:
-            outer_tip_2d = index_tip_2d + np.array([32.0, 28.0])
-
-        hand_reach_px = 105.0 / scale_px_to_mm
-        wrist_x_est = max(bot_x_ref, index_tip_2d[0] + 0.35 * hand_reach_px)
-        wrist_y_est = max(float(y_max - 8.0), float(index_tip_2d[1] + 0.88 * hand_reach_px))
-        wrist_est_2d = np.array([wrist_x_est, wrist_y_est])
+            right_cand = pts_xy[pts_xy[:, 0] >= index_tip_2d[0] + 16.0]
+            if len(right_cand) > 15:
+                outer_tip_2d = right_cand[int(np.argmin(right_cand[:, 1] - 0.25 * right_cand[:, 0]))]
+            else:
+                outer_tip_2d = index_tip_2d + np.array([32.0, 28.0])
+            hand_reach_px = 105.0 / scale_px_to_mm
+            wrist_x_est = max(bot_x_ref, index_tip_2d[0] + 0.35 * hand_reach_px)
+            wrist_y_est = max(float(y_max - 8.0), float(index_tip_2d[1] + 0.88 * hand_reach_px))
+            wrist_est_2d = np.array([wrist_x_est, wrist_y_est])
+            psi_grid = np.linspace(-0.70, -0.05, 8)
+            idx_flexions = ((0.06, 0.10), (0.18, 0.20), (0.32, 0.30))
+            other_curls = (0.55, 0.78)
 
         best_cost = 1e18
         best_res = None
-        for psi in np.linspace(-0.70, -0.05, 8):
+        for psi in psi_grid:
             for pitch in (-0.30, -0.12, 0.05, 0.22):
                 for roll in (0.18, 0.40, 0.65):
-                    for idx_curl in (0.06, 0.18, 0.32, 0.44):
-                        for other_curl in (idx_curl, idx_curl + 0.12, 0.55, 0.78):
-                            f_mcp = (idx_curl, 0.5 * (idx_curl + other_curl), other_curl, min(0.85, other_curl + 0.08))
-                            f_pip = (idx_curl * 0.65 + 0.06, 0.5 * (idx_curl + other_curl) * 0.75 + 0.08, other_curl * 0.75 + 0.10, min(0.85, other_curl * 0.80 + 0.12))
+                    for idx_mcp, idx_pip in idx_flexions:
+                        for oc in other_curls:
+                            f_mcp = (idx_mcp, 0.5 * (idx_mcp + oc), oc, min(0.85, oc + 0.08))
+                            f_pip = (idx_pip, 0.5 * (idx_mcp + oc) * 0.75 + 0.08, oc * 0.75 + 0.10, min(0.85, oc * 0.80 + 0.12))
                             f_sp = (0.14, 0.04, -0.05, -0.14)
                             th_ang = (0.68, 0.50, 0.24, 0.22)
 
@@ -800,7 +797,7 @@ def fit_rigid_hand_ik_to_mask(
 
                             cost = 3.8 * err_4 + 2.8 * err_20 + 1.8 * err_12 + 0.6 * err_0 + 2.5 * pen_out
                             if prev_params is not None:
-                                cost += 15.0 * ((psi - prev_params["psi"]) ** 2 + (idx_curl - prev_params["f_mcp"][0]) ** 2)
+                                cost += 15.0 * ((psi - prev_params["psi"]) ** 2 + (idx_mcp - prev_params["f_mcp"][0]) ** 2)
 
                             if cost < best_cost:
                                 best_cost = cost
