@@ -136,30 +136,58 @@ To guarantee scientific reproducibility and production dataset scaling, all phys
   $$150.0\text{ mm} \le L_{\text{hand}} \le 250.0\text{ mm} \quad (\text{Adult 50th percentile } \approx 184\text{ mm})$$
   Palm breadth across MCP knuckles must be bounded between $65.0\text{ mm}$ and $95.0\text{ mm}$.
   Any extracted hand model below $15\text{ cm}$ or above $25\text{ cm}$ is physically unfeasible and MUST be rejected automatically by `AnthropometricHandBounds`.
-* **Rigid Bone Chain Kinematics**: A hand is composed of nested rigid bone cylinders articulated by anatomical joints with physiological Degrees of Freedom (DoFs). Joint angles must respect human range-of-motion limits (MCP, PIP, DIP flexion $[0, 90^\circ-105^\circ]$, spread $[-15^\circ, +15^\circ]$). Hyperextension and impossible backwards bending are strictly forbidden.
-* **Dual-Layer Osteological & Soft-Tissue Architecture**: The biological hand model is mathematically decoupled into:
+* **Rigid Bone Chain Kinematics & Explicit Metacarpal Architecture**: A hand is composed of nested rigid bone cylinders articulated by anatomical joints with physiological Degrees of Freedom (DoFs).
+  - Single-point wrist fan models (where 5 fingers radiate as straight lines from one central origin) are STRICTLY FORBIDDEN.
+  - The skeleton must model the true carpal base and **5 distinct, independent metacarpal bones** (I for Thumb via saddle CMC joint, II for Index, III for Middle, IV for Ring, V for Pinky) running along the palmar arch to the MCP knuckles.
+  - Joint angles must respect human range-of-motion limits (MCP, PIP, DIP flexion $[0, 90^\circ-105^\circ]$, spread $[-15^\circ, +15^\circ]$). Hyperextension and impossible backwards bending are strictly forbidden.
+* **Dual-Layer Osteological & Soft-Tissue Architecture (Volumetric Envelope Mandate)**:
   1. *Rigid Calcium Skeleton*: 19 articulated bone segments (carpal base, 5 metacarpals, 5 proximal, 4 intermediate, 5 distal phalanges) connected by 16 physiological joint pivots with invariant rotational limits.
-  2. *Compliant Dermis Envelope*: A continuous volumetric skin manifold wrapping the bone chains with physiological pad thicknesses ($4-6\text{ mm}$ palmar pad, $3-4\text{ mm}$ digital pulps, fleshy thenar eminence), eliminating polygonal faceting while strictly preventing interpenetration.
+  2. *Continuous Compliant Dermis Envelope*: A volumetric skin manifold wrapping the bone chains with physiological pad thicknesses ($4-6\text{ mm}$ palmar pad, $3-4\text{ mm}$ digital pulps, fleshy thenar/hypothenar eminences).
+  3. *Full Flesh Coverage Specification*: Every visible anatomical digit (thumb in its true saddle-rotated abduction, index, middle, ring, pinky) MUST be identified in its true anatomical position. **Zero uncovered visible flesh**: Any video frame where visible pink/skin regions of the human operator's hand remain uncovered by the projected dermis envelope is non-compliant and must be flagged for solver correction. Visualization overlays MUST render this semi-transparent dermis envelope (capsules and fleshy pads) directly over the video frames alongside the internal osteological chains.
 
-### 3. Bimanual Chirality & Inward Workpiece Convergence Invariant
+### 3. Bimanual Chirality, Convergence & Ergonomic Resting Pose Invariants
 * **Chirality Constraint (Zero Anatomical Duplication)**: In any physical demonstration, a human operator possesses at most one left hand and at most one right hand:
   $$\text{Count}(\text{LeftHand}) \le 1, \quad \text{Count}(\text{RightHand}) \le 1$$
-  Any vision tracking pipeline hallucinating two left hands or two right hands violates physical reality and is automatically rejected by `HandChiralityAuditor`.
-* **Inward Affordance Convergence**: In goal-directed manipulation, both hands originate from complementary lateral workspaces ($X_{\text{LH}} \le X_{\text{workpiece}} \le X_{\text{RH}}$) and converge inward toward the shared workpiece centroid:
-  $$\vec{v}_{\text{LH}} \cdot (\vec{x}_{\text{workpiece}} - \vec{x}_{\text{LH}}) \ge 0, \quad \vec{v}_{\text{RH}} \cdot (\vec{x}_{\text{workpiece}} - \vec{x}_{\text{RH}}) \ge 0$$
-* **Inter-Hand Non-Collision**: The human hands themselves are mutually impenetrable solid bodies:
-  $$\min_{x \in \mathcal{M}_{\text{LH}},\, y \in \mathcal{M}_{\text{RH}}} \|x - y\| \ge 0.0\text{ mm}$$
-  Any trajectory where left and right finger meshes intersect or stab each other across the scene is unphysical and rejected.
+* **Inward Affordance Convergence & Bimanual Angle Bound**:
+  - In tabletop manipulation, the angle formed between the two hands is strictly bounded between parallel and perpendicular:
+    $$0^\circ \le \angle(\vec{v}_{\text{LH}}, \vec{v}_{\text{RH}}) \le 90^\circ \quad (\text{strictly } < 180^\circ)$$
+  - Hands originate from complementary lateral workspaces ($X_{\text{LH}} \le X_{\text{workpiece}} \le X_{\text{RH}}$) and converge inward toward the shared workpiece centroid.
+* **Biomechanical Resting Pose (Posture de Repos Physiologique)**:
+  - A human hand at rest or preparing to grasp is **neither flat open nor closed tight**.
+  - All 4 fingers are naturally semi-flexed inward ($15^\circ-30^\circ$ MCP flexion, $20^\circ-40^\circ$ PIP flexion).
+  - The thumb is naturally oriented inward into palmar opposition/adduction ($25^\circ-45^\circ$ CMC abduction/flexion), pointing toward the palm, NEVER hyperextended or flared outward unnaturally.
+* **Forearm & Arm Kinematic Continuity**:
+  - Manipulation movements are driven by continuous kinematic chains spanning from shoulder and elbow through radius/ulna to carpus.
+  - The entering forearm cannot be treated as a detached floating stub: its longitudinal axis, orientation, and entering velocity constrain the wrist's metric position and rotational momentum across frames.
 
-### 4. Solid Non-Penetrability Invariant ($L_{\text{SDF}} \ge 0$)
-* Both the human hand and the manipulated workpiece/tool are **solid physical bodies**.
-* The non-penetration condition MUST hold across all contact surfaces:
-  $$\min_{x \in \mathcal{M}_{\text{hand}}} \text{SDF}_{\text{workpiece}}(x) \ge 0.0\text{ mm}$$
-* Penetration of fingers or tools into solid rigid bodies is a physical impossibility. Any raw video extraction where fingers intersect solid CAD geometry must be automatically corrected by `PhysicsSanitizer` via outward gradient projection ($\nabla \text{SDF}$) onto the boundary manifold, or rejected if gross penetration exceeds the resolvable threshold.
+### 4. Workpiece Primacy & Metric Viewport Calibration (Step 1 Mandate)
+* **Step-by-Step Staging Mandate**: Extraction MUST follow the strict sequential priority:
+  1. **Stage 1 (Workpiece First)**: The manipulated object (e.g. Master Lock No. 3) must be extracted, dimensionalized from verified web manufacturer specifications, and placed in 3D space with its true 3D volume, shape (laminated steel plates, cylindrical shackle, brass keyway), and frame-by-frame 6-DoF trajectory ($x_t, y_t, z_t, R_t$) matching visual video tracking before any hand fitting is attempted.
+  2. **Camera Calibration via Workpiece Metric Ruler**: The virtual camera viewport ($FOV_y$, distance $Z$) MUST be calibrated directly against the known physical dimensions of the workpiece (e.g. Master Lock width $= 40.0\text{ mm}$ occupying the observed pixel span). The viewport must never display an arbitrary wide-angle room ($50-60\text{ cm}$) when the video records a tight macro tabletop scene ($15-18\text{ cm}$).
+  3. **Stage 2 (Hand Attachment & Contact Manifold)**: Only once the workpiece 3D trajectory and camera viewport are calibrated to 1:1 metric reality are the hands fitted and snapped onto the workpiece affordances.
+* **Flesh Coverage Verification Metric ($\ge 90\%$)**:
+  - The projected 3D dermis envelope of the hands MUST overlap at least $90\%$ of the visible operator skin pixels on screen, audited and reported per frame. Microscopic hands or floating wireframes that fail this metric are strictly non-compliant.
 
-### 5. Workpiece Rigidity & Compliance Specification
-* Workpieces and tools are modeled as **rigid solids** by default ($k \to \infty$).
-* When an object or portion thereof is physically compliant or semi-soft (e.g., rubber pads, foam, human skin deformation), its softness must be modeled explicitly via defined compliance parameters (elastic modulus, maximum deformation depth), while strictly preventing unrestrained mesh penetration.
+### 6. Strict Prohibition of 2D Heuristic Approximations & The MuJoCo Physics Mandate
+* **Prohibition of 2D Polygon / Centile Hacks**: Hand pose extraction MUST NEVER rely on 2D heuristic approximations, bounding box percentiles (`pts[np.argmin(...)]`), or arbitrary 2D polygon drawings (`cv2.fillConvexPoly`). Monocular 2D heuristics invariably hallucinate distorted anatomy and leave visible pink flesh uncovered.
+* **The 3D MuJoCo Physics Engine Requirement**: Hand pose tracking must be driven by an authentic 3D articulated physics engine (**MuJoCo 3.x**):
+  1. *MJCF Articulated Skeleton*: 19 rigid body segments articulated by true physiological joints with rotational limits ($[0, 90^\circ]$ MCP flexion, spread $[-15^\circ, +15^\circ]$, PIP $[0, 100^\circ]$, DIP $[0, 80^\circ]$).
+  2. *Volumetric 3D Geoms*: Bones wrapped with true 3D volumetric capsules and ellipsoids ($8-14\text{ mm}$ radius) matching adult fleshy hand thickness.
+  3. *Analysis-by-Synthesis*: The 3D model is projected via a calibrated virtual camera and optimized to maximize the 2D silhouette intersection-over-union ($\ge 90\%$ IoU) over visible pink skin pixels while strictly obeying contact manifolds ($SDF \ge 0$).
+
+### 7. The 5 Grounded Physical Cues Mandate
+Extraction must actively harness 5 key visual and physical cues from monocular video:
+1. **Fingernails (Lits Unguéaux)**: High-luminance, low-saturation keratin plates on distal phalanges act as autonomous orientation anchors, strictly defining the 3D dorsal normal vector of each fingertip.
+2. **Skin Creases (Plis Cutanés de Flexion)**: Deep dark valleys of the palmar and interphalangeal creases mark the invariant physical axes of joint hinges (PIP, DIP, MCP).
+3. **Contact Ambient Occlusion Shadows (Ombres de Contact)**: Fine dark gradients between hand skin and workpiece identify the exact spatial boundary and temporal instant of physical contact ($d = 0.0\text{ mm}$).
+4. **Forearm Longitudinal Cylinder Axis**: Dual edge tracking of entering arm contours constrains the carpal transverse orientation ($45-50\text{ mm}$ width) and palm plane.
+5. **Dorsal Tendons (Tendons Extenseurs)**: Visible extensor tension lines on the dorsum constrain metacarpal rays II through V directly to their MCP knuckles.
+
+### 8. Multi-Frame Temporal Dynamics & Optical Flow Constraint
+* **Differential Kinematic Constraint**: Rather than treating frames as disjoint static images, hand motion is constrained across consecutive frames by dense optical flow ($\vec{v}(x,y)$).
+* **Segmental Rigid Velocity Fields**: Pixels belonging to a rigid phalanx or stationary workpiece must adhere to rigid-body velocity fields ($\vec{v} = \vec{v}_0 + \vec{\omega} \times \vec{r}$). Flow divergence boundaries isolate active moving fingers from holding hands.
+* **Trajectory Window Optimization**: Poses are solved over a sliding temporal window ($T = 5-10$ frames) minimizing joint acceleration jerk while maintaining continuous skin coverage and zero interpenetration.
+* **Graceful Degradation for Soft/Empty Hands**: If a workpiece is deformable (sponge/toy) or the hand is empty, rigid contact constraints relax automatically to kinematic dermis tracking without pipeline failure.
 
 ---
 
@@ -189,9 +217,13 @@ Tabletop hand manipulation recorded in fixed camera views operates under strict 
 
 ### 4. Web Physical Grounding & Dual-Calibration Architecture
 * **Web Manufacturer Ground Truth**: Handled via `WebObjectPhysicalSpecsResolver` (`src/ingestion/object_specs_resolver.py`), which resolves manufacturer model numbers, dimensions ($L \times W \times H$), volumetric mass $m$, and material density $\rho$ directly from structured video queries.
-* **Dual-Calibration Principle**:
-  1. Primary metric scale is calibrated via the universal biological hand ruler ($L_{\text{hand}} \approx 184\text{ mm}$).
+* **Dual-Calibration Principle & Metric Scale Anchoring**:
+  1. Primary metric scale is calibrated via the universal biological hand ruler ($L_{\text{hand}} \approx 184\text{ mm}$, strictly $150-250\text{ mm}$, palm breadth $82\text{ mm}$).
   2. Manipulated workpiece bounding boxes and interaction gaps are cross-validated against manufacturer CAD ground truth ($|\Delta \text{dim}| \le 20\text{ mm}$, relative error $< 25\%$).
+  3. **Strict Invariant Relative Scale Ratio**: The metric ratio between the workpiece CAD dimensions and the hand dimensions MUST strictly match ground-truth manufacturer/anthropometric ratios:
+     $$\text{Ratio}_{\text{width}} = \frac{W_{\text{lock}}}{W_{\text{palm}}} = \frac{40.0\text{ mm}}{82.0\text{ mm}} \approx 0.488 \quad (\pm 0.05)$$
+     $$\text{Ratio}_{\text{height}} = \frac{H_{\text{lock}}}{L_{\text{hand}}} = \frac{42.0\text{ mm}}{184.0\text{ mm}} \approx 0.228 \quad (\pm 0.03)$$
+     Any 3D twin where the lock appears oversized relative to the hands (e.g. ratio $> 0.65$) or microscopic (ratio $< 0.35$) is mathematically uncalibrated and MUST be rejected automatically prior to physics solving.
 * **1:1 2D Screen Overlay Serialization**: Trajectory frames serialize both 3D metric joints $(X_k, Y_k, Z_k)$ and normalized 2D screen projections $(u_k/W, v_k/H)$ for all 21 joints, enabling pixel-perfect overlay rendering on real video frames without perspective drift.
 
 ### 5. The 3-Method Robot Exploitation Architecture

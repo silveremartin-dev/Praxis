@@ -54,13 +54,22 @@ data/clips/*
 data/processed/*
 !data/processed/.gitkeep
 !data/processed/*.json
-models/checkpoints/
+models/
+_DATA/
 *.pth
 *.pt
 *.onnx
 *.bin
 *.h5
 *.task
+*.ckpt
+*.pkl
+*.npz
+
+# Temporary images and test outputs in root
+/*.jpg
+/*.png
+/*.obj
 
 # Video and large assets
 *.mp4
