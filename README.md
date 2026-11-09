@@ -118,6 +118,48 @@ Raw YouTube Streams (100% Volume / 1,000 hrs)
 
 ---
 
+## 🖐️ Dual-Pipeline Anatomical Benchmark & Unified Hybrid Model
+
+Praxis provides a grounded comparative analysis between the two leading hand representations, reconciling computer vision tracking with orthopedic physics:
+
+| Representation | **Pipeline A : MANO (Max Planck)** | **Pipeline B : MyoHand (Meta AI)** | **Pipeline C : Unified Hybrid** |
+| :--- | :--- | :--- | :--- |
+| **Data Provenance** | 1,522 high-resolution 3D laser surface scans of living human hands | Cadaveric high-resolution CT-scan of an adult upper extremity | MyoHand CT bones + MANO laser skin manifold |
+| **Skeletal Rig** | Rigged kinematic tree (16 joints via regression matrix `J_regressor`) | 29 genuine STL bone meshes (cortical bone, trabeculae, epiphyses) | Authentic CT-scan bones inside continuous dermis |
+| **Soft-Tissue / Skin** | Continuous 3D manifold (778 vertices, 1,538 faces) deformed by LBS | Segmental anatomical capsules (interdigital clefts preserved) | Continuous 778-vertex dermis envelope with zero gaps |
+| **Anatomical Conformity** | **Corrected**: 3 thumb bones (zero phantom phalanx), distinct metacarpal bases | **Corrected**: Depth-sorted rasterization (zero hollow faces), zero mitten | **Optimal**: 100% CT osteological ground-truth + continuous skin |
+| **Primary Domain** | Vision regression (HaMeR, WiPose), silhouette IoU, optical flow | Forward dynamics, tendon forces, joint torques in MuJoCo | Sim-to-Real training, physical digital twins, contact verification |
+
+### Key Anatomical Invariants Enforced:
+1. **Thumb 3-Bone Strict Osteology**: A human thumb contains strictly 3 bones: Metacarpal I (from Trapezium), Proximal Phalanx, and Distal Phalanx. All phantom 4th segments are eliminated.
+2. **Transverse Carpal Arch Metacarpal Bases**: Metacarpals II through V originate from their true distal carpal facets (Trapezoid, Capitate, Hamate radial, Hamate ulnar) across the ~30 mm carpal width, strictly forbidding single-point wrist fan approximations.
+3. **Distal Pulp Pad Invariant**: The distal phalanx bone extends directly beneath the nail bed, leaving an invariant $2.5\text{ mm}$ distal fleshy pulp pad matching orthopedic clinical radiographs.
+4. **Collinear Zero-Torsion Forearm**: Radius and ulna are aligned straight and parallel in the coronal plane $Z = 0$, eliminating unnatural wrist rotation.
+
+---
+
+## 📦 Hand-Object Interaction (HOI) & Manipulation Datasets Connector (`src/data_connectors/`)
+
+Praxis directly interfaces with premier dexterous grasping and manipulation databases, allowing instant replay and forward dynamic certification in MuJoCo:
+
+* **DexGraspNet**: Connects 1.32M dexterous grasps across 5,355 Objaverse 3D CAD meshes with contact force diagnostics.
+* **DexYCB**: Ingests 582K video frames across 20 calibrated YCB objects (drill, mug, master chef can, mustard bottle, clamps, scissors) with ground-truth 6D trajectories and synchronized MANO hand poses.
+* **ARCTIC & GRAB**: Supports bimanual dynamic tool manipulation and full-body contact interaction grids.
+* **Instant MuJoCo Physics Compilation**: On-the-fly MJCF compilation linking workpiece CAD meshes, inertia tensors, Coulomb friction cones ($\mu$), and contact penetration audits ($SDF \ge 0$).
+
+```python
+from src.data_connectors import HOIDatasetConnector, YCBObjectCADLibrary
+
+connector = HOIDatasetConnector()
+# Create contact-certified sequence on Master Lock or YCB objects
+seq = connector.create_synthetic_hoi_sequence(action_name="pinch_pick", object_id="padlock_master_lock_3")
+# Compile and validate forward physics in MuJoCo 3.x
+audit = connector.run_physics_validation(seq)
+print(f"Feasibility: {audit['feasibility_score_percent']}%, Status: {audit['physical_status']}")
+```
+
+---
+
 ## 📌 Repository Structure (Strict Separation of Generic `src/` vs. `tests/`)
 
 All documentation files use uppercase `.md` formatting, and `src/` is strictly separated from scene-specific test fixtures in `tests/`:
@@ -152,19 +194,22 @@ Praxis/
 │   ├── physics_sanitizer/          # Analytical Signed Distance Field (`sdf.py`) non-penetration solver
 │   ├── dynamics/                   # Visual inverse dynamics (`inverse_dynamics.py`)
 │   ├── feasibility/                # URDF kinematic auditor (`urdf_auditor.py`) & MuJoCo verifier (`mujoco_verifier.py`)
+│   ├── data_connectors/            # HOI datasets: DexGraspNet, DexYCB, ARCTIC, GRAB (`hoi_dataset_connector.py`)
+│   ├── sim_to_real/                # MANO vs MyoHand dual benchmark, X-ray anatomical alignment & synthetic sequences
 │   ├── exporter/                   # Hugging Face LeRobot Apache Parquet serializer (`lerobot_exporter.py`)
 │   ├── studio/                     # Web studio backend (`server.py`), robot specs (`robot_specs.py`), static Three.js app (`static/index.html`)
 │   └── pipeline.py                 # Central CLI pipeline orchestrator
 │
-└── tests/                          # Mirrored unit, fixture & integration test hierarchy (41/41 passing)
-    ├── ingestion/                  # `test_inspector.py`, `test_slicer.py`
-    ├── pose_extraction/            # `test_scene_reconstructions.py` & scene fixtures (`reconstruct_*_scene.py`)
-    ├── physics_sanitizer/          # `test_geometry_and_contacts.py`
-    ├── dynamics/                   # `test_inverse_dynamics.py`
-    ├── feasibility/                # `test_urdf_auditor.py`, `test_mujoco_verifier.py`
-    ├── exporter/                   # `test_lerobot_exporter.py`, `test_lerobot_schema.py`
-    ├── studio/                     # `test_studio_server.py` (FastAPI, WebGL, MuJoCo API tests)
-    └── integration/                # `test_pipeline_e2e.py`
+└── tests/                          # Mirrored unit, fixture & integration test hierarchy (81/81 passing)
+    ├── data_connectors/            # `test_hoi_connector.py` (5 tests)
+    ├── ingestion/                  # `test_inspector.py`, `test_slicer.py`, `test_automated_slicer.py`, `test_shot_detector.py`, `test_object_specs_resolver.py` (12 tests)
+    ├── pose_extraction/            # `test_scene_reconstructions.py`, `test_automated_physics.py`, `test_chirality_auditor.py`, `test_generic_bimanual_solver.py`, `test_metric_anchoring.py` (21 tests)
+    ├── physics_sanitizer/          # `test_geometry_and_contacts.py`, `test_sanitizer.py` (9 tests)
+    ├── dynamics/                   # `test_inverse_dynamics.py` (8 tests)
+    ├── feasibility/                # `test_urdf_auditor.py`, `test_mujoco_verifier.py` (7 tests)
+    ├── exporter/                   # `test_lerobot_exporter.py`, `test_lerobot_schema.py` (5 tests)
+    ├── studio/                     # `test_studio_server.py` (12 tests)
+    └── integration/                # `test_pipeline_e2e.py` (2 tests)
 ```
 
 ---
