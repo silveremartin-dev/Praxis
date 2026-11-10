@@ -1147,10 +1147,12 @@
         const groups = {};
         clipsCatalog.forEach(c => {
           let gName = 'Multi-Shot Demonstration Sequences';
-          if (c.parent_video) {
-            if (c.parent_video.includes('Abus')) gName = 'LockPickingLawyer — Abus Titalium 80TI/40';
-            else if (c.parent_video.includes('MasterLock')) gName = 'LockPickingLawyer — Master Lock No. 3';
-            else if (c.parent_video.includes('DropKey')) gName = 'LockPickingLawyer — Drop Key Cylinder';
+          if (c.id && c.id.startsWith('sim_')) {
+            gName = '🔬 Sim-to-Real Benchmark & Physical Twin (Option B)';
+          } else if (c.parent_video) {
+            if (c.parent_video.toLowerCase().includes('abus')) gName = 'LockPickingLawyer — Abus Titalium 80TI/40';
+            else if (c.parent_video.toLowerCase().includes('masterlock')) gName = 'LockPickingLawyer — Master Lock No. 3';
+            else if (c.parent_video.toLowerCase().includes('dropkey')) gName = 'LockPickingLawyer — Drop Key Cylinder';
           }
           if (!groups[gName]) {
             const optGroup = document.createElement('optgroup');

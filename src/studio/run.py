@@ -71,9 +71,8 @@ def main():
     # Launch browser automatically
     open_browser_delayed(url)
 
-    # Run FastAPI app
-    from src.studio.server import app
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")
+    # Run FastAPI app with reload enabled so catalog updates reflect immediately
+    uvicorn.run("src.studio.server:app", host="127.0.0.1", port=port, log_level="info", reload=True)
 
 
 if __name__ == "__main__":
