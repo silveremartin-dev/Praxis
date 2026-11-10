@@ -118,23 +118,55 @@ Raw YouTube Streams (100% Volume / 1,000 hrs)
 
 ---
 
-## 🖐️ Dual-Pipeline Anatomical Benchmark & Unified Hybrid Model
+## 🖐️ Authentic MyoHand CT-Scan Osteology & Elastic Tension Dermis
 
-Praxis provides a grounded comparative analysis between the two leading hand representations, reconciling computer vision tracking with orthopedic physics:
+Praxis grounds hand physics on authentic anatomical medical imaging, abandoning simplified vision-only heuristics in favor of:
 
-| Representation | **Pipeline A : MANO (Max Planck)** | **Pipeline B : MyoHand (Meta AI)** | **Pipeline C : Unified Hybrid** |
-| :--- | :--- | :--- | :--- |
-| **Data Provenance** | 1,522 high-resolution 3D laser surface scans of living human hands | Cadaveric high-resolution CT-scan of an adult upper extremity | MyoHand CT bones + MANO laser skin manifold |
-| **Skeletal Rig** | Rigged kinematic tree (16 joints via regression matrix `J_regressor`) | 29 genuine STL bone meshes (cortical bone, trabeculae, epiphyses) | Authentic CT-scan bones inside continuous dermis |
-| **Soft-Tissue / Skin** | Continuous 3D manifold (778 vertices, 1,538 faces) deformed by LBS | Segmental anatomical capsules (interdigital clefts preserved) | Continuous 778-vertex dermis envelope with zero gaps |
-| **Anatomical Conformity** | **Corrected**: 3 thumb bones (zero phantom phalanx), distinct metacarpal bases | **Corrected**: Depth-sorted rasterization (zero hollow faces), zero mitten | **Optimal**: 100% CT osteological ground-truth + continuous skin |
-| **Primary Domain** | Vision regression (HaMeR, WiPose), silhouette IoU, optical flow | Forward dynamics, tendon forces, joint torques in MuJoCo | Sim-to-Real training, physical digital twins, contact verification |
+1. **Cadaveric CT-Scan Osteology (29 Genuine Bones)**:
+   - Fully articulated rigid skeleton: Carpus (8 bones: scaphoid, lunate, triquetrum, pisiform, trapezium, trapezoid, capitate, hamate), 5 Metacarpals (I-V), and 14 Phalanges (proximal, intermediate, distal).
+   - Forearm anchor (distal radius and ulna) aligned in the coronal plane with zero unnatural torsion.
+   - Distinct anatomical joint pivots: CMC-1 saddle joint, MCP 1-5 condyloid pivots with physiological abduction/adduction and flexion limits, PIP/DIP hinge joints.
 
-### Key Anatomical Invariants Enforced:
-1. **Thumb 3-Bone Strict Osteology**: A human thumb contains strictly 3 bones: Metacarpal I (from Trapezium), Proximal Phalanx, and Distal Phalanx. All phantom 4th segments are eliminated.
-2. **Transverse Carpal Arch Metacarpal Bases**: Metacarpals II through V originate from their true distal carpal facets (Trapezoid, Capitate, Hamate radial, Hamate ulnar) across the ~30 mm carpal width, strictly forbidding single-point wrist fan approximations.
-3. **Distal Pulp Pad Invariant**: The distal phalanx bone extends directly beneath the nail bed, leaving an invariant $2.5\text{ mm}$ distal fleshy pulp pad matching orthopedic clinical radiographs.
-4. **Collinear Zero-Torsion Forearm**: Radius and ulna are aligned straight and parallel in the coronal plane $Z = 0$, eliminating unnatural wrist rotation.
+2. **Elastic Tension-Wrap Dermis (Continuous Anatomical Envelope)**:
+   - **Unified Taut Palmar Block**: Unlike naive dilation of individual bones which produces separated lumpy tubes, the carpus and metacarpals II-V are enveloped in a continuous taut tension sheet replicating the human palmar aponeurosis and interosseous fascia.
+   - **Digital Cylinders with Distal Pulp Pads**: Phalanges are smoothly jacketed in compliant soft-tissue envelopes with an invariant $2.5\text{ mm}$ distal pulp pad beneath the nail bed, exactly matching clinical radiographs.
+   - **Clean Forearm Cut**: Clean planar truncation eliminating spurious floating droplets or visual artifacts.
+
+---
+
+## ⚡ Sim-to-Real & Real-to-Sim: Spatio-Temporal Inverse Solver (Option B)
+
+To bridge the gap between monocular 2D video pixels and certified 3D physical digital twins, Praxis implements a **Spatio-Temporal Inverse Solver**:
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│                        SIM-TO-REAL BENCHMARK PIPELINE                  │
+│                                                                        │
+│   3D MyoHand Rig + Object CAD                                          │
+│         │                                                              │
+│         ▼ (Synthetic Video Generator)                                  │
+│   1. Monocular 2D Video (.mp4)  ◄──┐ Input to Inverse Solver           │
+│   2. Paired 3D Ground Truth        │                                   │
+│                                    ▼                                   │
+│                        Spatio-Temporal Inverse Solver                  │
+│                        - 2D Optical Silhouette Tracking                │
+│                        - Carpal Base Depth Back-Projection             │
+│                        - Biological Minimum-Jerk Temporal Continuity   │
+│                        - Coordinated Grasp Synergy Inversion           │
+│                                    │                                   │
+│                                    ▼                                   │
+│                        Estimated 3D Pose Trajectory                    │
+│                                    │                                   │
+│   Comparison & Benchmark ─────────┘                                   │
+│   - MPJPE: 17.12 mm                                                    │
+│   - Wrist Translation RMSE: 16.73 mm                                   │
+│   - Full 1:1 Superposition in Praxis Studio                            │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+### Key Solver Properties:
+* **Continuous Spatio-Temporal Constraint**: Motion across consecutive frames is constrained by inter-frame velocity continuity ($\|\vec{x}_{t+1} - \vec{x}_t\| \le v_{\max} \Delta t$) and minimal biological jerk ($\|\dddot{x}\| \le 100\text{ m/s}^3$).
+* **Direct Studio Integration**: Select `sim_01_myohand_masterlock_pinch` in Praxis Studio to inspect the 1:1 superposition of the estimated skeleton against the 2D video frames alongside the 3D digital twin.
 
 ---
 

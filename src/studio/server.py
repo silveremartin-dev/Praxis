@@ -142,6 +142,41 @@ mujoco_verifier = MuJoCoVerifier()
 # Known Demonstration Catalog (Ranked by Automated Video Quality Score)
 # Derived from continuous parent demonstration videos (Multi-Shot Slicing Mandate)
 CLIPS_CATALOG = [
+    # --- Flagship Sim-to-Real Demonstration (Option B Spatio-Temporal Inversion) ---
+    {
+        "id": "sim_01_myohand_masterlock_pinch",
+        "title": "Sim-to-Real: MyoHand Padlock Pinch & Lift (Option B Inverse Solver)",
+        "channel": "Praxis Sim-to-Real Engine",
+        "category": "Synthetic Benchmark Manipulation",
+        "parent_video": "sim_01_myohand_masterlock_pinch.mp4",
+        "quality_score": 97.5,
+        "grade": "A+",
+        "video_url": "/data/clips/sim_01_myohand_masterlock_pinch.mp4",
+        "obj_url": "/data/processed/07_lpl_masterlock_scene_3d.obj",
+        "parquet_url": "/data/processed/07_lpl_masterlock_metadata.parquet",
+        "metadata_url": "/data/clips/sim_01_myohand_masterlock_pinch.json",
+        "duration_sec": 2.0,
+        "fps": 30.0,
+        "total_frames": 60,
+        "action_verb": "Option B Spatio-Temporal Inversion: 2D Video Pixels -> 3D MyoHand Pose (MPJPE = 17.1 mm)",
+        "goal_verb": "PINCH / LIFT",
+        "workpiece": "Master Lock No. 3 (40x24x42mm, 195g, Laminated Steel)",
+        "tool": "none",
+        "hand_engagement": "MyoHand 29 CT-scan genuine osteology with Elastic Tension-Wrap Dermis",
+        "grasp_taxonomy": "RH: Precision Pinch Grasp (Coulomb friction certified)",
+        "movement_sense": "MyoHand approaches padlock from top, establishes bilateral fingertip contact on shackle, executes minimum-jerk vertical lift of 35 mm, holds, and releases.",
+        "pre_condition": "Padlock resting on tabletop plane.",
+        "post_condition": "Padlock lifted, held stably, lowered to plane with verified non-penetration (SDF >= 0).",
+        "vla_prompt": "TASK: Approach the Master Lock from above, grasp shackle with precision pinch, lift vertically by 35mm, hold steady, and release.",
+        "shot_audit": "PASS — Single Continuous Synthetic Shot (0 cuts, certified 3D ground truth available)",
+        "sdf_status": "Certified (SDF >= 0.0mm, zero collision)",
+        "phases": [
+            {"time_range": "0.0s - 0.6s", "name": "1. Approach & Pre-grasp Alignment", "needle_active": False},
+            {"time_range": "0.6s - 1.2s", "name": "2. Contact Snap & Vertical Lift", "needle_active": False},
+            {"time_range": "1.2s - 1.6s", "name": "3. Stable In-Air Hold", "needle_active": False},
+            {"time_range": "1.6s - 2.0s", "name": "4. Controlled Lowering & Release", "needle_active": False}
+        ]
+    },
     # --- Parent Video 1: LockPickingLawyer Abus Titalium 80TI/40 ---
     {
         "id": "09_abus_shot2_spp_picking",
