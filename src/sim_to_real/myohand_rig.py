@@ -253,7 +253,18 @@ def articulate_hand(rig, skin_comp, pivots, grasp_factor=0.0, wrist_trans=np.zer
     f_skin.apply_transform(T_wrist)
     art_skins.append(f_skin)
 
+    t_p = pivots["thumb"]
+    t_opp = np.radians(58.0 * grasp_factor)
+    t_mcp = np.radians(48.0 * grasp_factor)
+    t_ip = np.radians(52.0 * grasp_factor)
+
+    axis_cmc = np.array([0.25, -0.90, 0.15])
+    axis_cmc /= np.linalg.norm(axis_cmc)
+    R_cmc = trimesh.transformations.rotation_matrix(t_opp, axis_cmc, point=t_p["cmc"])
+    R_cmc_half = trimesh.transformations.rotation_matrix(t_opp * 0.55, axis_cmc, point=t_p["cmc"])
+
     th_skin = skin_comp["thenar"].copy()
+    th_skin.apply_transform(R_cmc_half)
     th_skin.apply_transform(T_wrist)
     art_skins.append(th_skin)
 
@@ -313,24 +324,18 @@ def articulate_hand(rig, skin_comp, pivots, grasp_factor=0.0, wrist_trans=np.zer
         f_skin.apply_transform(T_wrist)
         art_skins.append(f_skin)
 
-    # Thumb
+    # Thumb (using tuned opposition CMC, MCP, IP axes)
     t_bones = rig["thumb"]
-    t_p = pivots["thumb"]
-    t_opp = np.radians(32.0 * grasp_factor)
-    t_mcp = -np.radians(36.0 * grasp_factor)
-    t_ip = -np.radians(42.0 * grasp_factor)
-
-    axis_cmc = np.array([0.4, 0.7, 0.5])
-    axis_cmc /= np.linalg.norm(axis_cmc)
-    R_cmc = trimesh.transformations.rotation_matrix(t_opp, axis_cmc, point=t_p["cmc"])
 
     tb0 = t_bones[0].copy()
     tb0.apply_transform(R_cmc)
     tb0.apply_transform(T_wrist)
     art_bones.append(tb0)
 
+    axis_tmcp = np.array([0.50, -0.75, 0.20])
+    axis_tmcp /= np.linalg.norm(axis_tmcp)
     p_tmcp_curr = trimesh.transformations.transform_points([t_p["mcp"]], R_cmc)[0]
-    R_tmcp = trimesh.transformations.rotation_matrix(t_mcp, [1, 0, 0], point=p_tmcp_curr)
+    R_tmcp = trimesh.transformations.rotation_matrix(t_mcp, axis_tmcp, point=p_tmcp_curr)
     R_t_prox = R_tmcp @ R_cmc
 
     tb1 = t_bones[1].copy()
@@ -339,7 +344,7 @@ def articulate_hand(rig, skin_comp, pivots, grasp_factor=0.0, wrist_trans=np.zer
     art_bones.append(tb1)
 
     p_tip_curr = trimesh.transformations.transform_points([t_p["ip"]], R_t_prox)[0]
-    R_tip = trimesh.transformations.rotation_matrix(t_ip, [1, 0, 0], point=p_tip_curr)
+    R_tip = trimesh.transformations.rotation_matrix(t_ip, axis_tmcp, point=p_tip_curr)
     R_t_dist = R_tip @ R_t_prox
 
     tb2 = t_bones[2].copy()
@@ -359,3 +364,94 @@ def articulate_hand(rig, skin_comp, pivots, grasp_factor=0.0, wrist_trans=np.zer
     art_skins.append(t_skin)
 
     return trimesh.util.concatenate(art_bones), trimesh.util.concatenate(art_skins)
+
+
+def _rodrigues_about_point(angle, axis, point):
+    """Fast pure-NumPy 3x3 rotation + translation for rotation about `point`."""
+    c = float(np.cos(angle))
+    s = float(np.sin(angle))
+    t = 1.0 - c
+    kx, ky, kz = float(axis[0]), float(axis[1]), float(axis[2])
+    R = np.array([
+        [c + kx * kx * t, kx * ky * t - kz * s, kx * kz * t + ky * s],
+        [ky * kx * t + kz * s, c + ky * ky * t, ky * kz * t - kx * s],
+        [kz * kx * t - ky * s, kz * ky * t + kx * s, c + kz * kz * t],
+    ], dtype=np.float64)
+    shift = point - R @ point
+    return R, shift
+
+
+_THUMB_AXIS_CMC = np.array([0.25, -0.90, 0.15], dtype=np.float64)
+_THUMB_AXIS_CMC /= np.linalg.norm(_THUMB_AXIS_CMC)
+_THUMB_AXIS_MCP = np.array([0.50, -0.75, 0.20], dtype=np.float64)
+_THUMB_AXIS_MCP /= np.linalg.norm(_THUMB_AXIS_MCP)
+
+
+def get_articulated_hand_keypoints_21_local(pivots, grasp_factor=0.0):
+    """
+    Computes the exact 21 anatomical joint locations in rig local space (meters),
+    applying the exact same kinematic rotations as `articulate_hand`.
+    Ordering (Standard MediaPipe / Studio):
+      0: Wrist
+      1..4: Index (MCP, PIP, DIP, Tip)
+      5..8: Middle (MCP, PIP, DIP, Tip)
+      9..12: Ring (MCP, PIP, DIP, Tip)
+      13..16: Pinky (MCP, PIP, DIP, Tip)
+      17..20: Thumb (CMC, MCP, IP, Tip)
+    """
+    kpts = np.empty((21, 3), dtype=np.float64)
+    kpts[0] = [0.0, -0.06, 0.0]
+
+    mcp_ang = -np.radians(52.0 * grasp_factor)
+    pip_ang = -np.radians(72.0 * grasp_factor)
+    dip_ang = -np.radians(38.0 * grasp_factor)
+    x_axis = (1.0, 0.0, 0.0)
+
+    idx = 1
+    for f_name in ("index", "middle", "ring", "pinky"):
+        p = pivots[f_name]
+        R_mcp, t_mcp = _rodrigues_about_point(mcp_ang, x_axis, p["mcp"])
+        p_pip = R_mcp @ p["pip"] + t_mcp
+
+        R_pip, t_pip = _rodrigues_about_point(pip_ang, x_axis, p_pip)
+        R_pm = R_pip @ R_mcp
+        t_pm = R_pip @ t_mcp + t_pip
+        p_dip = R_pm @ p["dip"] + t_pm
+
+        R_dip, t_dip = _rodrigues_about_point(dip_ang, x_axis, p_dip)
+        R_tot = R_dip @ R_pm
+        t_tot = R_dip @ t_pm + t_dip
+        tip_0 = p["dip"] + np.array([0.0, 0.022, 0.0])
+        p_tip = R_tot @ tip_0 + t_tot
+
+        kpts[idx] = p["mcp"]
+        kpts[idx + 1] = p_pip
+        kpts[idx + 2] = p_dip
+        kpts[idx + 3] = p_tip
+        idx += 4
+
+    # Thumb: CMC, MCP, IP, Tip
+    t_p = pivots["thumb"]
+    t_opp = np.radians(58.0 * grasp_factor)
+    t_mcp_a = np.radians(48.0 * grasp_factor)
+    t_ip_a = np.radians(52.0 * grasp_factor)
+
+    R_cmc, t_cmc = _rodrigues_about_point(t_opp, _THUMB_AXIS_CMC, t_p["cmc"])
+    p_tmcp = R_cmc @ t_p["mcp"] + t_cmc
+
+    R_tmcp, t_tmcp = _rodrigues_about_point(t_mcp_a, _THUMB_AXIS_MCP, p_tmcp)
+    R_tp = R_tmcp @ R_cmc
+    t_tp = R_tmcp @ t_cmc + t_tmcp
+    p_tip = R_tp @ t_p["ip"] + t_tp
+
+    R_tip, t_tip = _rodrigues_about_point(t_ip_a, _THUMB_AXIS_MCP, p_tip)
+    R_td = R_tip @ R_tp
+    t_td = R_tip @ t_tp + t_tip
+    t_tip_0 = t_p["ip"] + np.array([-0.015, 0.018, 0.0])
+    p_ttip = R_td @ t_tip_0 + t_td
+
+    kpts[17] = t_p["cmc"]
+    kpts[18] = p_tmcp
+    kpts[19] = p_tip
+    kpts[20] = p_ttip
+    return kpts

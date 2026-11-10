@@ -17,10 +17,11 @@ from src.sim_to_real.myohand_rig import (
     compute_joint_pivots,
     build_elastic_tension_skin,
     articulate_hand,
+    get_articulated_hand_keypoints_21_local,
 )
 from src.sim_to_real.spatiotemporal_inverse_solver import (
-    project_pt,
-    unproject_pt,
+    unproject_to_depth_plane,
+    project_3d_to_screen,
     SpatioTemporalInverseSolver,
 )
 
@@ -71,7 +72,18 @@ def test_articulate_hand():
 
 
 def test_projection_cycle():
-    pt_orig = np.array([0.02, 0.05, 0.0])
-    u, v = project_pt(pt_orig)
-    pt_rec = unproject_pt(u, v, z=0.0)
-    np.testing.assert_allclose(pt_orig[:2], pt_rec[:2], atol=1e-4)
+    pt_orig_mm = np.array([20.0, 16.0, 55.0])
+    pts_2d, _, _ = project_3d_to_screen(np.array([pt_orig_mm]))
+    u, v = pts_2d[0]
+    pt_rec_mm = unproject_to_depth_plane(u, v, target_y_depth_mm=16.0)
+    np.testing.assert_allclose(pt_orig_mm, pt_rec_mm, atol=1e-2)
+
+
+def test_standard_21_keypoints_order():
+    rig = load_myohand_anatomical_rig()
+    pivots = compute_joint_pivots(rig)
+    kpts = get_articulated_hand_keypoints_21_local(pivots, grasp_factor=0.5)
+    assert kpts.shape == (21, 3)
+    # Joint 4 is Index Tip, Joint 20 is Thumb Tip
+    assert np.linalg.norm(kpts[4] - kpts[0]) > 0.12  # > 120mm hand length
+    assert np.linalg.norm(kpts[20] - kpts[0]) > 0.08  # Thumb tip distance from wrist

@@ -816,9 +816,15 @@
         if (e.stopPropagation) e.stopPropagation();
       }
       if (!camera || !controls) return;
-      const camDist = (currentTrajectory && currentTrajectory.camera_distance_mm) ? currentTrajectory.camera_distance_mm : 315;
-      camera.position.set(0, 0, camDist);
-      controls.target.set(0, 0, 0);
+      if (currentClip && currentClip.id && currentClip.id.startsWith('sim_')) {
+        // Match calibrated synthetic camera: Three.js (x, z_up, y_depth)
+        camera.position.set(0, 130, 380);
+        controls.target.set(10, 55, 0);
+      } else {
+        const camDist = (currentTrajectory && currentTrajectory.camera_distance_mm) ? currentTrajectory.camera_distance_mm : 315;
+        camera.position.set(0, 0, camDist);
+        controls.target.set(0, 0, 0);
+      }
       controls.update();
       if (renderer && scene) renderer.render(scene, camera);
       requestRender();
@@ -1353,9 +1359,15 @@
 
       // Unified 1:1 Camera Viewpoint across all clips so Left Hand (-X), Workpiece (Center), and Right Hand (+X)
       // match the video screen border directly
-      const camDist = (currentTrajectory && currentTrajectory.camera_distance_mm) ? currentTrajectory.camera_distance_mm : 315;
-      camera.position.set(0, 0, camDist);
-      controls.target.set(0, 0, 0);
+      if (currentClip && currentClip.id && currentClip.id.startsWith('sim_')) {
+        // Match calibrated synthetic camera: Three.js (x, z_up, y_depth)
+        camera.position.set(0, 130, 380);
+        controls.target.set(10, 55, 0);
+      } else {
+        const camDist = (currentTrajectory && currentTrajectory.camera_distance_mm) ? currentTrajectory.camera_distance_mm : 315;
+        camera.position.set(0, 0, camDist);
+        controls.target.set(0, 0, 0);
+      }
 
       if (clipId.includes('masterlock') || clipId === '07_lpl_masterlock') {
         buildContouredMasterLockRig(dynamicWorkpieceGroup, dynamicToolGroup);
