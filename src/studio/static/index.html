@@ -126,6 +126,8 @@
       display: flex;
       flex-direction: column;
       flex-shrink: 0;
+      height: 100%;
+      overflow: hidden;
     }
     .col-center {
       flex: 1;
@@ -166,6 +168,7 @@
       display: flex;
       flex-direction: column;
       gap: 8px;
+      flex-shrink: 0;
     }
     .video-wrapper {
       position: relative;
@@ -175,6 +178,7 @@
       border-radius: 8px;
       overflow: hidden;
       border: 1px solid #1e293b;
+      user-select: none;
     }
     video { width: 100%; height: 100%; object-fit: contain; }
 
@@ -187,6 +191,7 @@
       display: flex;
       flex-direction: column;
       gap: 6px;
+      flex-shrink: 0;
     }
     .time-row {
       display: flex;
@@ -217,6 +222,7 @@
       display: flex;
       flex-direction: column;
       gap: 6px;
+      min-height: 0;
     }
     .phase-card {
       padding: 8px 10px;
@@ -241,6 +247,7 @@
 
     /* Metadata Bar */
     .meta-bar {
+      flex-shrink: 0;
       padding: 8px 12px;
       background-color: #0a0f1d;
       border-top: 1px solid #1e293b;
@@ -437,9 +444,14 @@
 
       <!-- Video Player -->
       <div class="video-box">
-        <div class="video-wrapper">
-          <video id="videoPlayer" playsinline controls muted preload="auto"></video>
+        <div class="video-wrapper" id="videoContainer" style="cursor:pointer;" title="Cliquez pour Lire / Mettre en Pause (Espace)">
+          <video id="videoPlayer" playsinline muted preload="auto"></video>
           <canvas id="videoOverlayCanvas" style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:3;"></canvas>
+          <div id="videoCenterPlayBtn" style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:4; background:rgba(0,0,0,0.22); transition:opacity 0.15s;">
+            <div style="width:54px; height:54px; border-radius:50%; background:rgba(8,145,178,0.92); display:flex; align-items:center; justify-content:center; box-shadow:0 0 20px rgba(6,182,212,0.6);">
+              <span style="font-size:24px; color:#ffffff; margin-left:3px; user-select:none;">▶</span>
+            </div>
+          </div>
         </div>
 
         <!-- Custom Scrubber & Frame-Accurate Play Controls (1x and x1/10 Slow Motion) -->
@@ -507,56 +519,56 @@
             <span id="lblShotAudit" style="color:#34d399; font-weight:700;">PASS (0 cuts)</span>
           </div>
         </div>
-      </div>
 
-      <!-- HO3D Benchmark Head-to-Head Calibration Card (Visible on HO3D clips) -->
-      <div id="ho3dBenchmarkCard" style="display:none; background:#0b1120; border:1px solid #ef4444; border-radius:6px; padding:8px 10px; margin:6px 0;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-          <span style="color:#f87171; font-weight:700; font-size:10px; font-family:monospace;">🔬 BANC DE CALIBRAGE : HO3D BASELINE vs PRAXIS</span>
-          <span id="ho3dVerdictBadge" style="background:#064e3b; color:#34d399; font-size:9px; font-weight:bold; padding:2px 6px; border-radius:3px; font-family:monospace;">PRAXIS +35.4%</span>
-        </div>
-        <div style="font-size:9px; color:#cbd5e1; font-family:monospace; line-height:1.3; margin-bottom:6px;">
-          Comparatif direct entre l'estimation brute HO3D (Monoculaire RGB-D RealSense) et notre Jumeau Numérique Praxis :
-        </div>
-        <table style="width:100%; border-collapse:collapse; font-size:9px; font-family:monospace; color:#94a3b8;">
-          <thead>
-            <tr style="border-bottom:1px solid #374151; color:#e2e8f0;">
-              <th style="text-align:left; padding:2px 0;">Métrique Physique</th>
-              <th style="text-align:center; padding:2px 0; color:#ef4444;">HO3D Brut</th>
-              <th style="text-align:center; padding:2px 0; color:#34d399;">Praxis</th>
-              <th style="text-align:right; padding:2px 0; color:#38bdf8;">Gain</th>
-            </tr>
-          </thead>
-          <tbody id="ho3dMetricsTableBody">
-            <tr style="border-bottom:1px solid #1f2937;">
-              <td style="padding:2px 0;">Pénétration Max (SDF)</td>
-              <td style="text-align:center; color:#ef4444;">-8.4 mm</td>
-              <td style="text-align:center; color:#34d399;">0.0 mm</td>
-              <td style="text-align:right; color:#34d399;">100% Sans Collision</td>
-            </tr>
-            <tr style="border-bottom:1px solid #1f2937;">
-              <td style="padding:2px 0;">Gigue Axe Optique Z</td>
-              <td style="text-align:center; color:#ef4444;">&plusmn;17.6 mm</td>
-              <td style="text-align:center; color:#34d399;">&plusmn;0.7 mm</td>
-              <td style="text-align:right; color:#38bdf8;">-96% Bruit</td>
-            </tr>
-            <tr style="border-bottom:1px solid #1f2937;">
-              <td style="padding:2px 0;">Frottement Coulomb</td>
-              <td style="text-align:center; color:#ef4444;">58.2%</td>
-              <td style="text-align:center; color:#34d399;">98.8%</td>
-              <td style="text-align:right; color:#34d399;">+40.6% Adhérence</td>
-            </tr>
-            <tr>
-              <td style="padding:2px 0; font-weight:bold; color:#e2e8f0;">Score Physique</td>
-              <td style="text-align:center; color:#ef4444; font-weight:bold;">61.4 / 100</td>
-              <td style="text-align:center; color:#34d399; font-weight:bold;">96.8 / 100</td>
-              <td style="text-align:right; color:#34d399; font-weight:bold;">+35.4 pts</td>
-            </tr>
-          </tbody>
-        </table>
-        <div style="margin-top:6px; display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:8.5px; color:#f87171;">Échecs HO3D : interpénétrations &amp; gigue Z</span>
-          <button id="btnToggleHo3dGhostCard" class="btn btn-secondary" style="font-size:9px; padding:2px 8px; color:#ef4444; border-color:#ef4444;">🔴 Voir Fantôme Brut 3D</button>
+        <!-- HO3D Benchmark Head-to-Head Calibration Card (Visible on HO3D clips) -->
+        <div id="ho3dBenchmarkCard" style="display:none; background:#0b1120; border:1px solid #ef4444; border-radius:6px; padding:8px 10px; margin:6px 0;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <span style="color:#f87171; font-weight:700; font-size:10px; font-family:monospace;">🔬 BANC DE CALIBRAGE : HO3D BASELINE vs PRAXIS</span>
+            <span id="ho3dVerdictBadge" style="background:#064e3b; color:#34d399; font-size:9px; font-weight:bold; padding:2px 6px; border-radius:3px; font-family:monospace;">PRAXIS +35.4%</span>
+          </div>
+          <div style="font-size:9px; color:#cbd5e1; font-family:monospace; line-height:1.3; margin-bottom:6px;">
+            Comparatif direct entre l'estimation brute HO3D (Monoculaire RGB-D RealSense) et notre Jumeau Numérique Praxis :
+          </div>
+          <table style="width:100%; border-collapse:collapse; font-size:9px; font-family:monospace; color:#94a3b8;">
+            <thead>
+              <tr style="border-bottom:1px solid #374151; color:#e2e8f0;">
+                <th style="text-align:left; padding:2px 0;">Métrique Physique</th>
+                <th style="text-align:center; padding:2px 0; color:#ef4444;">HO3D Brut</th>
+                <th style="text-align:center; padding:2px 0; color:#34d399;">Praxis</th>
+                <th style="text-align:right; padding:2px 0; color:#38bdf8;">Gain</th>
+              </tr>
+            </thead>
+            <tbody id="ho3dMetricsTableBody">
+              <tr style="border-bottom:1px solid #1f2937;">
+                <td style="padding:2px 0;">Pénétration Max (SDF)</td>
+                <td style="text-align:center; color:#ef4444;">-8.4 mm</td>
+                <td style="text-align:center; color:#34d399;">0.0 mm</td>
+                <td style="text-align:right; color:#34d399;">100% Sans Collision</td>
+              </tr>
+              <tr style="border-bottom:1px solid #1f2937;">
+                <td style="padding:2px 0;">Gigue Axe Optique Z</td>
+                <td style="text-align:center; color:#ef4444;">&plusmn;17.6 mm</td>
+                <td style="text-align:center; color:#34d399;">&plusmn;0.7 mm</td>
+                <td style="text-align:right; color:#38bdf8;">-96% Bruit</td>
+              </tr>
+              <tr style="border-bottom:1px solid #1f2937;">
+                <td style="padding:2px 0;">Frottement Coulomb</td>
+                <td style="text-align:center; color:#ef4444;">58.2%</td>
+                <td style="text-align:center; color:#34d399;">98.8%</td>
+                <td style="text-align:right; color:#34d399;">+40.6% Adhérence</td>
+              </tr>
+              <tr>
+                <td style="padding:2px 0; font-weight:bold; color:#e2e8f0;">Score Physique</td>
+                <td style="text-align:center; color:#ef4444; font-weight:bold;">61.4 / 100</td>
+                <td style="text-align:center; color:#34d399; font-weight:bold;">96.8 / 100</td>
+                <td style="text-align:right; color:#34d399; font-weight:bold;">+35.4 pts</td>
+              </tr>
+            </tbody>
+          </table>
+          <div style="margin-top:6px; display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:8.5px; color:#f87171;">Échecs HO3D : interpénétrations &amp; gigue Z</span>
+            <button id="btnToggleHo3dGhostCard" class="btn btn-secondary" style="font-size:9px; padding:2px 8px; color:#ef4444; border-color:#ef4444;">🔴 Voir Fantôme Brut 3D</button>
+          </div>
         </div>
       </div>
 
@@ -1299,7 +1311,7 @@
       clipSelect.value = clipId;
 
       // Stop any ongoing video playback before switching
-      videoPlayer.pause();
+      pausePlayback();
       videoPlayer.playbackRate = 1.0;
       videoPlayer.src = currentClip.video_url;
       videoPlayer.load();
@@ -1500,6 +1512,7 @@
         card.addEventListener('click', () => {
           const match = p.time_range.match(/([0-9.]+)s/);
           if (match && currentClip) {
+            pausePlayback();
             const t = parseFloat(match[1]);
             videoPlayer.currentTime = t;
             timeScrubber.value = t;
@@ -1551,49 +1564,36 @@
 
       if (clipId.startsWith('sim_01') || (clipId.includes('masterlock') && !clipId.startsWith('ho3d_'))) {
         const objLoader = new THREE.OBJLoader();
-        // Load the 3 exact matching CAD parts of the Master Lock No. 3
-        objLoader.load('/data/models/masterlock_bumper.obj', function (obj) {
-          obj.traverse(child => {
+        function processLockPart(meshObj, color, specular, shininess) {
+          meshObj.traverse(child => {
             if (child.isMesh) {
+              if (child.geometry && child.geometry.attributes && child.geometry.attributes.position) {
+                const pos = child.geometry.attributes.position;
+                for (let k = 0; k < pos.count; k++) {
+                  const ox = pos.getX(k);
+                  const oy = pos.getY(k);
+                  const oz = pos.getZ(k);
+                  // CAD (x, y, z) with Z-up -> Three.js (x, z, y) with Y-up
+                  pos.setXYZ(k, ox, oz, oy);
+                }
+                pos.needsUpdate = true;
+                child.geometry.computeVertexNormals();
+              }
               child.material = new THREE.MeshPhongMaterial({
-                color: 0xb71c1c, // Red vinyl bumper
-                specular: 0xef5350,
-                shininess: 35,
-                wireframe: isWireframe
+                color: color,
+                specular: specular,
+                shininess: shininess,
+                wireframe: isWireframe,
+                side: THREE.DoubleSide
               });
             }
           });
-          dynamicWorkpieceGroup.add(obj);
+          dynamicWorkpieceGroup.add(meshObj);
           requestRender();
-        });
-        objLoader.load('/data/models/masterlock_body.obj', function (obj) {
-          obj.traverse(child => {
-            if (child.isMesh) {
-              child.material = new THREE.MeshPhongMaterial({
-                color: 0x90a4ae, // Laminated steel body
-                specular: 0xcfd8dc,
-                shininess: 65,
-                wireframe: isWireframe
-              });
-            }
-          });
-          dynamicWorkpieceGroup.add(obj);
-          requestRender();
-        });
-        objLoader.load('/data/models/masterlock_shackle.obj', function (obj) {
-          obj.traverse(child => {
-            if (child.isMesh) {
-              child.material = new THREE.MeshPhongMaterial({
-                color: 0xf1f5f9, // Hardened steel shackle
-                specular: 0xffffff,
-                shininess: 95,
-                wireframe: isWireframe
-              });
-            }
-          });
-          dynamicWorkpieceGroup.add(obj);
-          requestRender();
-        });
+        }
+        objLoader.load('/data/models/masterlock_bumper.obj', o => processLockPart(o, 0xb71c1c, 0xef5350, 35));
+        objLoader.load('/data/models/masterlock_body.obj', o => processLockPart(o, 0x90a4ae, 0xcfd8dc, 65));
+        objLoader.load('/data/models/masterlock_shackle.obj', o => processLockPart(o, 0xf1f5f9, 0xffffff, 95));
       } else if (clipId.startsWith('ho3d_') || clipId.startsWith('dexycb_') || clipId.startsWith('oakink_') || clipId.startsWith('grab_') || clipId.startsWith('arctic_')) {
         const objLoader = new THREE.OBJLoader();
         const objPath = currentClip.obj_url || '/data/models/ycb/006_mustard_bottle.obj';
@@ -1614,13 +1614,26 @@
         objLoader.load(objPath, function (obj) {
           obj.traverse(child => {
             if (child.isMesh) {
+              if (child.geometry && child.geometry.attributes && child.geometry.attributes.position) {
+                const pos = child.geometry.attributes.position;
+                for (let k = 0; k < pos.count; k++) {
+                  const ox = pos.getX(k);
+                  const oy = pos.getY(k);
+                  const oz = pos.getZ(k);
+                  // CAD (x, y, z) with Z-up -> Three.js (x, z, y) with Y-up
+                  pos.setXYZ(k, ox, oz, oy);
+                }
+                pos.needsUpdate = true;
+                child.geometry.computeVertexNormals();
+              }
               child.material = new THREE.MeshPhongMaterial({
                 color: objColor,
                 specular: 0xffffff,
                 shininess: shininess,
                 transparent: transparent,
                 opacity: opacity,
-                wireframe: isWireframe
+                wireframe: isWireframe,
+                side: THREE.DoubleSide
               });
             }
           });
@@ -2015,26 +2028,29 @@
         btnPlaySlow.addEventListener('click', () => togglePlay(0.1));
       }
 
+      const videoContainer = document.getElementById('videoContainer');
+      if (videoContainer) {
+        videoContainer.addEventListener('click', () => togglePlay(1.0));
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+          e.preventDefault();
+          togglePlay(1.0);
+        }
+      });
+
       videoPlayer.addEventListener('play', () => {
+        isPlaying = true;
         updatePlayButtonsUI();
-        startVideoFrameSyncLoop();
       });
       videoPlayer.addEventListener('pause', () => {
-        updatePlayButtonsUI();
+        // Only pause clock if video paused and not actively driven by software clock
       });
       videoPlayer.addEventListener('loadedmetadata', () => {
         if (currentClip) {
           updateProgress(0.0);
         }
-      });
-
-      videoPlayer.addEventListener('timeupdate', () => {
-        const dur = videoPlayer.duration || (currentClip ? currentClip.duration_sec : 10.0);
-        if (!dur) return;
-        const cur = videoPlayer.currentTime;
-        timeScrubber.value = cur;
-        timeCurrent.textContent = formatTime(cur);
-        updateProgress(cur / dur);
       });
 
       btnToggleMute.addEventListener('click', () => {
@@ -2043,8 +2059,9 @@
       });
 
       timeScrubber.addEventListener('input', (e) => {
+        if (isPlaying) pausePlayback();
         const t = parseFloat(e.target.value);
-        const dur = videoPlayer.duration || (currentClip ? currentClip.duration_sec : 10.0);
+        const dur = (currentClip && currentClip.duration_sec) ? currentClip.duration_sec : (videoPlayer.duration || 10.0);
         videoPlayer.currentTime = t;
         timeCurrent.textContent = formatTime(t);
         if (dur) updateProgress(t / dur);
@@ -2052,26 +2069,28 @@
 
       // Exact 1-Frame Backward Step (-1f)
       document.getElementById('btnPrevFrame').addEventListener('click', () => {
-        videoPlayer.pause();
+        if (isPlaying) pausePlayback();
         const fps = (currentClip && currentClip.fps) ? currentClip.fps : 30.0;
-        const dur = videoPlayer.duration || (currentClip ? currentClip.duration_sec : 10.0);
-        const nextT = Math.max(0, videoPlayer.currentTime - (1.0 / fps));
+        const dur = (currentClip && currentClip.duration_sec) ? currentClip.duration_sec : (videoPlayer.duration || 10.0);
+        let cur = parseFloat(timeScrubber.value) || videoPlayer.currentTime || 0;
+        const nextT = Math.max(0, cur - (1.0 / fps));
         videoPlayer.currentTime = nextT;
         timeScrubber.value = nextT;
         timeCurrent.textContent = formatTime(nextT);
-        updateProgress(nextT / dur);
+        updateProgress(dur > 0 ? (nextT / dur) : 0);
       });
 
       // Exact 1-Frame Forward Step (+1f)
       document.getElementById('btnNextFrame').addEventListener('click', () => {
-        videoPlayer.pause();
+        if (isPlaying) pausePlayback();
         const fps = (currentClip && currentClip.fps) ? currentClip.fps : 30.0;
-        const dur = videoPlayer.duration || (currentClip ? currentClip.duration_sec : 10.0);
-        const nextT = Math.min(dur, videoPlayer.currentTime + (1.0 / fps));
+        const dur = (currentClip && currentClip.duration_sec) ? currentClip.duration_sec : (videoPlayer.duration || 10.0);
+        let cur = parseFloat(timeScrubber.value) || videoPlayer.currentTime || 0;
+        const nextT = Math.min(dur, cur + (1.0 / fps));
         videoPlayer.currentTime = nextT;
         timeScrubber.value = nextT;
         timeCurrent.textContent = formatTime(nextT);
-        updateProgress(nextT / dur);
+        updateProgress(dur > 0 ? (nextT / dur) : 0);
       });
 
       // Tab Switching
@@ -2244,52 +2263,129 @@
       document.getElementById('ingestForm').addEventListener('submit', handleIngest);
     }
 
+    let isPlaying = false;
+    let playbackSpeed = 1.0;
+    let playAnimFrameId = null;
+    let lastClockTime = 0;
+
     function updatePlayButtonsUI() {
       const slowBtn = document.getElementById('btnPlaySlow');
       const speedBadge = document.getElementById('hudSpeedBadge');
-      if (videoPlayer.paused) {
-        playIcon.textContent = '▶ Play 1x';
-        if (slowBtn) slowBtn.textContent = '🐢 Play ×1/10';
-      } else if (Math.abs(videoPlayer.playbackRate - 0.1) < 0.02) {
-        playIcon.textContent = '▶ Play 1x';
-        if (slowBtn) slowBtn.textContent = '⏸ Pause ×1/10';
-        if (speedBadge) speedBadge.textContent = '0.1x (Slow-Mo)';
-      } else {
-        playIcon.textContent = '⏸ Pause 1x';
-        if (slowBtn) slowBtn.textContent = '🐢 Play ×1/10';
+      const centerPlay = document.getElementById('videoCenterPlayBtn');
+      const pIcon = document.getElementById('playIcon');
+
+      if (!isPlaying) {
+        if (pIcon) pIcon.textContent = '▶ Play 1x';
+        if (centerPlay) centerPlay.style.display = 'flex';
+        if (slowBtn) {
+          slowBtn.textContent = '🐢 Play ×1/10';
+          slowBtn.style.background = '';
+          slowBtn.style.color = '#38bdf8';
+        }
         if (speedBadge) speedBadge.textContent = '1.0x';
+      } else {
+        if (centerPlay) centerPlay.style.display = 'none';
+        if (Math.abs(playbackSpeed - 0.1) < 0.05) {
+          if (pIcon) pIcon.textContent = '▶ Play 1x';
+          if (slowBtn) {
+            slowBtn.textContent = '⏸ Pause ×1/10';
+            slowBtn.style.background = '#0891b2';
+            slowBtn.style.color = '#ffffff';
+          }
+          if (speedBadge) speedBadge.textContent = '0.1x (Slow-Mo)';
+        } else {
+          if (pIcon) pIcon.textContent = '⏸ Pause 1x';
+          if (slowBtn) {
+            slowBtn.textContent = '🐢 Play ×1/10';
+            slowBtn.style.background = '';
+            slowBtn.style.color = '#38bdf8';
+          }
+          if (speedBadge) speedBadge.textContent = '1.0x';
+        }
       }
     }
 
-    function togglePlay(targetRate) {
+    function pausePlayback() {
+      isPlaying = false;
+      videoPlayer.pause();
+      if (playAnimFrameId) {
+        cancelAnimationFrame(playAnimFrameId);
+        playAnimFrameId = null;
+      }
+      updatePlayButtonsUI();
+    }
+
+    function togglePlay(targetRate = 1.0) {
       const rate = targetRate || 1.0;
-      if (videoPlayer.paused || Math.abs(videoPlayer.playbackRate - rate) > 0.02) {
+      const dur = (currentClip && currentClip.duration_sec) ? currentClip.duration_sec : (videoPlayer.duration || 10.0);
+
+      if (isPlaying && Math.abs(playbackSpeed - rate) < 0.05) {
+        pausePlayback();
+      } else {
+        playbackSpeed = rate;
+        let cur = parseFloat(timeScrubber.value) || 0;
+        if (cur >= dur - 0.05) {
+          cur = 0;
+          timeScrubber.value = 0;
+          timeCurrent.textContent = "00:00.00";
+          updateProgress(0);
+        }
+        isPlaying = true;
+        lastClockTime = performance.now();
+
+        // Drive HTML5 video element alongside
         videoPlayer.playbackRate = rate;
+        if (Math.abs(videoPlayer.currentTime - cur) > 0.12) {
+          videoPlayer.currentTime = cur;
+        }
         videoPlayer.play().catch(() => {
           videoPlayer.muted = true;
-          videoPlayer.playbackRate = rate;
-          videoPlayer.play();
+          videoPlayer.play().catch(() => {});
         });
+
         updatePlayButtonsUI();
-      } else {
-        videoPlayer.pause();
-        updatePlayButtonsUI();
+        startPlaybackClockLoop();
       }
     }
 
-    function startVideoFrameSyncLoop() {
-      function stepSync() {
-        if (videoPlayer.paused || videoPlayer.ended) return;
-        const dur = videoPlayer.duration || (currentClip ? currentClip.duration_sec : 10.0);
-        if (dur > 0) {
-          const cur = videoPlayer.currentTime;
+    function startPlaybackClockLoop() {
+      if (playAnimFrameId) cancelAnimationFrame(playAnimFrameId);
+      lastClockTime = performance.now();
+
+      function step(now) {
+        if (!isPlaying) return;
+        const dt = (now - lastClockTime) / 1000.0;
+        lastClockTime = now;
+
+        const dur = (currentClip && currentClip.duration_sec) ? currentClip.duration_sec : (videoPlayer.duration || 10.0);
+        let cur = parseFloat(timeScrubber.value) || 0;
+        cur += dt * playbackSpeed;
+
+        if (cur >= dur) {
+          cur = dur;
           timeScrubber.value = cur;
           timeCurrent.textContent = formatTime(cur);
-          updateProgress(cur / dur);
+          updateProgress(1.0);
+          pausePlayback();
+          return;
         }
-        requestAnimationFrame(stepSync);
+
+        timeScrubber.value = cur;
+        timeCurrent.textContent = formatTime(cur);
+        updateProgress(dur > 0 ? (cur / dur) : 0);
+
+        if (!videoPlayer.paused) {
+          if (Math.abs(videoPlayer.currentTime - cur) > 0.25) {
+            videoPlayer.currentTime = cur;
+          }
+        }
+
+        if (isPlaying) {
+          playAnimFrameId = requestAnimationFrame(step);
+        }
       }
-      requestAnimationFrame(stepSync);
+
+      playAnimFrameId = requestAnimationFrame(step);
     }
 
     function formatTime(sec) {
@@ -2385,7 +2481,7 @@
             const pitch = (euler0[0] + (euler1[0] - euler0[0]) * alpha) * (Math.PI / 180.0);
             const roll  = (euler0[1] + (euler1[1] - euler0[1]) * alpha) * (Math.PI / 180.0);
             const yaw   = (euler0[2] + (euler1[2] - euler0[2]) * alpha) * (Math.PI / 180.0);
-            dynamicWorkpieceGroup.rotation.set(pitch, -yaw, roll);
+            dynamicWorkpieceGroup.rotation.set(pitch, yaw, roll);
           } else {
             dynamicWorkpieceGroup.rotation.set(0, 0, 0);
           }

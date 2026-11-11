@@ -414,8 +414,8 @@ def generate_benchmark_sequence(cfg: dict, rig, pivots, skin_comp):
     traj_path = os.path.join(OUT_PROC, f"{clip_id}_trajectory.json")
     meta_path = os.path.join(OUT_CLIPS, f"{clip_id}.json")
 
-    render_video = not os.path.exists(video_path)
-    writer = imageio.get_writer(video_path, fps=FPS, codec="libx264", quality=8) if render_video else None
+    render_video = (not os.path.exists(video_path)) or (os.path.getsize(video_path) < 1000)
+    writer = imageio.get_writer(video_path, fps=FPS, codec="libx264", quality=8, pixelformat="yuv420p", ffmpeg_params=["-movflags", "+faststart"]) if render_video else None
 
     frames_gt = []
     frames_traj = []
