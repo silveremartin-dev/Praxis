@@ -87,3 +87,34 @@ def test_standard_21_keypoints_order():
     # Joint 4 is Index Tip, Joint 20 is Thumb Tip
     assert np.linalg.norm(kpts[4] - kpts[0]) > 0.12  # > 120mm hand length
     assert np.linalg.norm(kpts[20] - kpts[0]) > 0.08  # Thumb tip distance from wrist
+
+
+def test_ho3d_bleach_trajectory_integrity():
+    import json
+    traj_path = "data/processed/sim_02_ho3d_bleach_grasp_trajectory.json"
+    assert os.path.exists(traj_path), f"Missing {traj_path}"
+    with open(traj_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    assert data["total_frames"] == 150
+    assert len(data["frames"]) == 150
+    f0 = data["frames"][0]
+    assert len(f0["rh_joints"]) == 21
+    assert len(f0["rh_2d"]) == 21
+    assert len(f0["workpiece_pos"]) == 3
+    # Check that hand closes during grasp: distance at start > distance at grasp
+    f_grasp = data["frames"][75]
+    d_start = np.linalg.norm(np.array(f0["rh_joints"][4]) - np.array(f0["rh_joints"][20]))
+    d_grasp = np.linalg.norm(np.array(f_grasp["rh_joints"][4]) - np.array(f_grasp["rh_joints"][20]))
+    assert d_start > d_grasp, f"Hand should close during grasp (d_start={d_start:.1f}mm, d_grasp={d_grasp:.1f}mm)"
+
+
+def test_decimate_mesh_fast():
+    from src.sim_to_real.ho3d_generator import decimate_mesh_fast
+    box = trimesh.creation.box(extents=[100.0, 60.0, 200.0])
+    sub_box = box.subdivide().subdivide()
+    orig_faces = len(sub_box.faces)
+    dec = decimate_mesh_fast(sub_box, grid_size=35.0)
+    assert len(dec.faces) < orig_faces
+    # Extents should match within grid tolerance
+    np.testing.assert_allclose(dec.extents, sub_box.extents, atol=35.0)
+

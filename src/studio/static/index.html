@@ -1359,7 +1359,11 @@
 
       // Unified 1:1 Camera Viewpoint across all clips so Left Hand (-X), Workpiece (Center), and Right Hand (+X)
       // match the video screen border directly
-      if (currentClip && currentClip.id && currentClip.id.startsWith('sim_')) {
+      if (currentClip && currentClip.id === 'sim_02_ho3d_bleach_grasp') {
+        // Calibrated 1:1 camera for HO3D Bleach Cleanser Tabletop Scene: Three.js (x, z_up, y_depth)
+        camera.position.set(40, 180, 520);
+        controls.target.set(40, 95, 40);
+      } else if (currentClip && currentClip.id && currentClip.id.startsWith('sim_')) {
         // Match calibrated synthetic camera: Three.js (x, z_up, y_depth)
         camera.position.set(0, 130, 380);
         controls.target.set(10, 55, 0);
@@ -1369,7 +1373,24 @@
         controls.target.set(0, 0, 0);
       }
 
-      if (clipId.includes('masterlock') || clipId === '07_lpl_masterlock') {
+      if (clipId.includes('bleach') || (objUrl && objUrl.includes('021_bleach'))) {
+        const objLoader = new THREE.OBJLoader();
+        const loadUrl = objUrl || '/data/models/ycb/021_bleach_cleanser.obj';
+        objLoader.load(loadUrl, function (loadedObj) {
+          loadedObj.traverse(child => {
+            if (child.isMesh) {
+              child.material = new THREE.MeshPhongMaterial({
+                color: 0x2563eb,
+                specular: 0x93c5fd,
+                shininess: 50,
+                wireframe: isWireframe
+              });
+            }
+          });
+          dynamicWorkpieceGroup.add(loadedObj);
+          requestRender();
+        });
+      } else if (clipId.includes('masterlock') || clipId === '07_lpl_masterlock') {
         buildContouredMasterLockRig(dynamicWorkpieceGroup, dynamicToolGroup);
       } else if (clipId.includes('abus') || clipId === '09_lpl_abus_80ti40') {
         buildAbusPadlockRig(dynamicWorkpieceGroup, dynamicToolGroup);
@@ -1381,9 +1402,13 @@
 
       // Dynamic Workpiece Scaling from Automated Inter-Hand Gap Detection (Never Oversized)
       if (currentTrajectory && currentTrajectory.workpiece_dims_mm) {
-        const dims = currentTrajectory.workpiece_dims_mm;
-        const s = Math.min(1.0, Math.max(0.65, (dims.width || 28.0) / 38.0));
-        dynamicWorkpieceGroup.scale.set(s, s, s);
+        if (!clipId.includes('bleach')) {
+          const dims = currentTrajectory.workpiece_dims_mm;
+          const s = Math.min(1.0, Math.max(0.65, (dims.width || 28.0) / 38.0));
+          dynamicWorkpieceGroup.scale.set(s, s, s);
+        } else {
+          dynamicWorkpieceGroup.scale.set(1.0, 1.0, 1.0);
+        }
       }
 
       controls.update();
@@ -2066,10 +2091,12 @@
           const wz = wpPos0[2] + (wpPos1[2] - wpPos0[2]) * alpha;
           dynamicWorkpieceGroup.position.set(wx, wz, wy);
 
-          if (f0.lock_euler && f1.lock_euler) {
-            const pitch = (f0.lock_euler[0] + (f1.lock_euler[0] - f0.lock_euler[0]) * alpha) * (Math.PI / 180.0);
-            const roll  = (f0.lock_euler[1] + (f1.lock_euler[1] - f0.lock_euler[1]) * alpha) * (Math.PI / 180.0);
-            const yaw   = (f0.lock_euler[2] + (f1.lock_euler[2] - f0.lock_euler[2]) * alpha) * (Math.PI / 180.0);
+          const euler0 = f0.workpiece_euler || f0.lock_euler;
+          const euler1 = f1.workpiece_euler || f1.lock_euler;
+          if (euler0 && euler1) {
+            const pitch = (euler0[0] + (euler1[0] - euler0[0]) * alpha) * (Math.PI / 180.0);
+            const roll  = (euler0[1] + (euler1[1] - euler0[1]) * alpha) * (Math.PI / 180.0);
+            const yaw   = (euler0[2] + (euler1[2] - euler0[2]) * alpha) * (Math.PI / 180.0);
             dynamicWorkpieceGroup.rotation.set(pitch, -yaw, roll);
           } else {
             dynamicWorkpieceGroup.rotation.set(0, 0, 0);
