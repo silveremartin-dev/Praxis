@@ -8,6 +8,16 @@
   "obj_url": "/data/models/ycb/004_sugar_box.obj",
   "trajectory_url": "/data/processed/dexycb_01_sugar_box_trajectory.json",
   "groundtruth_url": "/data/processed/dexycb_01_sugar_box_groundtruth.json",
+  "clip_file": "dexycb_01_sugar_box.mp4",
+  "timing": {
+    "duration_seconds": 5.0,
+    "total_frames": 150,
+    "fps": 30
+  },
+  "action_annotation": {
+    "what_is_the_person_doing": "Opposed flat-finger pinch across sugar box lateral faces, vertical lift 42 mm with 0.1 mm precision.",
+    "action_verb": "Opposed flat-finger pinch across sugar box lateral faces, vertical lift 42 mm with 0.1 mm precision."
+  },
   "workpiece": "YCB 004 Sugar Box (49.5x94.2x176.0mm, 514.0g, Cardboard Packaging with Granulated Sugar)",
   "tool": "none",
   "action_verb": "Opposed flat-finger pinch across sugar box lateral faces, vertical lift 42 mm with 0.1 mm precision.",
@@ -19,6 +29,7 @@
   "vla_prompt": "TASK: Align fingers with lateral faces of sugar box, establish prismatic pinch, lift 42 mm, hold, and replace.",
   "shot_audit": "PASS \u2014 Single Continuous Demonstration (0 cuts, certified DexYCB (Multi-View 8-Camera RGB-D) 3D ground truth)",
   "sdf_status": "Certified (SDF >= 0.2mm, zero penetration)",
+  "baseline_comparison": null,
   "phases": [
     {
       "time_range": "0.0s - 1.5s",
@@ -45,15 +56,5 @@
       "name": "5. Controlled Lowering & Release",
       "needle_active": false
     }
-  ],
-  "clip_file": "dexycb_01_sugar_box.mp4",
-  "timing": {
-    "duration_seconds": 5.0,
-    "total_frames": 150,
-    "fps": 30.0
-  },
-  "action_annotation": {
-    "what_is_the_person_doing": "Opposed flat-finger pinch across sugar box lateral faces, vertical lift 42 mm with 0.1 mm precision.",
-    "action_verb": "Opposed flat-finger pinch across sugar box lateral faces, vertical lift 42 mm with 0.1 mm precision."
-  }
+  ]
 }

@@ -8,6 +8,16 @@
   "obj_url": "/data/models/ycb/025_mug.obj",
   "trajectory_url": "/data/processed/oakink_01_mug_affordance_trajectory.json",
   "groundtruth_url": "/data/processed/oakink_01_mug_affordance_groundtruth.json",
+  "clip_file": "oakink_01_mug_affordance.mp4",
+  "timing": {
+    "duration_seconds": 5.0,
+    "total_frames": 150,
+    "fps": 30
+  },
+  "action_annotation": {
+    "what_is_the_person_doing": "Affordance-guided index curl through mug handle loop with thumb top-rim stabilization, lift 35 mm.",
+    "action_verb": "Affordance-guided index curl through mug handle loop with thumb top-rim stabilization, lift 35 mm."
+  },
   "workpiece": "YCB 025 Ceramic Mug (116.7x93.1x81.5mm, 118.0g, Glazed Ceramic Stoneware)",
   "tool": "none",
   "action_verb": "Affordance-guided index curl through mug handle loop with thumb top-rim stabilization, lift 35 mm.",
@@ -19,6 +29,7 @@
   "vla_prompt": "TASK: Target mug handle affordance, insert index finger through aperture, clamp thumb on outer rim, and lift 35 mm.",
   "shot_audit": "PASS \u2014 Single Continuous Demonstration (0 cuts, certified OakInk (Affordance & Intent Grasping) 3D ground truth)",
   "sdf_status": "Certified (SDF >= 0.2mm, zero penetration)",
+  "baseline_comparison": null,
   "phases": [
     {
       "time_range": "0.0s - 1.5s",
@@ -45,15 +56,5 @@
       "name": "5. Controlled Lowering & Release",
       "needle_active": false
     }
-  ],
-  "clip_file": "oakink_01_mug_affordance.mp4",
-  "timing": {
-    "duration_seconds": 5.0,
-    "total_frames": 150,
-    "fps": 30.0
-  },
-  "action_annotation": {
-    "what_is_the_person_doing": "Affordance-guided index curl through mug handle loop with thumb top-rim stabilization, lift 35 mm.",
-    "action_verb": "Affordance-guided index curl through mug handle loop with thumb top-rim stabilization, lift 35 mm."
-  }
+  ]
 }

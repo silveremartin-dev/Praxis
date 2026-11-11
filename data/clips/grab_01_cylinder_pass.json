@@ -8,6 +8,16 @@
   "obj_url": "/data/models/ycb/grab_cylinder.obj",
   "trajectory_url": "/data/processed/grab_01_cylinder_pass_trajectory.json",
   "groundtruth_url": "/data/processed/grab_01_cylinder_pass_groundtruth.json",
+  "clip_file": "grab_01_cylinder_pass.mp4",
+  "timing": {
+    "duration_seconds": 5.0,
+    "total_frames": 150,
+    "fps": 30
+  },
+  "action_annotation": {
+    "what_is_the_person_doing": "High-precision Vicon-calibrated wrap around cylinder center, lift 50 mm with 30-degree rotation handover.",
+    "action_verb": "High-precision Vicon-calibrated wrap around cylinder center, lift 50 mm with 30-degree rotation handover."
+  },
   "workpiece": "Calibrated Dynamic Cylinder (50.0x50.0x140.0mm, 250.0g, Precision Anodized Aluminum Tube)",
   "tool": "none",
   "action_verb": "High-precision Vicon-calibrated wrap around cylinder center, lift 50 mm with 30-degree rotation handover.",
@@ -19,6 +29,7 @@
   "vla_prompt": "TASK: Execute optical MoCap calibrated wrap on industrial cylinder, elevate by 50 mm, rotate 30 degrees, and set down.",
   "shot_audit": "PASS \u2014 Single Continuous Demonstration (0 cuts, certified GRAB (Marker-Based Optical MoCap) 3D ground truth)",
   "sdf_status": "Certified (SDF >= 0.2mm, zero penetration)",
+  "baseline_comparison": null,
   "phases": [
     {
       "time_range": "0.0s - 1.5s",
@@ -45,15 +56,5 @@
       "name": "5. Controlled Lowering & Release",
       "needle_active": false
     }
-  ],
-  "clip_file": "grab_01_cylinder_pass.mp4",
-  "timing": {
-    "duration_seconds": 5.0,
-    "total_frames": 150,
-    "fps": 30.0
-  },
-  "action_annotation": {
-    "what_is_the_person_doing": "High-precision Vicon-calibrated wrap around cylinder center, lift 50 mm with 30-degree rotation handover.",
-    "action_verb": "High-precision Vicon-calibrated wrap around cylinder center, lift 50 mm with 30-degree rotation handover."
-  }
+  ]
 }
