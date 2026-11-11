@@ -145,42 +145,7 @@ mujoco_verifier = MuJoCoVerifier()
 # Known Demonstration Catalog (Ranked by Automated Video Quality Score)
 # Derived from continuous parent demonstration videos (Multi-Shot Slicing Mandate)
 CLIPS_CATALOG = [
-    # --- Flagship Real-to-Sim Database Demonstration (HO3D / YCB Bleach Grasp) ---
-    {
-        "id": "sim_02_ho3d_bleach_grasp",
-        "title": "Real-to-Sim: HO3D ABF10 Bleach Bottle Grasp (Option B Inverse Solver)",
-        "channel": "Praxis Real-to-Sim Engine (HO3D / YCB)",
-        "category": "Certified Real Grasp Demonstration",
-        "parent_video": "sim_02_ho3d_bleach_grasp.mp4",
-        "quality_score": 99.2,
-        "grade": "A+",
-        "video_url": "/data/clips/sim_02_ho3d_bleach_grasp.mp4",
-        "obj_url": "/data/models/ycb/021_bleach_cleanser.obj",
-        "parquet_url": "/data/processed/sim_02_ho3d_bleach_grasp_metadata.parquet",
-        "metadata_url": "/data/clips/sim_02_ho3d_bleach_grasp.json",
-        "duration_sec": 5.0,
-        "fps": 30.0,
-        "total_frames": 150,
-        "action_verb": "Option B Spatio-Temporal Inversion: 2D Video Pixels -> 3D MyoHand & YCB Bleach Digital Twin",
-        "goal_verb": "GRASP / LIFT",
-        "workpiece": "YCB Bleach Cleanser (102x67x250mm, 612g, HDPE)",
-        "tool": "none",
-        "hand_engagement": "Praxis Anthropomorphic Hand: 21 anatomical joints + Elastic Tension Dermis",
-        "grasp_taxonomy": "RH: Multi-Digit Power Wrap & Lift Grasp",
-        "movement_sense": "Praxis hand approaches upright bleach bottle from left, encloses fingers with compliant contact on bottle flank, lifts bottle 45mm, tilts and holds in stable grasp.",
-        "pre_condition": "Bleach bottle standing upright on table surface.",
-        "post_condition": "Bleach bottle grasped firmly, lifted 45mm, tilted, with verified physical non-penetration (SDF >= 0).",
-        "vla_prompt": "TASK: Approach bleach cleanser bottle, enclose fingers in multi-digit grasp, lift vertically by 45mm, tilt, and hold steady.",
-        "shot_audit": "PASS — Single Continuous Demonstration (150 frames, certified 3D ground truth)",
-        "sdf_status": "Certified (SDF >= 0.0mm, zero collision)",
-        "phases": [
-            {"time_range": "0.0s - 1.2s", "name": "1. Approach & Pre-grasp Opening", "needle_active": False},
-            {"time_range": "1.2s - 2.8s", "name": "2. Multi-Digit Affordance Grasp", "needle_active": False},
-            {"time_range": "2.8s - 4.2s", "name": "3. 45mm Lift & Tilting", "needle_active": False},
-            {"time_range": "4.2s - 5.0s", "name": "4. Stable Grasp Hold", "needle_active": False}
-        ]
-    },
-    # --- Flagship Sim-to-Real Benchmark (Option B Spatio-Temporal Inversion) ---
+    # --- Flagship Sim-to-Real Demonstration (Option B Spatio-Temporal Inversion) ---
     {
         "id": "sim_01_myohand_masterlock_pinch",
         "title": "Sim-to-Real: MyoHand Padlock Pinch & Lift (Option B Inverse Solver)",
@@ -190,7 +155,7 @@ CLIPS_CATALOG = [
         "quality_score": 98.5,
         "grade": "A+",
         "video_url": "/data/clips/sim_01_myohand_masterlock_pinch.mp4",
-        "obj_url": "/data/processed/07_lpl_masterlock_scene_3d.obj",
+        "obj_url": "/data/models/masterlock_no3.obj",
         "parquet_url": "/data/processed/07_lpl_masterlock_metadata.parquet",
         "metadata_url": "/data/clips/sim_01_myohand_masterlock_pinch.json",
         "duration_sec": 5.0,

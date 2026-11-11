@@ -1359,11 +1359,7 @@
 
       // Unified 1:1 Camera Viewpoint across all clips so Left Hand (-X), Workpiece (Center), and Right Hand (+X)
       // match the video screen border directly
-      if (currentClip && currentClip.id === 'sim_02_ho3d_bleach_grasp') {
-        // Calibrated 1:1 camera for HO3D Bleach Cleanser Tabletop Scene: Three.js (x, z_up, y_depth)
-        camera.position.set(40, 180, 520);
-        controls.target.set(40, 95, 40);
-      } else if (currentClip && currentClip.id && currentClip.id.startsWith('sim_')) {
+      if (currentClip && currentClip.id && currentClip.id.startsWith('sim_')) {
         // Match calibrated synthetic camera: Three.js (x, z_up, y_depth)
         camera.position.set(0, 130, 380);
         controls.target.set(10, 55, 0);
@@ -1373,25 +1369,51 @@
         controls.target.set(0, 0, 0);
       }
 
-      if (clipId.includes('bleach') || (objUrl && objUrl.includes('021_bleach'))) {
+      if (clipId.startsWith('sim_01') || clipId.includes('masterlock')) {
         const objLoader = new THREE.OBJLoader();
-        const loadUrl = objUrl || '/data/models/ycb/021_bleach_cleanser.obj';
-        objLoader.load(loadUrl, function (loadedObj) {
-          loadedObj.traverse(child => {
+        // Load the 3 exact matching CAD parts of the Master Lock No. 3
+        objLoader.load('/data/models/masterlock_bumper.obj', function (obj) {
+          obj.traverse(child => {
             if (child.isMesh) {
               child.material = new THREE.MeshPhongMaterial({
-                color: 0x2563eb,
-                specular: 0x93c5fd,
-                shininess: 50,
+                color: 0xb71c1c, // Red vinyl bumper
+                specular: 0xef5350,
+                shininess: 35,
                 wireframe: isWireframe
               });
             }
           });
-          dynamicWorkpieceGroup.add(loadedObj);
+          dynamicWorkpieceGroup.add(obj);
           requestRender();
         });
-      } else if (clipId.includes('masterlock') || clipId === '07_lpl_masterlock') {
-        buildContouredMasterLockRig(dynamicWorkpieceGroup, dynamicToolGroup);
+        objLoader.load('/data/models/masterlock_body.obj', function (obj) {
+          obj.traverse(child => {
+            if (child.isMesh) {
+              child.material = new THREE.MeshPhongMaterial({
+                color: 0x90a4ae, // Laminated steel body
+                specular: 0xcfd8dc,
+                shininess: 65,
+                wireframe: isWireframe
+              });
+            }
+          });
+          dynamicWorkpieceGroup.add(obj);
+          requestRender();
+        });
+        objLoader.load('/data/models/masterlock_shackle.obj', function (obj) {
+          obj.traverse(child => {
+            if (child.isMesh) {
+              child.material = new THREE.MeshPhongMaterial({
+                color: 0xf1f5f9, // Hardened steel shackle
+                specular: 0xffffff,
+                shininess: 95,
+                wireframe: isWireframe
+              });
+            }
+          });
+          dynamicWorkpieceGroup.add(obj);
+          requestRender();
+        });
       } else if (clipId.includes('abus') || clipId === '09_lpl_abus_80ti40') {
         buildAbusPadlockRig(dynamicWorkpieceGroup, dynamicToolGroup);
       } else if (clipId.includes('dropkey') || clipId === '01_lpl_dropkey') {
@@ -1402,12 +1424,12 @@
 
       // Dynamic Workpiece Scaling from Automated Inter-Hand Gap Detection (Never Oversized)
       if (currentTrajectory && currentTrajectory.workpiece_dims_mm) {
-        if (!clipId.includes('bleach')) {
+        if (clipId.startsWith('sim_')) {
+          dynamicWorkpieceGroup.scale.set(1.0, 1.0, 1.0);
+        } else {
           const dims = currentTrajectory.workpiece_dims_mm;
           const s = Math.min(1.0, Math.max(0.65, (dims.width || 28.0) / 38.0));
           dynamicWorkpieceGroup.scale.set(s, s, s);
-        } else {
-          dynamicWorkpieceGroup.scale.set(1.0, 1.0, 1.0);
         }
       }
 

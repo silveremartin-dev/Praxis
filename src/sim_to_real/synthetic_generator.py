@@ -123,6 +123,23 @@ def get_hand_mesh_world(skin_mesh, wrist_pos_mm):
     return m
 
 
+def decimate_mesh_fast(mesh, grid_size=0.0035):
+    """Fast vectorized vertex-clustering decimation for rapid depth-buffered rendering."""
+    coords = np.round(mesh.vertices / grid_size).astype(np.int64)
+    _, inv, counts = np.unique(coords, axis=0, return_inverse=True, return_counts=True)
+    new_faces = inv[mesh.faces]
+    valid = (
+        (new_faces[:, 0] != new_faces[:, 1])
+        & (new_faces[:, 1] != new_faces[:, 2])
+        & (new_faces[:, 0] != new_faces[:, 2])
+    )
+    new_faces = new_faces[valid]
+    new_verts = np.zeros((inv.max() + 1, 3), dtype=np.float64)
+    np.add.at(new_verts, inv, mesh.vertices)
+    new_verts /= counts[:, None]
+    return trimesh.Trimesh(vertices=new_verts, faces=new_faces, process=True)
+
+
 def extract_standard_21_keypoints(pivots, wrist_pos_mm, grasp_f):
     """
     Extracts the exact 21 articulated anatomical joints in canonical MILLIMETERS:
@@ -291,7 +308,7 @@ def generate_synthetic_demonstration(
             grasp_f = 0.88 * (1.0 - 0.85 * delta)
             in_contact = delta < 0.6
 
-        # Articulate hand in local space
+        # Articulate hand in local space (Elastic Tension Dermis envelope)
         _, skin_m = articulate_hand(rig, skin_comp, pivots, grasp_factor=grasp_f, wrist_trans=np.zeros(3))
 
         # Hand in canonical world (mm)
@@ -303,6 +320,7 @@ def generate_synthetic_demonstration(
             pm_w = pm.copy()
             pm_w.apply_translation([0.0, 0.0, lift_z])
             scene_meshes.append((pm_w, pcol))
+
         scene_meshes.append((hand_world, [165, 190, 235]))
 
         # Exact 21 Standard joints in mm
