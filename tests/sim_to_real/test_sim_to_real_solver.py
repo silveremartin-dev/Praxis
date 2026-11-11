@@ -91,7 +91,7 @@ def test_standard_21_keypoints_order():
 
 def test_ho3d_bleach_trajectory_integrity():
     import json
-    traj_path = "data/processed/sim_02_ho3d_bleach_grasp_trajectory.json"
+    traj_path = "data/processed/ho3d_03_bleach_cleanser_trajectory.json"
     assert os.path.exists(traj_path), f"Missing {traj_path}"
     with open(traj_path, "r", encoding="utf-8") as f:
         data = json.load(f)

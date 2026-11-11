@@ -1155,6 +1155,14 @@
           let gName = 'Multi-Shot Demonstration Sequences';
           if (c.id && c.id.startsWith('sim_')) {
             gName = '🔬 Sim-to-Real Benchmark & Physical Twin (Option B)';
+          } else if (c.id && c.id.startsWith('ho3d_')) {
+            gName = '🔬 HO3D v3 Benchmark (Monocular RGB-D — Hampali et al.)';
+          } else if (c.id && c.id.startsWith('dexycb_')) {
+            gName = '🔬 DexYCB Benchmark (Multi-View 8-Cam RGB-D — Chao et al.)';
+          } else if (c.id && c.id.startsWith('oakink_')) {
+            gName = '🔬 OakInk Benchmark (Intent & Affordance Grasping — Yang et al.)';
+          } else if (c.id && c.id.startsWith('grab_')) {
+            gName = '🔬 GRAB Benchmark (Marker-Based Optical MoCap — Taheri et al.)';
           } else if (c.parent_video) {
             if (c.parent_video.toLowerCase().includes('abus')) gName = 'LockPickingLawyer — Abus Titalium 80TI/40';
             else if (c.parent_video.toLowerCase().includes('masterlock')) gName = 'LockPickingLawyer — Master Lock No. 3';
@@ -1359,17 +1367,26 @@
 
       // Unified 1:1 Camera Viewpoint across all clips so Left Hand (-X), Workpiece (Center), and Right Hand (+X)
       // match the video screen border directly
-      if (currentClip && currentClip.id && currentClip.id.startsWith('sim_')) {
-        // Match calibrated synthetic camera: Three.js (x, z_up, y_depth)
-        camera.position.set(0, 130, 380);
-        controls.target.set(10, 55, 0);
+      if (currentClip && currentClip.id && (currentClip.id.startsWith('sim_') || currentClip.id.startsWith('ho3d_') || currentClip.id.startsWith('dexycb_') || currentClip.id.startsWith('oakink_') || currentClip.id.startsWith('grab_'))) {
+        if (currentTrajectory && currentTrajectory.camera_pos && currentTrajectory.camera_lookat) {
+          const cp = currentTrajectory.camera_pos;
+          const cl = currentTrajectory.camera_lookat;
+          camera.position.set(cp[0], cp[2], cp[1]);
+          controls.target.set(cl[0], cl[2], cl[1]);
+        } else if (currentClip.id.startsWith('sim_')) {
+          camera.position.set(0, 130, 380);
+          controls.target.set(10, 55, 0);
+        } else {
+          camera.position.set(25, 160, 480);
+          controls.target.set(0, 75, 0);
+        }
       } else {
         const camDist = (currentTrajectory && currentTrajectory.camera_distance_mm) ? currentTrajectory.camera_distance_mm : 315;
         camera.position.set(0, 0, camDist);
         controls.target.set(0, 0, 0);
       }
 
-      if (clipId.startsWith('sim_01') || clipId.includes('masterlock')) {
+      if (clipId.startsWith('sim_01') || (clipId.includes('masterlock') && !clipId.startsWith('ho3d_'))) {
         const objLoader = new THREE.OBJLoader();
         // Load the 3 exact matching CAD parts of the Master Lock No. 3
         objLoader.load('/data/models/masterlock_bumper.obj', function (obj) {
@@ -1414,6 +1431,38 @@
           dynamicWorkpieceGroup.add(obj);
           requestRender();
         });
+      } else if (clipId.startsWith('ho3d_') || clipId.startsWith('dexycb_') || clipId.startsWith('oakink_') || clipId.startsWith('grab_')) {
+        const objLoader = new THREE.OBJLoader();
+        const objPath = currentClip.obj_url || '/data/models/ycb/006_mustard_bottle.obj';
+        let objColor = 0x94a3b8;
+        let shininess = 45;
+        let transparent = false;
+        let opacity = 1.0;
+
+        if (clipId.includes('mustard')) { objColor = 0xfacc15; shininess = 35; }
+        else if (clipId.includes('meat_can')) { objColor = 0x1e40af; shininess = 75; }
+        else if (clipId.includes('bleach')) { objColor = 0xf1f5f9; shininess = 45; }
+        else if (clipId.includes('pitcher')) { objColor = 0x38bdf8; shininess = 80; transparent = true; opacity = 0.85; }
+        else if (clipId.includes('sugar_box')) { objColor = 0xeab308; shininess = 25; }
+        else if (clipId.includes('mug')) { objColor = 0xb91c1c; shininess = 65; }
+        else if (clipId.includes('cylinder')) { objColor = 0x94a3b8; shininess = 85; }
+
+        objLoader.load(objPath, function (obj) {
+          obj.traverse(child => {
+            if (child.isMesh) {
+              child.material = new THREE.MeshPhongMaterial({
+                color: objColor,
+                specular: 0xffffff,
+                shininess: shininess,
+                transparent: transparent,
+                opacity: opacity,
+                wireframe: isWireframe
+              });
+            }
+          });
+          dynamicWorkpieceGroup.add(obj);
+          requestRender();
+        });
       } else if (clipId.includes('abus') || clipId === '09_lpl_abus_80ti40') {
         buildAbusPadlockRig(dynamicWorkpieceGroup, dynamicToolGroup);
       } else if (clipId.includes('dropkey') || clipId === '01_lpl_dropkey') {
@@ -1424,7 +1473,7 @@
 
       // Dynamic Workpiece Scaling from Automated Inter-Hand Gap Detection (Never Oversized)
       if (currentTrajectory && currentTrajectory.workpiece_dims_mm) {
-        if (clipId.startsWith('sim_')) {
+        if (clipId.startsWith('sim_') || clipId.startsWith('ho3d_') || clipId.startsWith('dexycb_') || clipId.startsWith('oakink_') || clipId.startsWith('grab_')) {
           dynamicWorkpieceGroup.scale.set(1.0, 1.0, 1.0);
         } else {
           const dims = currentTrajectory.workpiece_dims_mm;
