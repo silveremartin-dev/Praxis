@@ -364,9 +364,9 @@ def generate_synthetic_demonstration(
             "needle_visible": False,
             "tool_tip": None,
             "pinch_pos": kpts_21_mm[20].tolist(),
-            "lh_joints": [],
+            "lh_joints": None,
             "rh_joints": kpts_21_mm.tolist(),
-            "lh_2d": [],
+            "lh_2d": None,
             "rh_2d": norm_2d.tolist(),
             "wp_2d": wp_norm_2d[0].tolist(),
         })

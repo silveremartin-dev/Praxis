@@ -145,42 +145,6 @@ mujoco_verifier = MuJoCoVerifier()
 # Known Demonstration Catalog (Ranked by Automated Video Quality Score)
 # Derived from continuous parent demonstration videos (Multi-Shot Slicing Mandate)
 CLIPS_CATALOG = [
-    # --- Flagship Sim-to-Real Demonstration (Option B Spatio-Temporal Inversion) ---
-    {
-        "id": "sim_01_myohand_masterlock_pinch",
-        "title": "Sim-to-Real: MyoHand Padlock Pinch & Lift (Option B Inverse Solver)",
-        "channel": "Praxis Sim-to-Real Engine",
-        "category": "Synthetic Benchmark Manipulation",
-        "parent_video": "sim_01_myohand_masterlock_pinch.mp4",
-        "quality_score": 98.5,
-        "grade": "A+",
-        "video_url": "/data/clips/sim_01_myohand_masterlock_pinch.mp4",
-        "obj_url": "/data/models/masterlock_no3.obj",
-        "parquet_url": "/data/processed/07_lpl_masterlock_metadata.parquet",
-        "metadata_url": "/data/clips/sim_01_myohand_masterlock_pinch.json",
-        "duration_sec": 5.0,
-        "fps": 30.0,
-        "total_frames": 150,
-        "action_verb": "Option B Spatio-Temporal Inversion: 2D Video Pixels -> 3D MyoHand Pose (MPJPE = 19.71 mm, Lock RMSE = 0.38 mm)",
-        "goal_verb": "PINCH / LIFT",
-        "workpiece": "Master Lock No. 3 (40x22x66mm, 195g, Laminated Steel)",
-        "tool": "none",
-        "hand_engagement": "MyoHand 29 CT-scan genuine osteology with Elastic Tension-Wrap Dermis",
-        "grasp_taxonomy": "RH: Precision Pinch Grasp (Coulomb friction certified)",
-        "movement_sense": "MyoHand approaches padlock upright on tabletop, establishes bilateral precision contact on shackle, lifts padlock vertically by 35 mm, holds steadily, and returns to table.",
-        "pre_condition": "Master Lock standing upright on table surface.",
-        "post_condition": "Padlock lifted 35mm, held steadily in air, lowered to surface with verified non-penetration (SDF >= 0).",
-        "vla_prompt": "TASK: Approach the Master Lock from top-right, grasp shackle with precision pinch, lift vertically by 35mm, hold steady, and lower back to surface.",
-        "shot_audit": "PASS — Single Continuous Synthetic Shot (0 cuts, certified 3D ground truth available)",
-        "sdf_status": "Certified (SDF >= 0.0mm, zero collision)",
-        "phases": [
-            {"time_range": "0.0s - 1.5s", "name": "1. Approach & Pre-grasp Alignment", "needle_active": False},
-            {"time_range": "1.5s - 2.3s", "name": "2. Bilateral Shackle Pinch Contact", "needle_active": False},
-            {"time_range": "2.3s - 3.7s", "name": "3. 35mm Vertical Lift", "needle_active": False},
-            {"time_range": "3.7s - 4.3s", "name": "4. Stable In-Air Hold", "needle_active": False},
-            {"time_range": "4.3s - 5.0s", "name": "5. Controlled Lowering & Release", "needle_active": False}
-        ]
-    },
     # --- Benchmark 1: HO3D v3 (Monocular RGB-D - Hampali et al., CVPR 2020) ---
     {
         "id": "ho3d_01_mustard_bottle",
@@ -214,6 +178,42 @@ CLIPS_CATALOG = [
             {"time_range": "1.5s - 2.2s", "name": "2. Bilateral Contact Surface Wrap", "needle_active": False},
             {"time_range": "2.2s - 3.6s", "name": "3. 40mm Vertical Lift & Reorientation", "needle_active": False},
             {"time_range": "3.6s - 4.3s", "name": "4. Stable In-Air Hold", "needle_active": False},
+            {"time_range": "4.3s - 5.0s", "name": "5. Controlled Lowering & Release", "needle_active": False}
+        ]
+    },
+    # --- Flagship Sim-to-Real Demonstration (Option B Spatio-Temporal Inversion) ---
+    {
+        "id": "sim_01_myohand_masterlock_pinch",
+        "title": "Sim-to-Real: MyoHand Padlock Pinch & Lift (Option B Inverse Solver)",
+        "channel": "Praxis Sim-to-Real Engine",
+        "category": "Synthetic Benchmark Manipulation",
+        "parent_video": "sim_01_myohand_masterlock_pinch.mp4",
+        "quality_score": 98.5,
+        "grade": "A+",
+        "video_url": "/data/clips/sim_01_myohand_masterlock_pinch.mp4",
+        "obj_url": "/data/models/masterlock_no3.obj",
+        "parquet_url": "/data/processed/07_lpl_masterlock_metadata.parquet",
+        "metadata_url": "/data/clips/sim_01_myohand_masterlock_pinch.json",
+        "duration_sec": 5.0,
+        "fps": 30.0,
+        "total_frames": 150,
+        "action_verb": "Option B Spatio-Temporal Inversion: 2D Video Pixels -> 3D MyoHand Pose (MPJPE = 19.71 mm, Lock RMSE = 0.38 mm)",
+        "goal_verb": "PINCH / LIFT",
+        "workpiece": "Master Lock No. 3 (40x22x66mm, 195g, Laminated Steel)",
+        "tool": "none",
+        "hand_engagement": "MyoHand 29 CT-scan genuine osteology with Elastic Tension-Wrap Dermis",
+        "grasp_taxonomy": "RH: Precision Pinch Grasp (Coulomb friction certified)",
+        "movement_sense": "MyoHand approaches padlock upright on tabletop, establishes bilateral precision contact on shackle, lifts padlock vertically by 35 mm, holds steadily, and returns to table.",
+        "pre_condition": "Master Lock standing upright on table surface.",
+        "post_condition": "Padlock lifted 35mm, held steadily in air, lowered to surface with verified non-penetration (SDF >= 0).",
+        "vla_prompt": "TASK: Approach the Master Lock from top-right, grasp shackle with precision pinch, lift vertically by 35mm, hold steady, and lower back to surface.",
+        "shot_audit": "PASS — Single Continuous Synthetic Shot (0 cuts, certified 3D ground truth available)",
+        "sdf_status": "Certified (SDF >= 0.0mm, zero collision)",
+        "phases": [
+            {"time_range": "0.0s - 1.5s", "name": "1. Approach & Pre-grasp Alignment", "needle_active": False},
+            {"time_range": "1.5s - 2.3s", "name": "2. Bilateral Shackle Pinch Contact", "needle_active": False},
+            {"time_range": "2.3s - 3.7s", "name": "3. 35mm Vertical Lift", "needle_active": False},
+            {"time_range": "3.7s - 4.3s", "name": "4. Stable In-Air Hold", "needle_active": False},
             {"time_range": "4.3s - 5.0s", "name": "5. Controlled Lowering & Release", "needle_active": False}
         ]
     },

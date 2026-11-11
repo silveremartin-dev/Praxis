@@ -1160,7 +1160,7 @@
       rig.tipMat.depthWrite = !showSkeleton;
       rig.skinMat.wireframe = isWireframe;
       rig.tipMat.wireframe = isWireframe;
-      rig.boneGroup.visible = showSkeleton;
+      rig.boneGroup.visible = showSkeleton && (rig.skinGroup ? rig.skinGroup.visible : true);
     }
 
     function updateSingleHandRigKinematics(rig, j0, j1, alpha) {
