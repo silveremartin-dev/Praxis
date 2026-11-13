@@ -55,33 +55,50 @@ $$\text{Filter Score} = \text{CameraStability} \times \text{PenetrationConstrain
 
 ---
 
-## 🔄 3. Two-Tier Workflow Architecture
+## 🔄 3. Two-Tier Workflow Architecture & The Two-Phase Synthesis-to-Inversion Sequence
 
-All AI agents and developers implementing features in Praxis must respect the sequential two-tier pipeline:
+All AI agents and developers implementing features in Praxis must respect the sequential architecture:
+
+### 3.1 The Two-Phase Pipeline: Forward Synthesis to Vision Inversion
 
 ```
-┌────────────────────────────────────────────────────────────────────────┐
-│                        TIER 1 : Sub-Video Mining                       │
-│  Raw YouTube Video (.mp4)                                              │
-│         │                                                              │
-│         ▼ (Slicer & Semantic Auditor)                                  │
-│  1. Sub-Video Extraction (.mp4) [Only continuous hand-tool action]     │
-│  2. Action Metadata (.json) ["What is the person doing?", tool, state] │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                   TIER 2 : Physical 3D Digital Twin                    │
-│  Sub-Video Clip + Metadata                                             │
-│         │                                                              │
-│         ▼ (Joint Optimization & Contact Sanitizer)                     │
-│  1. 3D Object CAD Fitting (Rigid geometries: cylinder, box, lever)     │
-│  2. Hand Mesh & Contact Manifold (Zero SDF penetration)                │
-│  3. Inverse Dynamics (Mass, inertia, approach vectors)                 │
-│  4. URDF Feasibility Audit (Target robot check: Aloha, H1, etc.)       │
-│  5. Export to LeRobot (Parquet) & Rerun.io visualization               │
-└────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│                   PHASE 1 : Forward Synthesis & Morphometric Calibration         │
+│  Benchmark Ground Truth (HO3D, DexYCB, OakInk, GRAB) OR MuJoCo Simulation        │
+│         │                                                                        │
+│         ▼ (Kinematic Rig Calibration & Affordance-Driven Approach)               │
+│  1. Joint-Length Morphometric Adaptation (Subject carpal/metacarpal/phalanges)  │
+│  2. Natural Lateral Grasp Affordance (Lateral approach for vertical workpieces)  │
+│  3. Multi-Phase Kinematics (Approach -> Pre-grasp -> Contact Wrap -> Lift)      │
+│  4. Synthetic / Rendered RGB 2D Observation Video (.mp4)                         │
+└────────────────────────────────────────┬─────────────────────────────────────────┘
+                                         │
+                                         ▼
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│                   PHASE 2 : Vision Inverse Solver & Digital Twin Export          │
+│  RGB 2D Video (The ONLY input available to the solver!)                          │
+│         │                                                                        │
+│         ▼ (Spatio-Temporal Optimization & Contact Sanitizer)                     │
+│  1. Visual Feature Detection (Nails, skin creases, contact ambient occlusion)   │
+│  2. Inverse Kinematics & 3D Object 6-DoF Fitting                                 │
+│  3. Hard Non-Penetration Enforcement (SDF >= 0.0 mm, zero mesh collision)       │
+│  4. 2D Screen Superposition (Recomputed green mesh & skeleton overlaid on video)│
+│  5. Export to LeRobot (Parquet) & Studio Interactive 3D Digital Twin             │
+└──────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+### 3.2 Lateral Approach & Human Grasp Invariants (Anti-Claw Mandate)
+1. **Vertical Workpiece Lateral Entry**:
+   Workpieces with upright vertical bodies (bottles, boxes, cans, pitchers, cylinders) MUST be approached **laterally from the flank** ($X$-lateral entry, glide $\Delta Z \le 10\text{ mm}$, near-horizontal wrist).
+   > [!IMPORTANT]
+   > **Strict Prohibition of Top-Down Claw Plunges**: Hands descending at $+45^\circ$ from the sky and closing limply around the cap or top edge of vertical objects are STRICTLY FORBIDDEN as biomechanically aberrant and physically ungrounded.
+2. **True Anatomical Power Wrap & Prismatic Pinch**:
+   - The palm faces the lateral flank of the workpiece.
+   - The thumb establishes opposable abduction/adduction across one lateral surface.
+   - Digits II-V wrap across the opposing lateral surface, forming a firm, positive bilateral clamp before any vertical lift is initiated.
+   - Contact clearance must satisfy $SDF \ge 0.0\text{ mm}$ (strictly non-penetrating).
+3. **Natural Pre-Grasp Hand Shaping**:
+   During the approach phase ($t < 1.5\text{ s}$), fingers preshape to the workpiece aperture rather than hanging limp or snapping shut instantaneously.
 
 ---
 

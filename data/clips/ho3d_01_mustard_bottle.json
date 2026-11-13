@@ -15,18 +15,18 @@
     "fps": 30
   },
   "action_annotation": {
-    "what_is_the_person_doing": "Approach bottle from lateral workspace, form cylindrical wrap around body, lift 40 mm, hold, and return.",
-    "action_verb": "Approach bottle from lateral workspace, form cylindrical wrap around body, lift 40 mm, hold, and return."
+    "what_is_the_person_doing": "Approach bottle laterally from right flank, form power cylindrical wrap around body, lift 40 mm, hold, and return.",
+    "action_verb": "Approach bottle laterally from right flank, form power cylindrical wrap around body, lift 40 mm, hold, and return."
   },
   "workpiece": "YCB 006 Mustard Bottle (97.8x66.6x191.8mm, 603.0g, High-Density Polyethylene (HDPE))",
   "tool": "none",
-  "action_verb": "Approach bottle from lateral workspace, form cylindrical wrap around body, lift 40 mm, hold, and return.",
+  "action_verb": "Approach bottle laterally from right flank, form power cylindrical wrap around body, lift 40 mm, hold, and return.",
   "goal_verb": "GRASP / LIFT",
   "grasp_taxonomy": "RH: Power Cylindrical Wrap (Coulomb Friction Certified)",
   "hand_engagement": "Praxis Validated 29 CT-Scan Hand with Elastic Tension Dermis",
   "pre_condition": "Mustard bottle standing upright on tabletop.",
   "post_condition": "Bottle lifted 40 mm, stabilized with non-penetration (SDF >= 0), lowered to table.",
-  "vla_prompt": "TASK: Approach the mustard bottle, establish power cylindrical wrap around the midsection, lift vertically by 40 mm, hold steady, and lower back to surface.",
+  "vla_prompt": "TASK: Approach the mustard bottle laterally from the right flank, establish power cylindrical wrap around the midsection, lift vertically by 40 mm, hold steady, and lower back to surface.",
   "shot_audit": "PASS \u2014 Single Continuous Demonstration (0 cuts, certified HO3D v3 (Monocular RGB-D) 3D ground truth)",
   "sdf_status": "Certified (SDF >= 0.2mm, zero penetration)",
   "baseline_comparison": {

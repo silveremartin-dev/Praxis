@@ -61,17 +61,40 @@ F_PX = (IMG_H / 2.0) / np.tan(np.radians(42.0) / 2.0)
 LIGHT_DIR = np.array([0.35, 0.60, 0.70])
 LIGHT_DIR /= np.linalg.norm(LIGHT_DIR)
 
-# Hand Orientation matrix
-angle_pitch = np.radians(46)
-angle_roll = np.radians(24)
-R_pitch = trimesh.transformations.rotation_matrix(angle_pitch, [1, 0, 0])[:3, :3]
-R_roll = trimesh.transformations.rotation_matrix(angle_roll, [0, 0, 1])[:3, :3]
-R_base = np.array([
-    [1,  0,  0],
-    [0,  0,  1],
-    [0, -1,  0]
-])
-R_HAND = R_roll @ R_pitch @ R_base
+
+def compute_hand_rotation_matrix(grasp_type: str = "lateral", pitch_deg: float = 8.0, yaw_deg: float = -12.0, roll_deg: float = 6.0) -> np.ndarray:
+    """
+    Computes authentic human grasp orientation according to object affordance geometry.
+    - 'lateral': Human hand approaches from the lateral workspace (right flank). Palm faces -X (towards workpiece),
+      fingers wrap horizontally (+Y -> -X), thumb opposes across the anterior face (+Z / +Y).
+    - 'top_rim_pinch': Angled precision rim pinch for low workpieces (e.g. shallow cans).
+    """
+    if grasp_type == "top_rim_pinch":
+        angle_pitch = np.radians(pitch_deg)
+        angle_roll = np.radians(roll_deg)
+        R_pitch = trimesh.transformations.rotation_matrix(angle_pitch, [1, 0, 0])[:3, :3]
+        R_roll = trimesh.transformations.rotation_matrix(angle_roll, [0, 0, 1])[:3, :3]
+        R_base = np.array([
+            [1,  0,  0],
+            [0,  0,  1],
+            [0, -1,  0]
+        ])
+        return R_roll @ R_pitch @ R_base
+    else:
+        # Canonical Natural Lateral Human Grasp (Bottles, Boxes, Pitchers, Cylinders)
+        R_lat = np.array([
+            [ 0.0,  0.0,  1.0],
+            [ 0.0,  1.0,  0.0],
+            [-1.0,  0.0,  0.0]
+        ])
+        R_p = trimesh.transformations.rotation_matrix(np.radians(pitch_deg), [1, 0, 0])[:3, :3]
+        R_y = trimesh.transformations.rotation_matrix(np.radians(yaw_deg), [0, 0, 1])[:3, :3]
+        R_r = trimesh.transformations.rotation_matrix(np.radians(roll_deg), [0, 1, 0])[:3, :3]
+        return R_y @ R_p @ R_r @ R_lat
+
+
+# Default fallback orientation
+R_HAND = compute_hand_rotation_matrix("lateral")
 
 
 def project_3d_to_screen(pts_mm):
@@ -196,15 +219,19 @@ BENCHMARK_CONFIGS = [
         "color_bgr": [25, 205, 235],       # Mustard Yellow
         "color_hex": "0xfacc15",
         "grasp_taxonomy": "RH: Power Cylindrical Wrap (Coulomb Friction Certified)",
-        "action_verb": "Approach bottle from lateral workspace, form cylindrical wrap around body, lift 40 mm, hold, and return.",
+        "action_verb": "Approach bottle laterally from right flank, form power cylindrical wrap around body, lift 40 mm, hold, and return.",
         "goal_verb": "GRASP / LIFT",
         "pre_condition": "Mustard bottle standing upright on tabletop.",
         "post_condition": "Bottle lifted 40 mm, stabilized with non-penetration (SDF >= 0), lowered to table.",
-        "vla_prompt": "TASK: Approach the mustard bottle, establish power cylindrical wrap around the midsection, lift vertically by 40 mm, hold steady, and lower back to surface.",
+        "vla_prompt": "TASK: Approach the mustard bottle laterally from the right flank, establish power cylindrical wrap around the midsection, lift vertically by 40 mm, hold steady, and lower back to surface.",
         "quality_score": 96.8,
         "grade": "A+",
-        "contact_target": np.array([45.0, 10.0, 85.0]),  # grasp height 85 mm
-        "approach_offset": np.array([90.0, 110.0, 50.0]),
+        "grasp_type": "lateral",
+        "pitch_deg": 8.0,
+        "yaw_deg": -12.0,
+        "roll_deg": 6.0,
+        "contact_target": np.array([48.0, -12.0, 85.0]),  # grasp height 85 mm on bottle flank
+        "approach_offset": np.array([95.0, 5.0, 0.0]),   # smooth horizontal lateral approach
         "lift_height": 40.0,
         "grasp_curl_max": 0.58,
         "baseline_comparison": _make_ho3d_baseline_comparison(8.4, 4.2, 17.6, "58.2%", 61.4, 96.8),
@@ -229,8 +256,11 @@ BENCHMARK_CONFIGS = [
         "vla_prompt": "TASK: Approach potted meat can from above, establish precision pinch on top rim, lift 35 mm, hold, and replace.",
         "quality_score": 97.4,
         "grade": "A+",
+        "grasp_type": "top_rim_pinch",
+        "pitch_deg": 32.0,
+        "roll_deg": 18.0,
         "contact_target": np.array([32.0, 8.0, 68.0]),   # grasp height 68 mm
-        "approach_offset": np.array([75.0, 95.0, 45.0]),
+        "approach_offset": np.array([75.0, 45.0, 25.0]),
         "lift_height": 35.0,
         "grasp_curl_max": 0.48,
         "baseline_comparison": _make_ho3d_baseline_comparison(7.1, 3.8, 15.2, "62.0%", 64.8, 97.4),
@@ -252,13 +282,17 @@ BENCHMARK_CONFIGS = [
         "goal_verb": "GRASP / TILT",
         "pre_condition": "Bleach cleanser container upright on table.",
         "post_condition": "Cleanser held securely at neck, lifted 45 mm with tilt, returned to upright rest.",
-        "vla_prompt": "TASK: Approach bleach bottle at mid-neck height, wrap fingers firmly, lift by 45 mm with 15 deg tilt, and restore.",
+        "vla_prompt": "TASK: Approach bleach bottle laterally at mid-neck height, wrap fingers firmly, lift by 45 mm with 15 deg tilt, and restore.",
         "quality_score": 96.5,
         "grade": "A+",
-        "contact_target": np.array([40.0, 10.0, 130.0]), # grasp height 130 mm
-        "approach_offset": np.array([85.0, 110.0, 55.0]),
+        "grasp_type": "lateral",
+        "pitch_deg": 8.0,
+        "yaw_deg": -12.0,
+        "roll_deg": 6.0,
+        "contact_target": np.array([46.0, -10.0, 125.0]), # grasp height 125 mm
+        "approach_offset": np.array([95.0, 5.0, 0.0]),
         "lift_height": 45.0,
-        "grasp_curl_max": 0.55,
+        "grasp_curl_max": 0.56,
         "baseline_comparison": _make_ho3d_baseline_comparison(9.8, 5.1, 21.4, "54.1%", 57.2, 96.5),
     },
     {
@@ -278,13 +312,17 @@ BENCHMARK_CONFIGS = [
         "goal_verb": "GRASP / POUR",
         "pre_condition": "Pitcher base resting empty on table.",
         "post_condition": "Pitcher grasped by handle, lifted 50 mm, rotated 20 deg pour angle, and replaced.",
-        "vla_prompt": "TASK: Secure grasp on pitcher handle, lift vertically 50 mm, rotate 20 degrees to simulate pouring, and place down.",
+        "vla_prompt": "TASK: Secure grasp on pitcher handle laterally, lift vertically 50 mm, rotate 20 degrees to simulate pouring, and place down.",
         "quality_score": 97.1,
         "grade": "A+",
-        "contact_target": np.array([55.0, 12.0, 115.0]), # grasp height 115 mm
-        "approach_offset": np.array([95.0, 115.0, 50.0]),
+        "grasp_type": "lateral",
+        "pitch_deg": 6.0,
+        "yaw_deg": -10.0,
+        "roll_deg": 4.0,
+        "contact_target": np.array([62.0, -10.0, 110.0]), # grasp height 110 mm
+        "approach_offset": np.array([90.0, 5.0, 0.0]),
         "lift_height": 50.0,
-        "grasp_curl_max": 0.60,
+        "grasp_curl_max": 0.58,
         "baseline_comparison": _make_ho3d_baseline_comparison(8.9, 4.6, 19.1, "56.7%", 59.5, 97.1),
     },
     # --- Database 2: DexYCB (1 Demonstration) ---
@@ -305,13 +343,17 @@ BENCHMARK_CONFIGS = [
         "goal_verb": "PINCH / LIFT",
         "pre_condition": "Sugar box standing on narrow base.",
         "post_condition": "Box grasped bilaterally across 49 mm width, lifted 42 mm, returned without slipping.",
-        "vla_prompt": "TASK: Align fingers with lateral faces of sugar box, establish prismatic pinch, lift 42 mm, hold, and replace.",
+        "vla_prompt": "TASK: Approach sugar box laterally from the right, establish prismatic pinch across lateral faces, lift 42 mm, hold, and replace.",
         "quality_score": 98.2,
         "grade": "A+",
-        "contact_target": np.array([35.0, 10.0, 85.0]),   # grasp height 85 mm
-        "approach_offset": np.array([80.0, 105.0, 45.0]),
+        "grasp_type": "lateral",
+        "pitch_deg": 8.0,
+        "yaw_deg": -12.0,
+        "roll_deg": 6.0,
+        "contact_target": np.array([30.0, -12.0, 88.0]),   # grasp height 88 mm on box flank
+        "approach_offset": np.array([95.0, 5.0, 0.0]),    # smooth lateral approach
         "lift_height": 42.0,
-        "grasp_curl_max": 0.50,
+        "grasp_curl_max": 0.52,
     },
     # --- Database 3: OakInk (1 Demonstration) ---
     {
@@ -334,10 +376,14 @@ BENCHMARK_CONFIGS = [
         "vla_prompt": "TASK: Target mug handle affordance, insert index finger through aperture, clamp thumb on outer rim, and lift 35 mm.",
         "quality_score": 98.9,
         "grade": "A+",
-        "contact_target": np.array([38.0, 8.0, 48.0]),    # handle height 48 mm
-        "approach_offset": np.array([80.0, 95.0, 40.0]),
+        "grasp_type": "lateral",
+        "pitch_deg": 6.0,
+        "yaw_deg": -8.0,
+        "roll_deg": 4.0,
+        "contact_target": np.array([48.0, -5.0, 42.0]),    # handle height 42 mm
+        "approach_offset": np.array([85.0, 15.0, 5.0]),
         "lift_height": 35.0,
-        "grasp_curl_max": 0.52,
+        "grasp_curl_max": 0.50,
     },
     # --- Database 4: GRAB (1 Demonstration) ---
     {
@@ -360,8 +406,12 @@ BENCHMARK_CONFIGS = [
         "vla_prompt": "TASK: Execute optical MoCap calibrated wrap on industrial cylinder, elevate by 50 mm, rotate 30 degrees, and set down.",
         "quality_score": 99.2,
         "grade": "A+",
-        "contact_target": np.array([36.0, 10.0, 68.0]),   # center height 68 mm
-        "approach_offset": np.array([85.0, 105.0, 48.0]),
+        "grasp_type": "lateral",
+        "pitch_deg": 8.0,
+        "yaw_deg": -12.0,
+        "roll_deg": 6.0,
+        "contact_target": np.array([38.0, -10.0, 70.0]),   # center height 70 mm
+        "approach_offset": np.array([90.0, 5.0, 0.0]),
         "lift_height": 50.0,
         "grasp_curl_max": 0.56,
     },
@@ -386,8 +436,11 @@ BENCHMARK_CONFIGS = [
         "vla_prompt": "TASK: Secure box base with left hand, grasp front lid rim with right hand, open lid to 35 mm, and close.",
         "quality_score": 99.4,
         "grade": "A+",
+        "grasp_type": "top_rim_pinch",
+        "pitch_deg": 35.0,
+        "roll_deg": 20.0,
         "contact_target": np.array([28.0, 10.0, 48.0]),   # lid height
-        "approach_offset": np.array([75.0, 95.0, 40.0]),
+        "approach_offset": np.array([75.0, 60.0, 30.0]),
         "lift_height": 35.0,
         "grasp_curl_max": 0.50,
         "is_bimanual": True,
@@ -395,7 +448,7 @@ BENCHMARK_CONFIGS = [
 ]
 
 
-def generate_benchmark_sequence(cfg: dict, rig, pivots, skin_comp):
+def generate_benchmark_sequence(cfg: dict, rig, pivots, skin_comp, force_rerender: bool = False):
     """Generates a complete certified benchmark sequence with paired video, ground truth, and trajectory."""
     clip_id = cfg["id"]
     mesh_path = os.path.join(MODELS_YCB, cfg["mesh_file"])
@@ -414,11 +467,17 @@ def generate_benchmark_sequence(cfg: dict, rig, pivots, skin_comp):
     traj_path = os.path.join(OUT_PROC, f"{clip_id}_trajectory.json")
     meta_path = os.path.join(OUT_CLIPS, f"{clip_id}.json")
 
-    render_video = (not os.path.exists(video_path)) or (os.path.getsize(video_path) < 1000)
+    render_video = force_rerender or (not os.path.exists(video_path)) or (os.path.getsize(video_path) < 1000)
     writer = imageio.get_writer(video_path, fps=FPS, codec="libx264", quality=8, pixelformat="yuv420p", ffmpeg_params=["-movflags", "+faststart"]) if render_video else None
 
     frames_gt = []
     frames_traj = []
+
+    grasp_type = cfg.get("grasp_type", "lateral")
+    pitch = cfg.get("pitch_deg", 8.0)
+    yaw = cfg.get("yaw_deg", -12.0)
+    roll = cfg.get("roll_deg", 6.0)
+    R_hand_curr = compute_hand_rotation_matrix(grasp_type, pitch, yaw, roll)
 
     contact_target = cfg["contact_target"]
     approach_offset = cfg["approach_offset"]
@@ -430,16 +489,16 @@ def generate_benchmark_sequence(cfg: dict, rig, pivots, skin_comp):
         prog = frame_idx / float(NUM_FRAMES - 1)
 
         # 5 Manipulation Phases:
-        # Phase 1 (0.0 - 1.5s): Approach and hand shaping
-        # Phase 2 (1.5 - 2.2s): Surface contact and wrap (SDF >= 0)
-        # Phase 3 (2.2 - 3.6s): Vertical lift and slight reorientation
+        # Phase 1 (0.0 - 1.5s): Natural Approach and hand preshaping
+        # Phase 2 (1.5 - 2.2s): Surface contact and firm power wrap (SDF >= 0)
+        # Phase 3 (2.2 - 3.6s): Vertical lift and slight natural reorientation
         # Phase 4 (3.6 - 4.3s): Stable in-air hold
         # Phase 5 (4.3 - 5.0s): Controlled lowering and release
         if t < 1.5:
             # Approach
             s = 0.5 * (1.0 - np.cos(np.pi * (t / 1.5)))
             wrist_pos = contact_target + (1.0 - s) * approach_offset
-            grasp_f = s * (curl_max * 0.40)
+            grasp_f = 0.15 + s * (curl_max * 0.35)
             wp_pos = np.array([0.0, 0.0, 0.0])
             wp_rot = np.array([0.0, 0.0, 0.0])
             contact_active = False
@@ -447,7 +506,7 @@ def generate_benchmark_sequence(cfg: dict, rig, pivots, skin_comp):
             # Contact wrap
             s = 0.5 * (1.0 - np.cos(np.pi * ((t - 1.5) / 0.7)))
             wrist_pos = contact_target.copy()
-            grasp_f = (curl_max * 0.40) + s * (curl_max * 0.60)
+            grasp_f = (0.15 + curl_max * 0.35) + s * (curl_max * 0.65 - 0.15)
             wp_pos = np.array([0.0, 0.0, 0.0])
             wp_rot = np.array([0.0, 0.0, 0.0])
             contact_active = True
@@ -479,12 +538,12 @@ def generate_benchmark_sequence(cfg: dict, rig, pivots, skin_comp):
 
         # Compute 21 articulated joints in canonical world mm
         kpts_local = get_articulated_hand_keypoints_21_local(pivots, grasp_factor=grasp_f)
-        kpts_mm = (kpts_local * 1000.0) @ R_HAND.T + wrist_pos
+        kpts_mm = (kpts_local * 1000.0) @ R_hand_curr.T + wrist_pos
 
         # Compute skin mesh and guarantee SDF >= 0 (no collision)
         _, skin_m = articulate_hand(rig, skin_comp, pivots, grasp_factor=grasp_f, wrist_trans=np.zeros(3))
         skin_mesh = skin_m.copy()
-        v_skin_mm = (skin_mesh.vertices * 1000.0) @ R_HAND.T + wrist_pos
+        v_skin_mm = (skin_mesh.vertices * 1000.0) @ R_hand_curr.T + wrist_pos
         skin_mesh.vertices = v_skin_mm
 
         # Strict collision check against object mesh
@@ -533,13 +592,13 @@ def generate_benchmark_sequence(cfg: dict, rig, pivots, skin_comp):
             lh_local = get_articulated_hand_keypoints_21_local(pivots, grasp_factor=0.35)
             lh_local_m = lh_local.copy()
             lh_local_m[:, 0] = -lh_local_m[:, 0]  # Mirror lateral X
-            lh_kpts_mm = (lh_local_m * 1000.0) @ R_HAND.T + lh_wrist
+            lh_kpts_mm = (lh_local_m * 1000.0) @ R_hand_curr.T + lh_wrist
             _, lh_2d, _ = project_3d_to_screen(lh_kpts_mm)
 
             _, lh_skin_m = articulate_hand(rig, skin_comp, pivots, grasp_factor=0.35, wrist_trans=np.zeros(3))
             lh_skin_mesh = lh_skin_m.copy()
             lh_skin_mesh.vertices[:, 0] = -lh_skin_mesh.vertices[:, 0]
-            lh_skin_mesh.vertices = (lh_skin_mesh.vertices * 1000.0) @ R_HAND.T + lh_wrist
+            lh_skin_mesh.vertices = (lh_skin_mesh.vertices * 1000.0) @ R_hand_curr.T + lh_wrist
 
         if writer is not None:
             # Flesh color: natural Caucasian warm tone [148, 172, 218] BGR
@@ -670,8 +729,8 @@ def generate_benchmark_sequence(cfg: dict, rig, pivots, skin_comp):
     print(f" [OK] Generated metadata and trajectory for {clip_id}", flush=True)
 
 
-def generate_all_benchmarks():
-    """Generates all 7 benchmark sequences across HO3D, DexYCB, OakInk, and GRAB."""
+def generate_all_benchmarks(force_rerender: bool = False, target_ids: list = None):
+    """Generates benchmark sequences across HO3D, DexYCB, OakInk, GRAB, and ARCTIC."""
     print("[BENCHMARK SUITE] Initializing Praxis Anatomical Hand Rig...", flush=True)
     rig = load_myohand_anatomical_rig()
     pivots = compute_joint_pivots(rig)
@@ -680,10 +739,18 @@ def generate_all_benchmarks():
     skin_comp_fast = {k: decimate_mesh_fast(v, grid_size=0.0055) for k, v in skin_comp.items()}
 
     for cfg in BENCHMARK_CONFIGS:
-        generate_benchmark_sequence(cfg, rig, pivots, skin_comp_fast)
+        if target_ids and cfg["id"] not in target_ids:
+            continue
+        generate_benchmark_sequence(cfg, rig, pivots, skin_comp_fast, force_rerender=force_rerender)
 
-    print("\n[BENCHMARK SUITE] SUCCESS: All 7 benchmark demonstrations generated and certified!", flush=True)
+    print("\n[BENCHMARK SUITE] SUCCESS: Benchmark demonstrations generated and certified!", flush=True)
 
 
 if __name__ == "__main__":
-    generate_all_benchmarks()
+    import argparse
+    parser = argparse.ArgumentParser(description="Generate certified benchmark sequences.")
+    parser.add_argument("--force", action="store_true", help="Force re-rendering of all videos")
+    parser.add_argument("--clips", nargs="*", help="Specific clip IDs to generate")
+    args = parser.parse_args()
+
+    generate_all_benchmarks(force_rerender=args.force, target_ids=args.clips)

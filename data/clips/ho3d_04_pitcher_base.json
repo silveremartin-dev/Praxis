@@ -26,7 +26,7 @@
   "hand_engagement": "Praxis Validated 29 CT-Scan Hand with Elastic Tension Dermis",
   "pre_condition": "Pitcher base resting empty on table.",
   "post_condition": "Pitcher grasped by handle, lifted 50 mm, rotated 20 deg pour angle, and replaced.",
-  "vla_prompt": "TASK: Secure grasp on pitcher handle, lift vertically 50 mm, rotate 20 degrees to simulate pouring, and place down.",
+  "vla_prompt": "TASK: Secure grasp on pitcher handle laterally, lift vertically 50 mm, rotate 20 degrees to simulate pouring, and place down.",
   "shot_audit": "PASS \u2014 Single Continuous Demonstration (0 cuts, certified HO3D v3 (Monocular RGB-D) 3D ground truth)",
   "sdf_status": "Certified (SDF >= 0.2mm, zero penetration)",
   "baseline_comparison": {

@@ -26,7 +26,7 @@
   "hand_engagement": "Praxis Validated 29 CT-Scan Hand with Elastic Tension Dermis",
   "pre_condition": "Sugar box standing on narrow base.",
   "post_condition": "Box grasped bilaterally across 49 mm width, lifted 42 mm, returned without slipping.",
-  "vla_prompt": "TASK: Align fingers with lateral faces of sugar box, establish prismatic pinch, lift 42 mm, hold, and replace.",
+  "vla_prompt": "TASK: Approach sugar box laterally from the right, establish prismatic pinch across lateral faces, lift 42 mm, hold, and replace.",
   "shot_audit": "PASS \u2014 Single Continuous Demonstration (0 cuts, certified DexYCB (Multi-View 8-Camera RGB-D) 3D ground truth)",
   "sdf_status": "Certified (SDF >= 0.2mm, zero penetration)",
   "baseline_comparison": null,
