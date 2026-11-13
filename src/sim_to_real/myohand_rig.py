@@ -224,12 +224,28 @@ def build_elastic_tension_skin(rig, pitch=0.0012):
     }
 
 
+def _normalize_grasp_factors(grasp_factor):
+    """Normalizes grasp_factor (scalar float or per-finger dict) into a standard dictionary."""
+    if isinstance(grasp_factor, dict):
+        return {
+            "thumb": float(grasp_factor.get("thumb", 0.0)),
+            "index": float(grasp_factor.get("index", 0.0)),
+            "middle": float(grasp_factor.get("middle", 0.0)),
+            "ring": float(grasp_factor.get("ring", 0.0)),
+            "pinky": float(grasp_factor.get("pinky", 0.0)),
+        }
+    val = float(grasp_factor)
+    return {"thumb": val, "index": val, "middle": val, "ring": val, "pinky": val}
+
+
 def articulate_hand(rig, skin_comp, pivots, grasp_factor=0.0, wrist_trans=np.zeros(3)):
     """
     Articulates the authentic bone chains and skin in exact synchrony.
-    grasp_factor: 0.0 (flat open) to 1.0 (closed grip).
+    grasp_factor: float (0.0 to 1.0) or dict with per-finger keys:
+      {"thumb": 0.5, "index": 0.8, "middle": 0.6, "ring": 0.2, "pinky": 0.1}
     wrist_trans: 3D translation offset (meters).
     """
+    gf = _normalize_grasp_factors(grasp_factor)
     art_bones = []
     art_skins = []
 
@@ -254,9 +270,10 @@ def articulate_hand(rig, skin_comp, pivots, grasp_factor=0.0, wrist_trans=np.zer
     art_skins.append(f_skin)
 
     t_p = pivots["thumb"]
-    t_opp = np.radians(58.0 * grasp_factor)
-    t_mcp = np.radians(48.0 * grasp_factor)
-    t_ip = np.radians(52.0 * grasp_factor)
+    t_val = gf["thumb"]
+    t_opp = np.radians(58.0 * t_val)
+    t_mcp = np.radians(48.0 * t_val)
+    t_ip = np.radians(52.0 * t_val)
 
     axis_cmc = np.array([0.25, -0.90, 0.15])
     axis_cmc /= np.linalg.norm(axis_cmc)
@@ -272,10 +289,11 @@ def articulate_hand(rig, skin_comp, pivots, grasp_factor=0.0, wrist_trans=np.zer
     for f_name in ["index", "middle", "ring", "pinky"]:
         bones = rig[f_name]
         p = pivots[f_name]
+        f_val = gf[f_name]
 
-        mcp_ang = -np.radians(52.0 * grasp_factor)
-        pip_ang = -np.radians(72.0 * grasp_factor)
-        dip_ang = -np.radians(38.0 * grasp_factor)
+        mcp_ang = -np.radians(52.0 * f_val)
+        pip_ang = -np.radians(72.0 * f_val)
+        dip_ang = -np.radians(38.0 * f_val)
 
         R_mcp = trimesh.transformations.rotation_matrix(mcp_ang, [1, 0, 0], point=p["mcp"])
         p_pip_curr = trimesh.transformations.transform_points([p["pip"]], R_mcp)[0]
@@ -391,6 +409,8 @@ def get_articulated_hand_keypoints_21_local(pivots, grasp_factor=0.0):
     """
     Computes the exact 21 anatomical joint locations in rig local space (meters),
     applying the exact same kinematic rotations as `articulate_hand`.
+    grasp_factor: float (0.0 to 1.0) or dict with per-finger keys:
+      {"thumb": 0.5, "index": 0.8, "middle": 0.6, "ring": 0.2, "pinky": 0.1}
     Ordering (Standard MediaPipe / Studio):
       0: Wrist
       1..4: Index (MCP, PIP, DIP, Tip)
@@ -399,17 +419,19 @@ def get_articulated_hand_keypoints_21_local(pivots, grasp_factor=0.0):
       13..16: Pinky (MCP, PIP, DIP, Tip)
       17..20: Thumb (CMC, MCP, IP, Tip)
     """
+    gf = _normalize_grasp_factors(grasp_factor)
     kpts = np.empty((21, 3), dtype=np.float64)
     kpts[0] = [0.0, -0.06, 0.0]
-
-    mcp_ang = -np.radians(52.0 * grasp_factor)
-    pip_ang = -np.radians(72.0 * grasp_factor)
-    dip_ang = -np.radians(38.0 * grasp_factor)
     x_axis = (1.0, 0.0, 0.0)
 
     idx = 1
     for f_name in ("index", "middle", "ring", "pinky"):
         p = pivots[f_name]
+        f_val = gf[f_name]
+        mcp_ang = -np.radians(52.0 * f_val)
+        pip_ang = -np.radians(72.0 * f_val)
+        dip_ang = -np.radians(38.0 * f_val)
+
         R_mcp, t_mcp = _rodrigues_about_point(mcp_ang, x_axis, p["mcp"])
         p_pip = R_mcp @ p["pip"] + t_mcp
 
@@ -432,9 +454,10 @@ def get_articulated_hand_keypoints_21_local(pivots, grasp_factor=0.0):
 
     # Thumb: CMC, MCP, IP, Tip
     t_p = pivots["thumb"]
-    t_opp = np.radians(58.0 * grasp_factor)
-    t_mcp_a = np.radians(48.0 * grasp_factor)
-    t_ip_a = np.radians(52.0 * grasp_factor)
+    t_val = gf["thumb"]
+    t_opp = np.radians(58.0 * t_val)
+    t_mcp_a = np.radians(48.0 * t_val)
+    t_ip_a = np.radians(52.0 * t_val)
 
     R_cmc, t_cmc = _rodrigues_about_point(t_opp, _THUMB_AXIS_CMC, t_p["cmc"])
     p_tmcp = R_cmc @ t_p["mcp"] + t_cmc

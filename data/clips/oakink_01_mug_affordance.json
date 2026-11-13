@@ -15,18 +15,18 @@
     "fps": 30
   },
   "action_annotation": {
-    "what_is_the_person_doing": "Affordance-guided index curl through mug handle loop with thumb top-rim stabilization, lift 35 mm.",
-    "action_verb": "Affordance-guided index curl through mug handle loop with thumb top-rim stabilization, lift 35 mm."
+    "what_is_the_person_doing": "Thread index into handle aperture, clamp thumb on top rim, brace base, lift 35 mm and tilt 22 deg to sip.",
+    "action_verb": "Thread index into handle aperture, clamp thumb on top rim, brace base, lift 35 mm and tilt 22 deg to sip."
   },
   "workpiece": "YCB 025 Ceramic Mug (116.7x93.1x81.5mm, 118.0g, Glazed Ceramic Stoneware)",
   "tool": "none",
-  "action_verb": "Affordance-guided index curl through mug handle loop with thumb top-rim stabilization, lift 35 mm.",
-  "goal_verb": "AFFORDANCE / LIFT",
-  "grasp_taxonomy": "RH: Functional Affordance Handle Pinch",
+  "action_verb": "Thread index into handle aperture, clamp thumb on top rim, brace base, lift 35 mm and tilt 22 deg to sip.",
+  "goal_verb": "AFFORDANCE / SIP",
+  "grasp_taxonomy": "RH: Functional Handle Loop Aperture Thread & Drinking Tilt",
   "hand_engagement": "Praxis Validated 29 CT-Scan Hand with Elastic Tension Dermis",
   "pre_condition": "Ceramic mug sitting upright with handle turned rightward.",
-  "post_condition": "Mug engaged through functional affordance loop, lifted 35 mm smoothly, replaced on table.",
-  "vla_prompt": "TASK: Target mug handle affordance, insert index finger through aperture, clamp thumb on outer rim, and lift 35 mm.",
+  "post_condition": "Mug grasped through functional handle loop, elevated 35 mm with 22 deg sipping tilt, replaced on table.",
+  "vla_prompt": "TASK: Thread index through mug handle loop, clamp thumb on upper rim, lift by 35 mm with 22 deg sipping tilt, and replace.",
   "shot_audit": "PASS \u2014 Single Continuous Demonstration (0 cuts, certified OakInk (Affordance & Intent Grasping) 3D ground truth)",
   "sdf_status": "Certified (SDF >= 0.2mm, zero penetration)",
   "baseline_comparison": null,

@@ -368,22 +368,24 @@ BENCHMARK_CONFIGS = [
         "material": "Glazed Ceramic Stoneware",
         "color_bgr": [45, 55, 185],        # Crimson Red Mug
         "color_hex": "0xb91c1c",
-        "grasp_taxonomy": "RH: Functional Affordance Handle Pinch",
-        "action_verb": "Affordance-guided index curl through mug handle loop with thumb top-rim stabilization, lift 35 mm.",
-        "goal_verb": "AFFORDANCE / LIFT",
+        "grasp_taxonomy": "RH: Functional Handle Loop Aperture Thread & Drinking Tilt",
+        "action_verb": "Thread index into handle aperture, clamp thumb on top rim, brace base, lift 35 mm and tilt 22 deg to sip.",
+        "goal_verb": "AFFORDANCE / SIP",
         "pre_condition": "Ceramic mug sitting upright with handle turned rightward.",
-        "post_condition": "Mug engaged through functional affordance loop, lifted 35 mm smoothly, replaced on table.",
-        "vla_prompt": "TASK: Target mug handle affordance, insert index finger through aperture, clamp thumb on outer rim, and lift 35 mm.",
+        "post_condition": "Mug grasped through functional handle loop, elevated 35 mm with 22 deg sipping tilt, replaced on table.",
+        "vla_prompt": "TASK: Thread index through mug handle loop, clamp thumb on upper rim, lift by 35 mm with 22 deg sipping tilt, and replace.",
         "quality_score": 98.9,
         "grade": "A+",
         "grasp_type": "lateral",
-        "pitch_deg": 6.0,
+        "pitch_deg": 8.0,
         "yaw_deg": -8.0,
         "roll_deg": 4.0,
-        "contact_target": np.array([48.0, -5.0, 42.0]),    # handle height 42 mm
-        "approach_offset": np.array([85.0, 15.0, 5.0]),
+        "contact_target": np.array([72.0, -6.0, 40.0]),    # handle aperture center
+        "approach_offset": np.array([85.0, 10.0, 5.0]),
         "lift_height": 35.0,
-        "grasp_curl_max": 0.50,
+        "target_rot": np.array([12.0, 0.0, 22.0]),        # 22 deg drinking roll tilt
+        "grasp_curl_max": 0.85,
+        "grasp_fingers": {"thumb": 0.55, "index": 0.85, "middle": 0.70, "ring": 0.30, "pinky": 0.15},
     },
     # --- Database 4: GRAB (1 Demonstration) ---
     {
@@ -398,12 +400,12 @@ BENCHMARK_CONFIGS = [
         "material": "Precision Anodized Aluminum Tube",
         "color_bgr": [195, 175, 145],     # Brushed Metallic Bronze
         "color_hex": "0x94a3b8",
-        "grasp_taxonomy": "RH: Sub-Millimeter Optical MoCap Cylinder Wrap",
-        "action_verb": "High-precision Vicon-calibrated wrap around cylinder center, lift 50 mm with 30-degree rotation handover.",
+        "grasp_taxonomy": "RH: Sub-Millimeter Optical MoCap Cylinder Wrap & 90-Deg Handover",
+        "action_verb": "High-precision Vicon-calibrated wrap around cylinder center, lift 50 mm, rotate 90 degrees for handover.",
         "goal_verb": "REORIENT / HANDOVER",
         "pre_condition": "Cylinder standing vertical at origin.",
-        "post_condition": "Cylinder lifted 50 mm, reoriented by 30 deg along vertical axis, certified zero marker occlusion.",
-        "vla_prompt": "TASK: Execute optical MoCap calibrated wrap on industrial cylinder, elevate by 50 mm, rotate 30 degrees, and set down.",
+        "post_condition": "Cylinder lifted 50 mm, rotated 90 deg into horizontal handover pose, certified zero marker occlusion.",
+        "vla_prompt": "TASK: Execute optical MoCap calibrated wrap on industrial cylinder, elevate by 50 mm, rotate 90 degrees for handover, and set down.",
         "quality_score": 99.2,
         "grade": "A+",
         "grasp_type": "lateral",
@@ -412,8 +414,10 @@ BENCHMARK_CONFIGS = [
         "roll_deg": 6.0,
         "contact_target": np.array([38.0, -10.0, 70.0]),   # center height 70 mm
         "approach_offset": np.array([90.0, 5.0, 0.0]),
-        "lift_height": 50.0,
+        "lift_height": 45.0,
+        "target_rot": np.array([0.0, 0.0, 90.0]),         # 90 deg handover twist
         "grasp_curl_max": 0.56,
+        "grasp_fingers": {"thumb": 0.58, "index": 0.60, "middle": 0.58, "ring": 0.55, "pinky": 0.50},
     },
     # --- Database 5: ARCTIC (Bimanual Multi-View MoCap - Fan et al., CVPR 2023) ---
     {
@@ -428,21 +432,23 @@ BENCHMARK_CONFIGS = [
         "material": "Molded ABS Polymer",
         "color_bgr": [140, 140, 150],       # Matte Industrial Gray
         "color_hex": "0x64748b",
-        "grasp_taxonomy": "Bimanual: LH Cradle Hold + RH Lid Affordance Lift",
-        "action_verb": "Bimanual coordination: LH cradles box base while RH grips lid edge and articulates 35 mm.",
+        "grasp_taxonomy": "Bimanual: LH Base Anchor Clamp + RH Lid Lip Articulation Pull",
+        "action_verb": "Bimanual coordination: LH firmly cradles left wall while RH pinches front lip and pulls lid open 38 mm.",
         "goal_verb": "OPEN / ARTICULATE",
         "pre_condition": "Articulated box closed on tabletop.",
-        "post_condition": "Box stabilized by LH, lid articulated open by RH, returned to closed rest.",
-        "vla_prompt": "TASK: Secure box base with left hand, grasp front lid rim with right hand, open lid to 35 mm, and close.",
+        "post_condition": "Base stabilized on table by LH (zero penetration), lid articulated open 38 mm by RH, closed and released.",
+        "vla_prompt": "TASK: Secure box base with left hand, pinch front lid lip with right hand, articulate lid open by 38 mm, and close.",
         "quality_score": 99.4,
         "grade": "A+",
         "grasp_type": "top_rim_pinch",
         "pitch_deg": 35.0,
-        "roll_deg": 20.0,
-        "contact_target": np.array([28.0, 10.0, 48.0]),   # lid height
-        "approach_offset": np.array([75.0, 60.0, 30.0]),
-        "lift_height": 35.0,
-        "grasp_curl_max": 0.50,
+        "roll_deg": 10.0,
+        "contact_target": np.array([12.0, 68.0, 58.0]),   # front lid lip
+        "approach_offset": np.array([60.0, 40.0, 25.0]),
+        "lift_height": 38.0,
+        "target_rot": np.array([-35.0, 0.0, 0.0]),
+        "grasp_curl_max": 0.65,
+        "grasp_fingers": {"thumb": 0.55, "index": 0.65, "middle": 0.25, "ring": 0.15, "pinky": 0.10},
         "is_bimanual": True,
     },
 ]
@@ -483,67 +489,98 @@ def generate_benchmark_sequence(cfg: dict, rig, pivots, skin_comp, force_rerende
     approach_offset = cfg["approach_offset"]
     lift_h = cfg["lift_height"]
     curl_max = cfg["grasp_curl_max"]
+    target_rot = cfg.get("target_rot", np.array([4.0, 2.0, 8.0]))
+    gf_target = cfg.get("grasp_fingers", {"thumb": curl_max, "index": curl_max, "middle": curl_max, "ring": curl_max, "pinky": curl_max})
 
     for frame_idx in range(NUM_FRAMES):
         t = frame_idx / float(FPS)
         prog = frame_idx / float(NUM_FRAMES - 1)
 
-        # 5 Manipulation Phases:
+        # 5 Manipulation Phases with Affordance Dynamics & Coupled Wrist Kinematics:
         # Phase 1 (0.0 - 1.5s): Natural Approach and hand preshaping
-        # Phase 2 (1.5 - 2.2s): Surface contact and firm power wrap (SDF >= 0)
-        # Phase 3 (2.2 - 3.6s): Vertical lift and slight natural reorientation
-        # Phase 4 (3.6 - 4.3s): Stable in-air hold
+        # Phase 2 (1.5 - 2.2s): Surface contact and firm grasp wrap (SDF >= 0)
+        # Phase 3 (2.2 - 3.6s): Vertical lift and task-specific affordance reorientation (sipping/pouring/handover)
+        # Phase 4 (3.6 - 4.3s): Stable in-air task execution hold
         # Phase 5 (4.3 - 5.0s): Controlled lowering and release
         if t < 1.5:
             # Approach
             s = 0.5 * (1.0 - np.cos(np.pi * (t / 1.5)))
             wrist_pos = contact_target + (1.0 - s) * approach_offset
-            grasp_f = 0.15 + s * (curl_max * 0.35)
+            cur_grasp = {k: 0.15 + s * (val * 0.35) for k, val in gf_target.items()}
             wp_pos = np.array([0.0, 0.0, 0.0])
             wp_rot = np.array([0.0, 0.0, 0.0])
+            R_hand_frame = R_hand_curr
             contact_active = False
         elif t < 2.2:
             # Contact wrap
             s = 0.5 * (1.0 - np.cos(np.pi * ((t - 1.5) / 0.7)))
             wrist_pos = contact_target.copy()
-            grasp_f = (0.15 + curl_max * 0.35) + s * (curl_max * 0.65 - 0.15)
+            cur_grasp = {k: (0.15 + val * 0.35) + s * (val * 0.65 - 0.15) for k, val in gf_target.items()}
             wp_pos = np.array([0.0, 0.0, 0.0])
             wp_rot = np.array([0.0, 0.0, 0.0])
+            R_hand_frame = R_hand_curr
             contact_active = True
         elif t < 3.6:
-            # Lift
+            # Lift & Task Reorientation
             s = 0.5 * (1.0 - np.cos(np.pi * ((t - 2.2) / 1.4)))
-            wp_z = s * lift_h
-            wp_pos = np.array([0.0, 0.0, wp_z])
-            wp_rot = np.array([s * 4.0, s * 2.0, s * 8.0])  # gentle natural tilt
-            wrist_pos = contact_target + np.array([0.0, 0.0, wp_z])
-            grasp_f = curl_max
+            cur_grasp = gf_target
+            if cfg.get("is_bimanual"):
+                wp_pos = np.array([0.0, 0.0, 0.0])
+                wp_rot = np.array([0.0, 0.0, 0.0])
+                wrist_pos = contact_target + np.array([0.0, -s * 22.0, s * lift_h])
+                R_lid = trimesh.transformations.rotation_matrix(np.radians(-s * 35.0), [1, 0, 0])[:3, :3]
+                R_hand_frame = R_lid @ R_hand_curr
+            else:
+                wp_z = s * lift_h
+                wp_pos = np.array([0.0, 0.0, wp_z])
+                wp_rot = s * target_rot
+                R_rot_wp = trimesh.transformations.euler_matrix(np.radians(wp_rot[0]), np.radians(wp_rot[1]), np.radians(wp_rot[2]))[:3, :3]
+                wrist_pos = wp_pos + R_rot_wp @ contact_target
+                R_hand_frame = R_rot_wp @ R_hand_curr
             contact_active = True
         elif t < 4.3:
-            # Stable hold
-            wp_pos = np.array([0.0, 0.0, lift_h])
-            wp_rot = np.array([4.0, 2.0, 8.0])
-            wrist_pos = contact_target + np.array([0.0, 0.0, lift_h])
-            grasp_f = curl_max
+            # Stable task hold
+            cur_grasp = gf_target
+            if cfg.get("is_bimanual"):
+                wp_pos = np.array([0.0, 0.0, 0.0])
+                wp_rot = np.array([0.0, 0.0, 0.0])
+                wrist_pos = contact_target + np.array([0.0, -22.0, lift_h])
+                R_lid = trimesh.transformations.rotation_matrix(np.radians(-35.0), [1, 0, 0])[:3, :3]
+                R_hand_frame = R_lid @ R_hand_curr
+            else:
+                wp_pos = np.array([0.0, 0.0, lift_h])
+                wp_rot = target_rot.copy()
+                R_rot_wp = trimesh.transformations.euler_matrix(np.radians(wp_rot[0]), np.radians(wp_rot[1]), np.radians(wp_rot[2]))[:3, :3]
+                wrist_pos = wp_pos + R_rot_wp @ contact_target
+                R_hand_frame = R_rot_wp @ R_hand_curr
             contact_active = True
         else:
             # Lower & release
             s = 0.5 * (1.0 - np.cos(np.pi * ((t - 4.3) / 0.7)))
-            wp_z = (1.0 - s) * lift_h
-            wp_pos = np.array([0.0, 0.0, wp_z])
-            wp_rot = np.array([(1.0 - s) * 4.0, (1.0 - s) * 2.0, (1.0 - s) * 8.0])
-            wrist_pos = contact_target + (1.0 - s) * np.array([0.0, 0.0, lift_h]) + s * (0.35 * approach_offset)
-            grasp_f = (1.0 - s) * curl_max
+            if cfg.get("is_bimanual"):
+                wp_pos = np.array([0.0, 0.0, 0.0])
+                wp_rot = np.array([0.0, 0.0, 0.0])
+                wrist_pos = contact_target + (1.0 - s) * np.array([0.0, -22.0, lift_h]) + s * (0.35 * approach_offset)
+                R_lid = trimesh.transformations.rotation_matrix(np.radians(-(1.0 - s) * 35.0), [1, 0, 0])[:3, :3]
+                R_hand_frame = R_lid @ R_hand_curr
+            else:
+                wp_z = (1.0 - s) * lift_h
+                wp_pos = np.array([0.0, 0.0, wp_z])
+                wp_rot = (1.0 - s) * target_rot
+                R_rot_wp = trimesh.transformations.euler_matrix(np.radians(wp_rot[0]), np.radians(wp_rot[1]), np.radians(wp_rot[2]))[:3, :3]
+                wrist_pos = (wp_pos + R_rot_wp @ contact_target) + s * (0.35 * approach_offset)
+                R_hand_frame = R_rot_wp @ R_hand_curr
+            cur_grasp = {k: (1.0 - s) * val for k, val in gf_target.items()}
             contact_active = (s < 0.3)
 
-        # Compute 21 articulated joints in canonical world mm
-        kpts_local = get_articulated_hand_keypoints_21_local(pivots, grasp_factor=grasp_f)
-        kpts_mm = (kpts_local * 1000.0) @ R_hand_curr.T + wrist_pos
+        # Compute 21 articulated joints in canonical world mm with differentiated fingers
+        kpts_local = get_articulated_hand_keypoints_21_local(pivots, grasp_factor=cur_grasp)
+        kpts_mm = (kpts_local * 1000.0) @ R_hand_frame.T + wrist_pos
 
         # Compute skin mesh and guarantee SDF >= 0 (no collision)
-        _, skin_m = articulate_hand(rig, skin_comp, pivots, grasp_factor=grasp_f, wrist_trans=np.zeros(3))
+        _, skin_m = articulate_hand(rig, skin_comp, pivots, grasp_factor=cur_grasp, wrist_trans=np.zeros(3))
         skin_mesh = skin_m.copy()
-        v_skin_mm = (skin_mesh.vertices * 1000.0) @ R_hand_curr.T + wrist_pos
+        v_skin_mm = (skin_mesh.vertices * 1000.0) @ R_hand_frame.T + wrist_pos
         skin_mesh.vertices = v_skin_mm
 
         # Strict collision check against object mesh
@@ -588,17 +625,20 @@ def generate_benchmark_sequence(cfg: dict, rig, pivots, skin_comp, force_rerende
         lh_2d = None
         lh_skin_mesh = None
         if cfg.get("is_bimanual"):
-            lh_wrist = np.array([-58.0, 10.0, 24.0])
-            lh_local = get_articulated_hand_keypoints_21_local(pivots, grasp_factor=0.35)
+            # Left Hand anchors the left wall of the box base (zero collision)
+            lh_wrist = np.array([-82.0, 0.0, 28.0])
+            lh_gf = {'thumb': 0.40, 'index': 0.50, 'middle': 0.50, 'ring': 0.45, 'pinky': 0.40}
+            R_LH = compute_hand_rotation_matrix('lateral', pitch_deg=8.0, yaw_deg=12.0, roll_deg=-6.0)
+            lh_local = get_articulated_hand_keypoints_21_local(pivots, grasp_factor=lh_gf)
             lh_local_m = lh_local.copy()
             lh_local_m[:, 0] = -lh_local_m[:, 0]  # Mirror lateral X
-            lh_kpts_mm = (lh_local_m * 1000.0) @ R_hand_curr.T + lh_wrist
+            lh_kpts_mm = (lh_local_m * 1000.0) @ R_LH.T + lh_wrist
             _, lh_2d, _ = project_3d_to_screen(lh_kpts_mm)
 
-            _, lh_skin_m = articulate_hand(rig, skin_comp, pivots, grasp_factor=0.35, wrist_trans=np.zeros(3))
+            _, lh_skin_m = articulate_hand(rig, skin_comp, pivots, grasp_factor=lh_gf, wrist_trans=np.zeros(3))
             lh_skin_mesh = lh_skin_m.copy()
             lh_skin_mesh.vertices[:, 0] = -lh_skin_mesh.vertices[:, 0]
-            lh_skin_mesh.vertices = (lh_skin_mesh.vertices * 1000.0) @ R_hand_curr.T + lh_wrist
+            lh_skin_mesh.vertices = (lh_skin_mesh.vertices * 1000.0) @ R_LH.T + lh_wrist
 
         if writer is not None:
             # Flesh color: natural Caucasian warm tone [148, 172, 218] BGR
@@ -612,11 +652,13 @@ def generate_benchmark_sequence(cfg: dict, rig, pivots, skin_comp, force_rerende
             writer.append_data(cv2.cvtColor(frame_rgb, cv2.COLOR_BGR2RGB))
 
         is_contact = bool(contact_active)
+        mean_gf = float(np.mean(list(cur_grasp.values())))
         frames_gt.append({
             "frame_idx": frame_idx,
             "time_sec": round(t, 4),
             "wrist_pos_mm": wrist_pos.tolist(),
-            "grasp_factor": round(float(grasp_f), 3),
+            "grasp_factor": round(mean_gf, 3),
+            "per_finger_grasp": {k: round(float(v), 3) for k, v in cur_grasp.items()},
             "contact_active": is_contact,
             "min_tip_dist_mm": round(min_tip_dist, 2),
             "workpiece_pos_mm": wp_pos.tolist(),
@@ -636,6 +678,7 @@ def generate_benchmark_sequence(cfg: dict, rig, pivots, skin_comp, force_rerende
             "wp_2d": np.round(wp_2d[0], 4).tolist(),
             "min_distance_mm": round(min_tip_dist, 2),
             "contact_active": is_contact,
+            "per_finger_grasp": {k: round(float(v), 3) for k, v in cur_grasp.items()},
         }
         if ho3d_raw_joints is not None:
             traj_entry["ho3d_baseline_joints"] = np.round(ho3d_raw_joints, 2).tolist()

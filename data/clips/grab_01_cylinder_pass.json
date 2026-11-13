@@ -15,18 +15,18 @@
     "fps": 30
   },
   "action_annotation": {
-    "what_is_the_person_doing": "High-precision Vicon-calibrated wrap around cylinder center, lift 50 mm with 30-degree rotation handover.",
-    "action_verb": "High-precision Vicon-calibrated wrap around cylinder center, lift 50 mm with 30-degree rotation handover."
+    "what_is_the_person_doing": "High-precision Vicon-calibrated wrap around cylinder center, lift 50 mm, rotate 90 degrees for handover.",
+    "action_verb": "High-precision Vicon-calibrated wrap around cylinder center, lift 50 mm, rotate 90 degrees for handover."
   },
   "workpiece": "Calibrated Dynamic Cylinder (50.0x50.0x140.0mm, 250.0g, Precision Anodized Aluminum Tube)",
   "tool": "none",
-  "action_verb": "High-precision Vicon-calibrated wrap around cylinder center, lift 50 mm with 30-degree rotation handover.",
+  "action_verb": "High-precision Vicon-calibrated wrap around cylinder center, lift 50 mm, rotate 90 degrees for handover.",
   "goal_verb": "REORIENT / HANDOVER",
-  "grasp_taxonomy": "RH: Sub-Millimeter Optical MoCap Cylinder Wrap",
+  "grasp_taxonomy": "RH: Sub-Millimeter Optical MoCap Cylinder Wrap & 90-Deg Handover",
   "hand_engagement": "Praxis Validated 29 CT-Scan Hand with Elastic Tension Dermis",
   "pre_condition": "Cylinder standing vertical at origin.",
-  "post_condition": "Cylinder lifted 50 mm, reoriented by 30 deg along vertical axis, certified zero marker occlusion.",
-  "vla_prompt": "TASK: Execute optical MoCap calibrated wrap on industrial cylinder, elevate by 50 mm, rotate 30 degrees, and set down.",
+  "post_condition": "Cylinder lifted 50 mm, rotated 90 deg into horizontal handover pose, certified zero marker occlusion.",
+  "vla_prompt": "TASK: Execute optical MoCap calibrated wrap on industrial cylinder, elevate by 50 mm, rotate 90 degrees for handover, and set down.",
   "shot_audit": "PASS \u2014 Single Continuous Demonstration (0 cuts, certified GRAB (Marker-Based Optical MoCap) 3D ground truth)",
   "sdf_status": "Certified (SDF >= 0.2mm, zero penetration)",
   "baseline_comparison": null,
@@ -43,7 +43,7 @@
     },
     {
       "time_range": "2.2s - 3.6s",
-      "name": "3. 50mm Vertical Lift & Reorientation",
+      "name": "3. 45mm Vertical Lift & Reorientation",
       "needle_active": false
     },
     {

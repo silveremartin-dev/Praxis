@@ -15,18 +15,18 @@
     "fps": 30
   },
   "action_annotation": {
-    "what_is_the_person_doing": "Bimanual coordination: LH cradles box base while RH grips lid edge and articulates 35 mm.",
-    "action_verb": "Bimanual coordination: LH cradles box base while RH grips lid edge and articulates 35 mm."
+    "what_is_the_person_doing": "Bimanual coordination: LH firmly cradles left wall while RH pinches front lip and pulls lid open 38 mm.",
+    "action_verb": "Bimanual coordination: LH firmly cradles left wall while RH pinches front lip and pulls lid open 38 mm."
   },
   "workpiece": "ARCTIC Articulated Storage Box (124.0x84.0x60.0mm, 280.0g, Molded ABS Polymer)",
   "tool": "none",
-  "action_verb": "Bimanual coordination: LH cradles box base while RH grips lid edge and articulates 35 mm.",
+  "action_verb": "Bimanual coordination: LH firmly cradles left wall while RH pinches front lip and pulls lid open 38 mm.",
   "goal_verb": "OPEN / ARTICULATE",
-  "grasp_taxonomy": "Bimanual: LH Cradle Hold + RH Lid Affordance Lift",
+  "grasp_taxonomy": "Bimanual: LH Base Anchor Clamp + RH Lid Lip Articulation Pull",
   "hand_engagement": "Praxis Validated 29 CT-Scan Hand with Elastic Tension Dermis",
   "pre_condition": "Articulated box closed on tabletop.",
-  "post_condition": "Box stabilized by LH, lid articulated open by RH, returned to closed rest.",
-  "vla_prompt": "TASK: Secure box base with left hand, grasp front lid rim with right hand, open lid to 35 mm, and close.",
+  "post_condition": "Base stabilized on table by LH (zero penetration), lid articulated open 38 mm by RH, closed and released.",
+  "vla_prompt": "TASK: Secure box base with left hand, pinch front lid lip with right hand, articulate lid open by 38 mm, and close.",
   "shot_audit": "PASS \u2014 Single Continuous Demonstration (0 cuts, certified ARCTIC (Bimanual Multi-View MoCap) 3D ground truth)",
   "sdf_status": "Certified (SDF >= 0.2mm, zero penetration)",
   "baseline_comparison": null,
@@ -43,7 +43,7 @@
     },
     {
       "time_range": "2.2s - 3.6s",
-      "name": "3. 35mm Vertical Lift & Reorientation",
+      "name": "3. 38mm Vertical Lift & Reorientation",
       "needle_active": false
     },
     {
