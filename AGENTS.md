@@ -100,6 +100,49 @@ All AI agents and developers implementing features in Praxis must respect the se
 3. **Natural Pre-Grasp Hand Shaping**:
    During the approach phase ($t < 1.5\text{ s}$), fingers preshape to the workpiece aperture rather than hanging limp or snapping shut instantaneously.
 
+### 3.3 The Ground-Truth MoCap Supervision & Benchmarking Flywheel
+
+```
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│              STEP 1: 3D MoCap Gesture Sources (The Physical Teachers)             │
+│  True 3D Motion Capture Data (GRAB Vicon, DexYCB 8-cam, OakInk affordances)      │
+│  Exact 3D Coordinates: P_j^(MoCap)(t) in mm, T_workpiece(t), Contact binary      │
+└────────────────────────────────────────┬─────────────────────────────────────────┘
+                                         │
+                                         ▼ [Phase 1: Forward Camera Synthesis]
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│              STEP 2: Monocular Video Reconstitution (.mp4)                       │
+│  Calibrated Anatomical Hand (MyoHand with subject bone lengths) + CAD Workpiece  │
+│  Produces RGB 2D Observation Video with lighting, occlusions, and contact shadows│
+└────────────────────────────────────────┬─────────────────────────────────────────┘
+                                         │
+                                         ▼ [Phase 2: Vision Inverse Solver]
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│              STEP 3: Monocular Vision Inversion & Digital Twin Extraction        │
+│  Input: 2D Video Pixels ONLY (Monocular RGB, camera projection matrix)           │
+│  Output: Reconstructed 3D Hand P_j(t) and Workpiece Pose T_workpiece(t)          │
+└────────────────────────────────────────┬─────────────────────────────────────────┘
+                                         │
+                                         ▼ [Supervision & Evaluation Loop]
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│              STEP 4: MoCap-Supervised Calibration & Loss Minimization            │
+│  1. 3D MoCap Error: L_MoCap = (1/21) * sum(||P_j - P_j^(MoCap)||^2) (MPJPE < 20mm)│
+│  2. 2D Reprojection: L_2D = sum(||Pi(P_j) - p_j^(2D)||^2) (Silhouette IoU >= 90%)│
+│  3. Hard Physics Barrier: SDF >= 0.0 mm (Zero mesh collision / penetration)      │
+│  4. Sim-to-Real Transfer: Train solver on MoCap -> Deploy on uncalibrated YouTube│
+└──────────────────────────────────────────────────────────────────────────────────┘
+```
+
+1. **The 3D MoCap Supervision Principle**:
+   - Real-world manipulation is non-linear and suffers from severe monocular depth ambiguity.
+   - Rather than relying on ungrounded 2D heuristics, Praxis uses certified 3D MoCap benchmarks (GRAB, DexYCB, OakInk, ARCTIC, HO3D) as **supervised ground-truth anchors**.
+2. **The Forward-to-Inverse Closed Loop**:
+   - In Step 1-2, genuine 3D MoCap trajectories drive the photorealistic rendering of monocular video demonstrations.
+   - In Step 3-4, our inverse vision solver attempts to reconstruct the 3D twin using *only* the rendered 2D pixels.
+   - The discrepancy between reconstructed 3D poses and the underlying MoCap ground truth forms a direct, differentiable loss function ($\mathcal{L}_{\text{total}}$).
+3. **Generalization to In-The-Wild YouTube Videos**:
+   - Once the solver is calibrated and trained against the multi-dataset MoCap flywheel, its spatial priors and contact constraints generalize seamlessly to raw, uncalibrated YouTube demonstration clips where no motion capture sensors exist.
+
 ---
 
 ## 📄 4. Technical Documentation Standard
