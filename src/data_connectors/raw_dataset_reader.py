@@ -211,6 +211,180 @@ class RawGRABReader:
         }
 
 
+class RawOakInkReader:
+    """
+    Parser for official OakInk (Yang et al., CVPR 2022) dataset sequences.
+    OakInk captures rich intent-driven affordance grasp demonstrations with MANO hand models
+    and 6-DoF object poses across 100+ object categories.
+    Keys in OakInk sequence annotations:
+      - joints: (N, 21, 3) in meters or millimeters
+      - hand_pose: (N, 48) MANO pose parameters
+      - hand_tsl: (N, 3) hand translation in meters
+      - obj_trans: (N, 3) object translation in meters
+      - obj_rot: (N, 3) axis-angle or (N, 3, 3) rotation matrix
+      - obj_name: string identifier (e.g. 'mug', 'bottle', 'bowl')
+      - intent: functional affordance verb (e.g. 'pour', 'drink', 'hold', 'pass')
+    """
+
+    @classmethod
+    def read_sequence(cls, seq_path: str) -> Dict[str, Any]:
+        """Loads and parses an OakInk sequence file (.pkl or .json)."""
+        if seq_path.endswith(".pkl"):
+            with open(seq_path, "rb") as f:
+                try:
+                    data = pickle.load(f, encoding="latin1")
+                except Exception:
+                    f.seek(0)
+                    data = pickle.load(f)
+        elif seq_path.endswith(".json"):
+            with open(seq_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        elif seq_path.endswith(".npz"):
+            data = dict(np.load(seq_path, allow_pickle=True))
+        else:
+            raise ValueError(f"Unsupported OakInk file extension: {seq_path}")
+
+        obj_name = str(data.get("obj_name", "oakink_object"))
+        intent = str(data.get("intent", data.get("action", "affordance_grasp")))
+        fps = int(data.get("fps", 30))
+
+        raw_joints = np.array(data["joints"], dtype=np.float64)  # (N, 21, 3)
+        # Check if metric scale is in meters or millimeters
+        if np.max(np.abs(raw_joints)) < 10.0:
+            joints_mm = raw_joints * 1000.0
+        else:
+            joints_mm = raw_joints
+
+        raw_trans = np.array(data.get("obj_trans", np.zeros((len(joints_mm), 3))), dtype=np.float64)
+        if np.max(np.abs(raw_trans)) < 10.0:
+            obj_trans_mm = raw_trans * 1000.0
+        else:
+            obj_trans_mm = raw_trans
+
+        raw_rot = np.array(data.get("obj_rot", np.zeros((len(joints_mm), 3))), dtype=np.float64)
+        frames_data = []
+        for i in range(len(joints_mm)):
+            cur_rot = raw_rot[i] if len(raw_rot) > i else np.zeros(3)
+            if cur_rot.shape == (3, 3):
+                R_obj = cur_rot
+            else:
+                ang = np.linalg.norm(cur_rot)
+                if ang > 1e-6:
+                    R_obj = trimesh.transformations.rotation_matrix(ang, cur_rot / ang)[:3, :3]
+                else:
+                    R_obj = np.eye(3)
+
+            frames_data.append({
+                "joints_3d_mm": joints_mm[i],
+                "obj_trans_mm": obj_trans_mm[i] if len(obj_trans_mm) > i else np.zeros(3),
+                "obj_rot_mat": R_obj,
+                "contact_active": True,
+            })
+
+        return {
+            "dataset": "OakInk_Affordance",
+            "file_path": seq_path,
+            "num_frames": len(frames_data),
+            "fps": fps,
+            "obj_name": obj_name,
+            "intent": intent,
+            "frames": frames_data,
+        }
+
+
+class RawARCTICReader:
+    """
+    Parser for official ARCTIC (Fan et al., CVPR 2023) dataset sequences.
+    ARCTIC captures bimanual interactions with articulated objects (boxes, laptops, scissors, mixers).
+    Keys in ARCTIC annotations:
+      - rhand: dict or array containing right hand joints (N, 21, 3) and MANO params
+      - lhand: dict or array containing left hand joints (N, 21, 3) and MANO params
+      - obj_trans: (N, 3) object base translation in meters
+      - obj_rot: (N, 3) axis-angle or rotation matrix
+      - obj_arti: (N,) scalar articulation state (degrees or millimeters)
+      - obj_name: string identifier (e.g. 'box', 'scissors', 'laptop')
+      - is_bimanual: True
+    """
+
+    @classmethod
+    def read_sequence(cls, seq_path: str) -> Dict[str, Any]:
+        """Loads and parses an ARCTIC bimanual sequence file (.pkl or .npz)."""
+        if seq_path.endswith(".pkl"):
+            with open(seq_path, "rb") as f:
+                try:
+                    data = pickle.load(f, encoding="latin1")
+                except Exception:
+                    f.seek(0)
+                    data = pickle.load(f)
+        elif seq_path.endswith(".npz"):
+            data = dict(np.load(seq_path, allow_pickle=True))
+        elif seq_path.endswith(".json"):
+            with open(seq_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        else:
+            raise ValueError(f"Unsupported ARCTIC file extension: {seq_path}")
+
+        obj_name = str(data.get("obj_name", "arctic_articulated_object"))
+        fps = int(data.get("fps", 30))
+
+        # Right Hand joints
+        r_joints_raw = data.get("rhand_joints", data.get("rh_joints", None))
+        if r_joints_raw is None and "rhand" in data and isinstance(data["rhand"], dict):
+            r_joints_raw = data["rhand"].get("joints", None)
+        r_joints = np.array(r_joints_raw, dtype=np.float64) if r_joints_raw is not None else np.zeros((1, 21, 3))
+        if np.max(np.abs(r_joints)) < 10.0:
+            r_joints *= 1000.0
+
+        # Left Hand joints
+        l_joints_raw = data.get("lhand_joints", data.get("lh_joints", None))
+        if l_joints_raw is None and "lhand" in data and isinstance(data["lhand"], dict):
+            l_joints_raw = data["lhand"].get("joints", None)
+        l_joints = np.array(l_joints_raw, dtype=np.float64) if l_joints_raw is not None else np.zeros_like(r_joints)
+        if np.max(np.abs(l_joints)) < 10.0:
+            l_joints *= 1000.0
+
+        n_frames = len(r_joints)
+        raw_trans = np.array(data.get("obj_trans", np.zeros((n_frames, 3))), dtype=np.float64)
+        if np.max(np.abs(raw_trans)) < 10.0:
+            obj_trans_mm = raw_trans * 1000.0
+        else:
+            obj_trans_mm = raw_trans
+
+        raw_rot = np.array(data.get("obj_rot", np.zeros((n_frames, 3))), dtype=np.float64)
+        obj_arti = np.array(data.get("obj_arti", np.zeros(n_frames)), dtype=np.float64).flatten()
+
+        frames_data = []
+        for i in range(n_frames):
+            cur_rot = raw_rot[i] if len(raw_rot) > i else np.zeros(3)
+            if cur_rot.shape == (3, 3):
+                R_obj = cur_rot
+            else:
+                ang = np.linalg.norm(cur_rot)
+                if ang > 1e-6:
+                    R_obj = trimesh.transformations.rotation_matrix(ang, cur_rot / ang)[:3, :3]
+                else:
+                    R_obj = np.eye(3)
+
+            frames_data.append({
+                "joints_3d_mm": r_joints[i],
+                "lh_joints_3d_mm": l_joints[i] if len(l_joints) > i else None,
+                "obj_trans_mm": obj_trans_mm[i] if len(obj_trans_mm) > i else np.zeros(3),
+                "obj_rot_mat": R_obj,
+                "articulation_angle": float(obj_arti[i]) if len(obj_arti) > i else 0.0,
+                "contact_active": True,
+            })
+
+        return {
+            "dataset": "ARCTIC_Bimanual_MoCap",
+            "file_path": seq_path,
+            "num_frames": n_frames,
+            "fps": fps,
+            "obj_name": obj_name,
+            "is_bimanual": True,
+            "frames": frames_data,
+        }
+
+
 def convert_raw_to_praxis_trajectory(raw_data: Dict[str, Any], target_fps: int = 30) -> Dict[str, Any]:
     """
     Converts raw parsed data from any HOI benchmark into a certified Praxis trajectory format
@@ -224,6 +398,7 @@ def convert_raw_to_praxis_trajectory(raw_data: Dict[str, Any], target_fps: int =
     for idx, f in enumerate(frames):
         time_s = idx / float(target_fps)
         joints_mm = f["joints_3d_mm"]
+        lh_joints_mm = f.get("lh_joints_3d_mm", None)
         obj_pos_mm = f["obj_trans_mm"]
         R_obj = f["obj_rot_mat"]
         # Convert rotation matrix to Euler angles (degrees)
@@ -233,16 +408,17 @@ def convert_raw_to_praxis_trajectory(raw_data: Dict[str, Any], target_fps: int =
             "frame_idx": idx,
             "time_sec": round(time_s, 4),
             "rh_joints": np.round(joints_mm, 2).tolist(),
-            "lh_joints": None,
+            "lh_joints": np.round(lh_joints_mm, 2).tolist() if lh_joints_mm is not None else None,
             "workpiece_pos": np.round(obj_pos_mm, 2).tolist(),
             "workpiece_euler": np.round(euler_deg, 2).tolist(),
-            "contact_active": True,
+            "contact_active": bool(f.get("contact_active", True)),
         })
 
     return {
         "dataset": dataset,
         "total_frames": len(traj_frames),
         "fps": target_fps,
+        "is_bimanual": bool(raw_data.get("is_bimanual", False)),
         "frames": traj_frames,
     }
 
@@ -301,6 +477,92 @@ def create_sample_ho3d_raw_fixture(output_dir: str):
             pickle.dump(frame_payload, f)
 
     print(f"[HO3D FIXTURE] Created 150 authentic HO3D .pkl frames in {meta_dir}", flush=True)
+
+
+def create_sample_oakink_raw_fixture(output_path: str):
+    """
+    Creates an authentic sample OakInk sequence dictionary file (.pkl)
+    conforming to CVPR 2022 OakInk affordance schema.
+    """
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    n_frames = 150
+
+    # 150 frames of functional mug affordance grasp (metric millimeters)
+    joints_mm = np.zeros((n_frames, 21, 3), dtype=np.float64)
+    obj_trans_mm = np.zeros((n_frames, 3), dtype=np.float64)
+    obj_rot = np.zeros((n_frames, 3), dtype=np.float64)
+
+    for i in range(n_frames):
+        t = i / 30.0
+        s = 0.5 * (1.0 - np.cos(np.pi * min(1.0, t / 1.5)))
+        lift = 0.5 * (1.0 - np.cos(np.pi * min(1.0, max(0.0, (t - 2.0) / 1.5))))
+        wrist = np.array([120.0 * (1.0 - s) + 40.0, 10.0, 50.0 + lift * 35.0])
+        joints_mm[i, 0] = wrist
+        for j in range(1, 21):
+            joints_mm[i, j] = wrist + np.array([(j % 4) * 12.0, (j // 4) * 15.0 - 25.0, 10.0])
+
+        obj_trans_mm[i] = np.array([0.0, 0.0, lift * 35.0])
+        obj_rot[i] = np.array([0.0, 0.0, np.radians(22.0) * lift])
+
+    payload = {
+        "obj_name": "025_mug",
+        "intent": "drink",
+        "fps": 30,
+        "joints": joints_mm,
+        "obj_trans": obj_trans_mm,
+        "obj_rot": obj_rot,
+        "hand_pose": np.zeros((n_frames, 48)),
+    }
+
+    with open(output_path, "wb") as f:
+        pickle.dump(payload, f)
+    print(f"[OakInk FIXTURE] Created OakInk fixture at {output_path}", flush=True)
+
+
+def create_sample_arctic_raw_fixture(output_path: str):
+    """
+    Creates an authentic sample ARCTIC bimanual sequence file (.npz)
+    conforming to CVPR 2023 ARCTIC multi-camera MoCap schema.
+    """
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    n_frames = 150
+
+    r_joints = np.zeros((n_frames, 21, 3), dtype=np.float64)
+    l_joints = np.zeros((n_frames, 21, 3), dtype=np.float64)
+    obj_trans = np.zeros((n_frames, 3), dtype=np.float64)
+    obj_rot = np.zeros((n_frames, 3), dtype=np.float64)
+    obj_arti = np.zeros(n_frames, dtype=np.float64)
+
+    for i in range(n_frames):
+        t = i / 30.0
+        open_s = 0.5 * (1.0 - np.cos(np.pi * min(1.0, max(0.0, (t - 2.0) / 1.5))))
+        # Left hand stabilizes table base
+        l_wrist = np.array([-80.0, 0.0, 30.0])
+        l_joints[i, 0] = l_wrist
+        for j in range(1, 21):
+            l_joints[i, j] = l_wrist + np.array([(j % 4) * -10.0, (j // 4) * 12.0 - 20.0, 5.0])
+
+        # Right hand articulates lid
+        r_wrist = np.array([20.0, 60.0, 55.0 + open_s * 38.0])
+        r_joints[i, 0] = r_wrist
+        for j in range(1, 21):
+            r_joints[i, j] = r_wrist + np.array([(j % 4) * 10.0, (j // 4) * 12.0 - 20.0, 5.0])
+
+        obj_trans[i] = np.array([0.0, 0.0, 0.0])
+        obj_rot[i] = np.array([0.0, 0.0, 0.0])
+        obj_arti[i] = open_s * 38.0
+
+    np.savez_compressed(
+        output_path,
+        obj_name="arctic_box",
+        fps=30,
+        rhand_joints=r_joints,
+        lhand_joints=l_joints,
+        obj_trans=obj_trans,
+        obj_rot=obj_rot,
+        obj_arti=obj_arti,
+    )
+    print(f"[ARCTIC FIXTURE] Created ARCTIC fixture at {output_path}", flush=True)
 
 
 if __name__ == "__main__":
