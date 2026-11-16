@@ -198,6 +198,32 @@ class RawGRABReader:
         obj_rot_aa = np.array(obj_params["rot"], dtype=np.float64)
         obj_trans_m = np.array(obj_params["trans"], dtype=np.float64)
 
+        raw_joints = data.get("joints_3d", None)
+        if raw_joints is not None:
+            raw_j = np.array(raw_joints, dtype=np.float64)
+            if np.max(np.abs(raw_j)) < 10.0:
+                joints_mm = raw_j * 1000.0
+            else:
+                joints_mm = raw_j
+        else:
+            joints_mm = np.zeros((n_frames, 21, 3), dtype=np.float64)
+
+        frames_data = []
+        for i in range(n_frames):
+            rot_aa = obj_rot_aa[i] if len(obj_rot_aa) > i else np.zeros(3)
+            ang = np.linalg.norm(rot_aa)
+            if ang > 1e-6:
+                R_obj = trimesh.transformations.rotation_matrix(ang, rot_aa / ang)[:3, :3]
+            else:
+                R_obj = np.eye(3)
+
+            frames_data.append({
+                "joints_3d_mm": joints_mm[i],
+                "obj_trans_mm": obj_trans_m[i] * 1000.0,
+                "obj_rot_mat": R_obj,
+                "contact_active": True,
+            })
+
         return {
             "dataset": "GRAB_MoCap",
             "file_path": npz_path,
@@ -208,6 +234,7 @@ class RawGRABReader:
             "obj_trans_mm": obj_trans_m * 1000.0,
             "obj_rot_aa": obj_rot_aa,
             "rhand_params": rhand_data.get("params", None),
+            "frames": frames_data,
         }
 
 
