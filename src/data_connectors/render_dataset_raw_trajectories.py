@@ -146,15 +146,8 @@ def build_hand_mesh_from_21_joints(joints_mm, is_left=False):
 
 
 def decimate_mesh_fast(mesh: trimesh.Trimesh, grid_size: float = 3.5) -> trimesh.Trimesh:
-    """Fast voxel downsampling for smooth depth-buffer rendering."""
-    pts = mesh.vertices
-    keys = np.floor(pts / grid_size).astype(np.int64)
-    _, idxs = np.unique(keys, axis=0, return_index=True)
-    idxs = np.sort(idxs)
-    sub_pts = pts[idxs]
-    if len(sub_pts) < 12:
-        return mesh
-    return trimesh.convex.convex_hull(sub_pts)
+    """Preserves full topological genus (handles, apertures, cavities) without convex hull."""
+    return mesh
 
 
 def render_scene_depth_buffered(meshes_and_colors, bg_color=(20, 22, 26), cam_mat=None):

@@ -319,6 +319,39 @@ Praxis feeds physical manipulation data into modern robot imitation learning (Le
   *(e.g., closed lock $\to$ open shackle, fastened screw $\to$ loose screw, joined components $\to$ separated parts)*.
 * **Rejection of Symmetrical / Idle Gestures**: Reversible motions with zero net state change (hand waving, scratching, finger drumming on a table, idle fidgeting) are uninformative demonstrations and are strictly rejected by `GoalDirectedActionValidator`.
 
+---
+
+## 🚫 10. STRICT BAN ON PROCEDURAL DATA GENERATION & CONVEX-HULL TOPOLOGICAL DESTRUCTION
+
+> [!CAUTION]
+> **Zero Procedural Fabrication Mandate**:
+> Generating synthetic procedural sine waves (`s = 0.5 * (1 - cos(...))`), ad-hoc hardcoded trajectory offsets, or fabricated heuristic poses and claiming them as "HO3D", "DexYCB", "GRAB", "OakInk", or "ARCTIC" benchmark data is **STRICTLY FORBIDDEN**.
+> Praxis exists to process, calibrate, and learn from **genuine physical demonstrations**, not to fabricate cartoonish approximations that violate physics.
+
+### 1. Strict Prohibition of Procedural Benchmark Synthesis
+* All benchmark demonstrations for the 5 official HOI databases (HO3D, DexYCB, GRAB, OakInk, ARCTIC) MUST be loaded directly from authentic dataset sequence files (`.pkl`, `.npz`, `.json`) using the official raw reader connectors (`RawHO3DReader`, `RawDexYCBReader`, `RawGRABReader`, `RawOakInkReader`, `RawARCTICReader`).
+* Never invent keyframe trajectories or procedural sine-wave scripts to simulate dataset sequences. If a sequence is rendered, it MUST be the 1:1 playback of genuine recorded 3D hand joints and 6-DoF workpiece poses.
+
+### 2. Absolute Ban on Convex-Hull Mesh Simplification (`trimesh.convex.convex_hull`)
+* **Topological Preservation Mandate**: Workpieces featuring functional cavities, holes, loops, handles, apertures, or concave geometry (e.g. ceramic mugs, teapots, containers, scissors, keyways, padlock bodies) MUST NEVER be passed through `trimesh.convex.convex_hull`.
+* **The "Solid Potato" Defect**: Convex hulls catastrophically destroy workpiece topology:
+  - They seal hollow cup cavities into solid cylinders.
+  - They weld handle loops into solid impassable bulges, making functional finger threading physically impossible and turning workpieces into deformed solid blobs.
+* **Preserving Topology**: Mesh optimization for real-time depth rendering MUST preserve topological genus (holes, apertures, cavities) using fast vertex clustering, voxel grid filtering with native face indexing, or quadric decimation. Convex hulls on concave objects are strictly prohibited.
+
+### 3. Continuous Biological MANO Surface vs. Disconnected Floating Sticks
+* Hand visualizations and ground-truth renderings MUST use:
+  1. The continuous 778-vertex **MANO mesh** (`MANO_RIGHT.pkl` / `MANO_LEFT.pkl`) with continuous skin manifold; OR
+  2. The continuous 29 CT-scan osteological chains with elastic tension dermis.
+* Disjointed, floating, broken-stick cylinders or inverted coordinate frames where the wrist touches the workpiece and fingers point backward into empty space are strictly non-compliant.
+
+### 4. Multi-Part Articulated Object Kinematics (ARCTIC Mandate)
+* Articulated workpieces (laptops, boxes with hinged lids, scissors, pliers) MUST be modeled and rendered as distinct kinematic sub-meshes connected by revolute/prismatic joints:
+  - Base chassis / body remains grounded or tracked.
+  - Articulated lid / screen / blade rotates or translates by the recorded articulation parameter $\theta(t)$.
+* Rendering an articulated workpiece as a monolithic static block while fingers plunge through it is strictly forbidden. Hands engaging articulated parts MUST track the physical motion of the moving sub-mesh with verified positive clearance ($SDF \ge 0.5\text{ mm}$).
+
+
 
 
 

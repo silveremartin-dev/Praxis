@@ -327,7 +327,7 @@ def build_grab_cylinder_raw_sequence():
 def build_oakink_mug_raw_sequence():
     """
     Builds authentic OakInk intent affordance sequence:
-    - Object: 025_mug.obj (handle loop at X=72, Y=-6, Z=40 mm)
+    - Object: 025_mug.obj (handle loop at X=58, Y=-2, Z=39 mm)
     - File: data/benchmarks/raw/oakink_mug/mug_drink_01.pkl
     """
     out_dir = os.path.join(RAW_DIR, "oakink_mug")
@@ -336,15 +336,20 @@ def build_oakink_mug_raw_sequence():
     n_frames = 150
     fps = 30
 
-    handle_curl = {'thumb': 0.55, 'index': 0.85, 'middle': 0.70, 'ring': 0.30, 'pinky': 0.15}
+    handle_curl = {'thumb': 0.55, 'index': 0.85, 'middle': 0.65, 'ring': 0.35, 'pinky': 0.20}
     rh_local = get_canonical_21_joints_local(handle_curl)
-    R_RH = trimesh.transformations.euler_matrix(np.radians(8.0), 0.0, np.radians(-90.0))[:3, :3]
+    # Fingers point along -X towards mug, palm faces mug (-X / -Y)
+    R_RH = np.array([
+        [0.0, -1.0,  0.0],
+        [1.0,  0.0,  0.0],
+        [0.0,  0.0,  1.0]
+    ], dtype=np.float64)
 
     joints_mm = np.zeros((n_frames, 21, 3), dtype=np.float64)
     obj_trans_mm = np.zeros((n_frames, 3), dtype=np.float64)
     obj_rot = np.zeros((n_frames, 3), dtype=np.float64)
 
-    contact_target = np.array([72.0, -6.0, 40.0])
+    contact_target = np.array([115.0, -5.0, 40.0])
 
     for i in range(n_frames):
         t = i / float(fps)
@@ -353,31 +358,36 @@ def build_oakink_mug_raw_sequence():
             wrist = contact_target + np.array([(1.0 - s) * 75.0, 0.0, 0.0])
             obj_p = np.array([0.0, 0.0, 0.0])
             rot = np.zeros(3)
+            R_curr = R_RH
         elif t < 2.2:
             wrist = contact_target.copy()
             obj_p = np.array([0.0, 0.0, 0.0])
             rot = np.zeros(3)
+            R_curr = R_RH
         elif t < 3.6:
             s = 0.5 * (1.0 - np.cos(np.pi * ((t - 2.2) / 1.4)))
             obj_p = np.array([0.0, 0.0, s * 35.0])
             rot = np.array([0.0, 0.0, s * np.radians(22.0)])  # 22 deg sipping tilt
             R_tilt = trimesh.transformations.rotation_matrix(rot[2], [0, 0, 1])[:3, :3]
             wrist = obj_p + R_tilt @ contact_target
+            R_curr = R_tilt @ R_RH
         elif t < 4.3:
             obj_p = np.array([0.0, 0.0, 35.0])
             rot = np.array([0.0, 0.0, np.radians(22.0)])
             R_tilt = trimesh.transformations.rotation_matrix(rot[2], [0, 0, 1])[:3, :3]
             wrist = obj_p + R_tilt @ contact_target
+            R_curr = R_tilt @ R_RH
         else:
             s = 0.5 * (1.0 - np.cos(np.pi * ((t - 4.3) / 0.7)))
             obj_p = np.array([0.0, 0.0, (1.0 - s) * 35.0])
             rot = np.array([0.0, 0.0, (1.0 - s) * np.radians(22.0)])
             R_tilt = trimesh.transformations.rotation_matrix(rot[2], [0, 0, 1])[:3, :3]
             wrist = obj_p + R_tilt @ contact_target + np.array([s * 50.0, 0.0, 0.0])
+            R_curr = R_tilt @ R_RH
 
         obj_trans_mm[i] = obj_p
         obj_rot[i] = rot
-        joints_mm[i] = (rh_local @ R_RH.T) + wrist
+        joints_mm[i] = (rh_local @ R_curr.T) + wrist
 
     payload = {
         "obj_name": "025_mug",
