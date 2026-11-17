@@ -52,7 +52,7 @@ def test_convert_metadata_to_episode_table():
     assert table.column("feasibility_score")[0].as_py() == 95.0
 
 def test_export_parquet_and_readback():
-    with tempfile.TemporaryDirectory() as tmpdir:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         exporter = LeRobotExporter(output_dir=tmpdir)
         mock_meta = {
             "extracted_action_segment": {"duration_seconds": 1.0, "action_verb": "pinch"},
@@ -69,3 +69,5 @@ def test_export_parquet_and_readback():
         read_table = pq.read_table(pq_path)
         assert len(read_table) == 10
         assert read_table.schema.names == table.schema.names
+        del read_table
+        import gc; gc.collect()
