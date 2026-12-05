@@ -1,28 +1,12 @@
-"""
-Praxis Video Ingestion & Shot Boundary Mining Module (`src/ingestion/`).
-"""
+"""Video ingestion and automated single-shot action slicing package."""
 
+from src.ingestion.automated_slicer import AutomatedVideoSlicer, download_and_auto_slice_youtube
 from src.ingestion.slicer import slice_action_video
-from src.ingestion.inspector import inspect_video, extract_clip_frames
-from src.ingestion.shot_detector import (
-    ShotBoundaryDetector,
-    HandManipulationDetector,
-    GoalDirectedActionValidator,
-    GoalActionVerb,
-    ShotContinuityAudit,
-    HandManipulationAudit,
-    GoalDirectedActionAudit,
-)
+from src.ingestion.inspector import inspect_video
 
 __all__ = [
+    "AutomatedVideoSlicer",
+    "download_and_auto_slice_youtube",
     "slice_action_video",
     "inspect_video",
-    "extract_clip_frames",
-    "ShotBoundaryDetector",
-    "HandManipulationDetector",
-    "GoalDirectedActionValidator",
-    "GoalActionVerb",
-    "ShotContinuityAudit",
-    "HandManipulationAudit",
-    "GoalDirectedActionAudit",
 ]

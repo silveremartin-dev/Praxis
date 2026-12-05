@@ -47,3 +47,81 @@ def sdf_sphere(points: np.ndarray, radius: float) -> np.ndarray:
     """
     p = np.atleast_2d(points)
     return np.linalg.norm(p, axis=1) - radius
+
+
+def project_joints_outside_box_sdf(
+    joints_world_mm: np.ndarray,
+    box_center_mm: np.ndarray,
+    box_rot_matrix: np.ndarray,
+    box_half_extents_mm: np.ndarray,
+    min_clearance_mm: float = 0.5,
+) -> tuple:
+    """
+    Live SDF Non-Penetration Contact Barrier for 21-joint 3D hand poses (AGENTS.md Sec 2 & 3.1).
+
+    Transforms hand joints into the workpiece's local oriented bounding box (OBB) frame,
+    evaluates exact analytical `sdf_box`, and projects any penetrating joint (SDF < min_clearance_mm)
+    strictly outward along the minimum-distance surface normal so `SDF >= min_clearance_mm`.
+
+    Args:
+        joints_world_mm: (21, 3) hand joints in world/Three.js coordinates (mm)
+        box_center_mm: (3,) workpiece center in world coordinates (mm)
+        box_rot_matrix: (3, 3) rotation matrix from workpiece local frame to world frame
+        box_half_extents_mm: (3,) workpiece half-extents [hx, hy, hz] in mm
+        min_clearance_mm: minimum exterior surface clearance in mm (default 0.5 mm)
+
+    Returns:
+        (sanitized_joints_mm, stats_dict)
+    """
+    pts = np.asarray(joints_world_mm, dtype=np.float64).copy()
+    if pts.ndim != 2 or pts.shape[0] == 0 or not np.any(np.abs(pts) > 1e-3):
+        return pts, {
+            "max_penetration_before_mm": 0.0,
+            "max_penetration_after_mm": 0.0,
+            "projected_joints": 0,
+        }
+
+    center = np.asarray(box_center_mm, dtype=np.float64).reshape(3)
+    R = np.asarray(box_rot_matrix, dtype=np.float64).reshape(3, 3)
+    he = np.maximum(np.asarray(box_half_extents_mm, dtype=np.float64).reshape(3), 1.0)
+
+    # Transform to workpiece local frame
+    local_pts = (pts - center[None, :]) @ R  # R^T @ (p - c)
+    sdf_before = sdf_box(local_pts, he)
+    pen_before = float(max(0.0, -np.min(sdf_before)))
+
+    projected_count = 0
+    for j in range(local_pts.shape[0]):
+        d = float(sdf_before[j])
+        if d < min_clearance_mm:
+            p = local_pts[j]
+            # Distance to each of the 6 box faces along local X, Y, Z
+            gaps = he - np.abs(p)  # positive inside, negative outside
+            if np.all(gaps > 0):
+                # Strictly inside box: push out through the nearest face
+                axis = int(np.argmin(gaps))
+                sign = 1.0 if p[axis] >= 0.0 else -1.0
+                p[axis] = sign * (he[axis] + min_clearance_mm)
+            else:
+                # Just outside box (0 <= d < min_clearance_mm): push along outward normal
+                clamped = np.clip(p, -he, he)
+                normal = p - clamped
+                n_norm = float(np.linalg.norm(normal))
+                if n_norm > 1e-6:
+                    p = clamped + (normal / n_norm) * min_clearance_mm
+                else:
+                    axis = int(np.argmin(np.abs(gaps)))
+                    sign = 1.0 if p[axis] >= 0.0 else -1.0
+                    p[axis] = sign * (he[axis] + min_clearance_mm)
+            local_pts[j] = p
+            projected_count += 1
+
+    sdf_after = sdf_box(local_pts, he)
+    pen_after = float(max(0.0, -np.min(sdf_after)))
+
+    sanitized_world = local_pts @ R.T + center[None, :]
+    return sanitized_world, {
+        "max_penetration_before_mm": round(pen_before, 3),
+        "max_penetration_after_mm": round(pen_after, 3),
+        "projected_joints": projected_count,
+    }

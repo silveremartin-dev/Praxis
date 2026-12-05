@@ -390,9 +390,8 @@
       <div>
         <div style="display: flex; align-items: center; gap: 6px;">
           <span class="header-title">PRAXIS STUDIO</span>
-          <span class="header-tag">HIGH-SPEED 3D</span>
         </div>
-        <div class="header-sub">Video-to-Physical Digital Twin for Humanoids</div>
+        <div class="header-sub">3D Hand-Object Manipulation Inspector</div>
       </div>
     </div>
 
@@ -401,30 +400,15 @@
       <div class="select-wrap">
         <label for="clipSelect" class="select-label">Clip:</label>
         <select id="clipSelect">
-          <option value="09_lpl_abus_80ti40">[A+ 95/100] 09 | Abus Titalium 80TI/40 (Bimanual SPP Picking)</option>
-          <option value="01_lpl_dropkey">[A+ 92/100] 01 | Drop Key (Precision Stem Pinch & Link Fold)</option>
-          <option value="07_lpl_masterlock">[A+ 92/100] 07 | Master Lock No. 3 (Bimanual Bypass Decoding)</option>
-        </select>
-      </div>
-
-      <div class="select-wrap">
-        <label for="robotSelect" class="select-label">Embodiment:</label>
-        <select id="robotSelect">
-          <option value="human">Human Biological Hand (27 DoF)</option>
-          <option value="unitree_h1">Unitree H1 (Inspire DexHand 6 DoF)</option>
-          <option value="tesla_optimus">Tesla Optimus (Optimus Hand Gen-2 11 DoF)</option>
-          <option value="aloha_viperx">ALOHA (Trossen ViperX Gripper)</option>
-          <option value="franka_panda">Franka Emika Panda (7 DoF Parallel)</option>
+          <option value="">Loading sequences...</option>
         </select>
       </div>
     </div>
 
     <!-- Actions -->
     <div style="display: flex; align-items: center; gap: 8px;">
-      <button id="btnOpenIngestModal" class="btn btn-secondary">+ Slice Video</button>
-      <button id="btnRunQuickSim" class="btn btn-success">
-        <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#86efac;"></span>
-        <span>Run MuJoCo Sim</span>
+      <button id="btnOpenHelpModal" class="btn btn-secondary" style="border-color:#0891b2; color:#38bdf8;" title="About Praxis Studio, Architecture, Data Sources & Benchmarks">
+        <span>? Help &amp; About</span>
       </button>
     </div>
   </header>
@@ -432,211 +416,190 @@
   <!-- ================= WORKSPACE ================= -->
   <main>
     
-    <!-- LEFT PANEL: Video & Phases -->
+    <!-- LEFT PANEL: 2 Tabs (Video & Metrics | Scene Info) -->
     <section class="col-left">
-      <div class="panel-header">
-        <span>Demonstration Video</span>
-        <div style="display: flex; gap: 8px; align-items: center;">
-          <span id="qualityBadge" style="color: #34d399; font-family: monospace; font-weight: bold; background: #064e3b; padding: 2px 6px; border-radius: 4px; font-size: 11px;">Grade A+ (92/100)</span>
-          <span id="videoCodecBadge" style="color: #38bdf8; font-family: monospace;">H.264 30fps</span>
+      <div class="tabs-header" style="justify-content: space-between; align-items: center;">
+        <div style="display:flex; flex:1;">
+          <button id="tabLeftVideoBtn" class="tab-btn active">Video &amp; Metrics</button>
+          <button id="tabLeftInfoBtn" class="tab-btn">Scene Info</button>
+        </div>
+        <div style="display: flex; gap: 6px; align-items: center; padding-right: 8px;">
+          <span id="datasetBadge" style="color: #94a3b8; font-family: monospace; background: #0f172a; border: 1px solid #334155; padding: 2px 6px; border-radius: 4px; font-size: 9.5px;">—</span>
+          <span id="videoCodecBadge" style="color: #38bdf8; font-family: monospace; font-size: 9.5px;">H.264 30fps</span>
         </div>
       </div>
 
-      <!-- Video Player -->
-      <div class="video-box">
-        <div class="video-wrapper" id="videoContainer" style="cursor:pointer;" title="Cliquez pour Lire / Mettre en Pause (Espace)">
-          <video id="videoPlayer" playsinline muted preload="auto"></video>
-          <canvas id="videoOverlayCanvas" style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:3;"></canvas>
-          <div id="videoCenterPlayBtn" style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:4; background:rgba(0,0,0,0.22); transition:opacity 0.15s;">
-            <div style="width:54px; height:54px; border-radius:50%; background:rgba(8,145,178,0.92); display:flex; align-items:center; justify-content:center; box-shadow:0 0 20px rgba(6,182,212,0.6);">
-              <span style="font-size:24px; color:#ffffff; margin-left:3px; user-select:none;">▶</span>
+      <!-- Left Tab 1: Video Player, Metrics & Phases -->
+      <div id="panelLeftVideo" style="display:flex; flex-direction:column; flex:1; min-height:0; overflow:hidden;">
+        <!-- Video Player -->
+        <div class="video-box">
+          <div class="video-wrapper" id="videoContainer" style="cursor:pointer;" title="Click to Play / Pause (Space)">
+            <video id="videoPlayer" playsinline muted preload="auto"></video>
+            <canvas id="videoOverlayCanvas" style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:3;"></canvas>
+            <div id="videoCenterPlayBtn" style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:4; background:rgba(0,0,0,0.22); transition:opacity 0.15s;">
+              <div style="width:54px; height:54px; border-radius:50%; background:rgba(8,145,178,0.92); display:flex; align-items:center; justify-content:center; box-shadow:0 0 20px rgba(6,182,212,0.6);">
+                <span style="font-size:24px; color:#ffffff; margin-left:3px; user-select:none;">▶</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Custom Scrubber & Frame-Accurate Play Controls (1x and x1/10 Slow Motion) -->
+          <div class="playback-bar">
+            <div class="time-row">
+              <span id="timeCurrent">00:00.00</span>
+              <span id="frameCounterBadge" style="background:#1e293b; color:#e2e8f0; padding:2px 6px; border-radius:4px; font-weight:700;">Frame: 0 / 300</span>
+              <span id="phaseBadge" style="background:#083344; color:#38bdf8; padding:2px 6px; border-radius:4px; font-weight:700;">Phase 1</span>
+              <span id="timeDuration">00:10.00</span>
+            </div>
+            <input type="range" id="timeScrubber" min="0" max="10" step="0.005" value="0">
+            <div class="btn-row">
+              <div style="display: flex; gap: 4px; align-items: center;">
+                <button id="btnPrevFrame" class="btn btn-secondary" style="padding: 3px 7px; font-size: 10px;" title="Previous Video Frame (-1 frame)">⏮ -1f</button>
+                <button id="btnPlayPause" class="btn btn-primary" style="padding: 3px 10px; font-size: 11px;" title="Play / Pause at normal speed (1.0x)">
+                  <span id="playIcon">▶ Play 1x</span>
+                </button>
+                <button id="btnPlaySlow" class="btn btn-secondary" style="padding: 3px 9px; font-size: 10px; border-color:#0891b2; color:#38bdf8;" title="Play at 1/10th slow-motion speed (0.1x)">
+                  🐢 Play &times;1/10
+                </button>
+                <button id="btnNextFrame" class="btn btn-secondary" style="padding: 3px 7px; font-size: 10px;" title="Next Video Frame (+1 frame)">+1f ⏭</button>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <div style="display:flex; align-items:center; gap:3px; font-size:9px; color:#94a3b8; font-family:monospace;" title="2D Video Overlay Opacity">
+                  <span>Ov:</span>
+                  <input type="range" id="overlayOpacitySlider" min="10" max="100" value="90" style="width:42px; height:3px;">
+                  <span id="lblOverlayOpacity">90%</span>
+                </div>
+                <button id="btnToggleMute" class="btn btn-secondary" style="padding: 3px 7px; font-size: 10px;">Muted 🔇</button>
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- Custom Scrubber & Frame-Accurate Play Controls (1x and x1/10 Slow Motion) -->
-        <div class="playback-bar">
-          <div class="time-row">
-            <span id="timeCurrent">00:00.00</span>
-            <span id="frameCounterBadge" style="background:#1e293b; color:#e2e8f0; padding:2px 6px; border-radius:4px; font-weight:700;">Frame: 0 / 300</span>
-            <span id="phaseBadge" style="background:#083344; color:#38bdf8; padding:2px 6px; border-radius:4px; font-weight:700;">Phase 1</span>
-            <span id="timeDuration">00:10.00</span>
-          </div>
-          <input type="range" id="timeScrubber" min="0" max="10" step="0.005" value="0">
-          <div class="btn-row">
-            <div style="display: flex; gap: 4px; align-items: center;">
-              <button id="btnPrevFrame" class="btn btn-secondary" style="padding: 3px 7px; font-size: 10px;" title="Previous Video Frame (-1 frame)">⏮ -1f</button>
-              <button id="btnPlayPause" class="btn btn-primary" style="padding: 3px 10px; font-size: 11px;" title="Play / Pause at normal speed (1.0x)">
-                <span id="playIcon">▶ Play 1x</span>
-              </button>
-              <button id="btnPlaySlow" class="btn btn-secondary" style="padding: 3px 9px; font-size: 10px; border-color:#0891b2; color:#38bdf8;" title="Play at 1/10th slow-motion speed (0.1x)">
-                🐢 Play &times;1/10
-              </button>
-              <button id="btnNextFrame" class="btn btn-secondary" style="padding: 3px 7px; font-size: 10px;" title="Next Video Frame (+1 frame)">+1f ⏭</button>
+        <!-- Full-Height Metrics & Phases Scroll Area -->
+        <div class="phases-wrap custom-scroll" style="flex:1; min-height:0;">
+          <!-- Live Vision Solver vs MoCap Ground-Truth Error Card -->
+          <div id="solverEvalCard" style="display:none; background:#0b1120; border:1px solid #334155; border-radius:6px; padding:8px 10px; margin-bottom:4px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+              <span style="color:#38bdf8; font-weight:700; font-size:10px; font-family:monospace;">VISION SOLVER (🟢) vs MOCAP GT (🟣)</span>
+              <span id="evalDetectBadge" style="background:#0f172a; border:1px solid #334155; color:#cbd5e1; font-size:9px; font-weight:bold; padding:1px 6px; border-radius:3px; font-family:monospace;">—</span>
             </div>
-            <button id="btnToggleMute" class="btn btn-secondary" style="padding: 3px 7px; font-size: 10px;">Muted 🔇</button>
-          </div>
-          <!-- 1:1 Video-to-3D Superposition Controls -->
-          <div style="display:flex; justify-content:space-between; align-items:center; padding-top:4px; border-top:1px solid #1e293b; margin-top:2px;">
-            <button id="btnToggleVideoOverlay" class="btn btn-secondary" style="padding:3px 8px; font-size:10px; color:#34d399; border-color:#059669; font-weight:600;" title="Toggle 1:1 real-time 3D skeletal overlay directly over the video frames">
-              🔲 Superposition Vidéo / 3D [ON]
-            </button>
-            <div style="display:flex; align-items:center; gap:5px; font-size:9.5px; color:#94a3b8; font-family:monospace;">
-              <span>Opacité:</span>
-              <input type="range" id="overlayOpacitySlider" min="10" max="100" value="90" style="width:55px; height:3px;">
-              <span id="lblOverlayOpacity">90%</span>
+            <table style="width:100%; border-collapse:collapse; font-size:9.5px; font-family:monospace; color:#94a3b8;">
+              <thead>
+                <tr style="border-bottom:1px solid #334155; color:#e2e8f0;">
+                  <th style="text-align:left; padding:2px 0;">Error Metric</th>
+                  <th style="text-align:center; padding:2px 0; color:#38bdf8;">This Frame</th>
+                  <th style="text-align:right; padding:2px 0; color:#f59e0b;">Clip Average</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr style="border-bottom:1px solid #1e293b;">
+                  <td style="padding:3px 0;">2D Error (Pixels)</td>
+                  <td id="evalFrame2d" style="text-align:center; color:#e2e8f0; font-weight:bold;">—</td>
+                  <td id="evalMean2d" style="text-align:right; color:#cbd5e1;">—</td>
+                </tr>
+                <tr style="border-bottom:1px solid #1e293b;">
+                  <td style="padding:3px 0;">Root-Relative 3D MPJPE</td>
+                  <td id="evalFrameRel" style="text-align:center; color:#e2e8f0; font-weight:bold;">—</td>
+                  <td id="evalMeanRel" style="text-align:right; color:#cbd5e1;">—</td>
+                </tr>
+                <tr>
+                  <td style="padding:3px 0; font-weight:bold; color:#e2e8f0;">Absolute 3D MPJPE (Camera)</td>
+                  <td id="evalFrameAbs" style="text-align:center; color:#fbbf24; font-weight:bold;">—</td>
+                  <td id="evalMeanAbs" style="text-align:right; color:#fbbf24; font-weight:bold;">—</td>
+                </tr>
+              </tbody>
+            </table>
+            <div style="margin-top:4px; font-size:8.5px; color:#64748b; font-family:monospace;">
+              Target: Absolute 3D MPJPE &lt; 20.0 mm (2D RGB pixels only, blind to MoCap)
             </div>
           </div>
+
+          <div style="font-size: 10px; font-weight: 800; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px;">
+            Semantic Task Graph &amp; Phases (Click to Seek)
+          </div>
+          <div id="phasesList" style="display: flex; flex-direction: column; gap: 4px;"></div>
         </div>
       </div>
 
-      <!-- Phases & Extracted Semantic Activity Metadata -->
-      <div class="phases-wrap custom-scroll">
-        <div style="font-size: 10px; font-weight: 800; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px;">
-          Semantic Task Graph &amp; Phases (Click to Seek)
+      <!-- Left Tab 2: Scene Properties & VLA Intent -->
+      <div id="panelLeftInfo" class="custom-scroll" style="display:none; flex-direction:column; flex:1; min-height:0; overflow-y:auto; padding:10px; gap:10px;">
+        <div class="card">
+          <div class="card-title">Scene Properties</div>
+          <div style="display:flex; flex-direction:column; gap:5px; font-size:10.5px;">
+            <div class="meta-row"><span>Source File:</span><span id="lblParentVideo" class="meta-val" style="color:#a78bfa; font-weight:600;">—</span></div>
+            <div class="meta-row"><span>Workpiece:</span><span id="lblWorkpiece" class="meta-val">—</span></div>
+            <div class="meta-row"><span>Grasp Taxonomy:</span><span id="lblGraspTaxonomy" class="meta-val" style="color:#38bdf8;">—</span></div>
+            <div class="meta-row"><span>Physical Mass:</span><span id="lblPhysicalMass" class="meta-val" style="color:#f59e0b;">—</span></div>
+            <div class="meta-row"><span>Hand Calibration:</span><span id="lblHandPrior" class="meta-val">—</span></div>
+          </div>
         </div>
-        <div id="phasesList" style="display: flex; flex-direction: column; gap: 4px;"></div>
 
         <!-- Extracted Semantic & VLA Robot Conditioning Card -->
-        <div style="margin-top: 6px; background: #0b1324; border: 1px solid #1e3a5f; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 5px; font-size: 10.5px;">
+        <div style="background: #0b1324; border: 1px solid #1e3a5f; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 10.5px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <span style="font-weight:800; color:#22d3ee; text-transform:uppercase; font-size:10px;">Extracted Activity &amp; Robot VLA Intent</span>
-            <span id="lblGoalVerb" style="background:#064e3b; color:#34d399; padding:1px 6px; border-radius:4px; font-family:monospace; font-weight:700; font-size:9.5px;">BYPASS / UNLATCH</span>
+            <span id="lblGoalVerb" style="background:#064e3b; color:#34d399; padding:1px 6px; border-radius:4px; font-family:monospace; font-weight:700; font-size:9.5px;">GRASP / LIFT</span>
           </div>
           <div style="color:#cbd5e1; line-height:1.35;">
             <strong style="color:#94a3b8;">Movement Sense:</strong> <span id="lblMovementSense">—</span>
           </div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; background:#070b14; padding:5px; border-radius:4px; font-size:10px;">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; background:#070b14; padding:6px; border-radius:4px; font-size:10px;">
             <div><strong style="color:#f59e0b;">Pre-State:</strong> <div id="lblPreState" style="color:#cbd5e1; margin-top:1px;">—</div></div>
             <div><strong style="color:#10b981;">Post-State:</strong> <div id="lblPostState" style="color:#cbd5e1; margin-top:1px;">—</div></div>
           </div>
-          <div style="background:#070b14; border-left:2px solid #06b6d4; padding:5px 6px; border-radius:3px; font-family:monospace; font-size:9.5px; color:#e2e8f0; line-height:1.35;">
+          <div style="background:#070b14; border-left:2px solid #06b6d4; padding:6px; border-radius:3px; font-family:monospace; font-size:9.5px; color:#e2e8f0; line-height:1.35;">
             <div style="color:#38bdf8; font-weight:700; margin-bottom:2px;">🤖 Robot VLA Instruction Payload:</div>
             <div id="lblVlaPrompt">—</div>
           </div>
-          <div style="display:flex; justify-content:space-between; font-family:monospace; font-size:9.5px; color:#94a3b8; padding-top:2px; border-top:1px solid #1e293b;">
+          <div style="display:flex; justify-content:space-between; font-family:monospace; font-size:9.5px; color:#94a3b8; padding-top:4px; border-top:1px solid #1e293b;">
             <span>Shot Audit:</span>
             <span id="lblShotAudit" style="color:#34d399; font-weight:700;">PASS (0 cuts)</span>
           </div>
         </div>
-
-        <!-- HO3D Benchmark Head-to-Head Calibration Card (Visible on HO3D clips) -->
-        <div id="ho3dBenchmarkCard" style="display:none; background:#0b1120; border:1px solid #ef4444; border-radius:6px; padding:8px 10px; margin:6px 0;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-            <span style="color:#f87171; font-weight:700; font-size:10px; font-family:monospace;">🔬 BANC DE CALIBRAGE : HO3D BASELINE vs PRAXIS</span>
-            <span id="ho3dVerdictBadge" style="background:#064e3b; color:#34d399; font-size:9px; font-weight:bold; padding:2px 6px; border-radius:3px; font-family:monospace;">PRAXIS +35.4%</span>
-          </div>
-          <div style="font-size:9px; color:#cbd5e1; font-family:monospace; line-height:1.3; margin-bottom:6px;">
-            Comparatif direct entre l'estimation brute HO3D (Monoculaire RGB-D RealSense) et notre Jumeau Numérique Praxis :
-          </div>
-          <table style="width:100%; border-collapse:collapse; font-size:9px; font-family:monospace; color:#94a3b8;">
-            <thead>
-              <tr style="border-bottom:1px solid #374151; color:#e2e8f0;">
-                <th style="text-align:left; padding:2px 0;">Métrique Physique</th>
-                <th style="text-align:center; padding:2px 0; color:#ef4444;">HO3D Brut</th>
-                <th style="text-align:center; padding:2px 0; color:#34d399;">Praxis</th>
-                <th style="text-align:right; padding:2px 0; color:#38bdf8;">Gain</th>
-              </tr>
-            </thead>
-            <tbody id="ho3dMetricsTableBody">
-              <tr style="border-bottom:1px solid #1f2937;">
-                <td style="padding:2px 0;">Pénétration Max (SDF)</td>
-                <td style="text-align:center; color:#ef4444;">-8.4 mm</td>
-                <td style="text-align:center; color:#34d399;">0.0 mm</td>
-                <td style="text-align:right; color:#34d399;">100% Sans Collision</td>
-              </tr>
-              <tr style="border-bottom:1px solid #1f2937;">
-                <td style="padding:2px 0;">Gigue Axe Optique Z</td>
-                <td style="text-align:center; color:#ef4444;">&plusmn;17.6 mm</td>
-                <td style="text-align:center; color:#34d399;">&plusmn;0.7 mm</td>
-                <td style="text-align:right; color:#38bdf8;">-96% Bruit</td>
-              </tr>
-              <tr style="border-bottom:1px solid #1f2937;">
-                <td style="padding:2px 0;">Frottement Coulomb</td>
-                <td style="text-align:center; color:#ef4444;">58.2%</td>
-                <td style="text-align:center; color:#34d399;">98.8%</td>
-                <td style="text-align:right; color:#34d399;">+40.6% Adhérence</td>
-              </tr>
-              <tr>
-                <td style="padding:2px 0; font-weight:bold; color:#e2e8f0;">Score Physique</td>
-                <td style="text-align:center; color:#ef4444; font-weight:bold;">61.4 / 100</td>
-                <td style="text-align:center; color:#34d399; font-weight:bold;">96.8 / 100</td>
-                <td style="text-align:right; color:#34d399; font-weight:bold;">+35.4 pts</td>
-              </tr>
-            </tbody>
-          </table>
-          <div style="margin-top:6px; display:flex; justify-content:space-between; align-items:center;">
-            <span style="font-size:8.5px; color:#f87171;">Échecs HO3D : interpénétrations &amp; gigue Z</span>
-            <button id="btnToggleHo3dGhostCard" class="btn btn-secondary" style="font-size:9px; padding:2px 8px; color:#ef4444; border-color:#ef4444;">🔴 Voir Fantôme Brut 3D</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Bottom Metadata -->
-      <div class="meta-bar">
-        <div class="meta-row"><span>Parent Source:</span><span id="lblParentVideo" class="meta-val" style="color:#a78bfa; font-weight:600;">LPL Master Lock No. 3</span></div>
-        <div class="meta-row"><span>Workpiece:</span><span id="lblWorkpiece" class="meta-val">Master Lock No. 3</span></div>
-        <div class="meta-row"><span>Tool:</span><span id="lblTool" class="meta-val">Bypass Needle (0.5mm)</span></div>
-        <div class="meta-row"><span>Grasp Taxonomy:</span><span id="lblGraspTaxonomy" class="meta-val" style="color:#38bdf8;">Thumb-Index Pinch</span></div>
-        <div class="meta-row"><span>Density &amp; Mass:</span><span id="lblPhysicalMass" class="meta-val" style="color:#f59e0b; font-weight:600;">7.85 g/cm&sup3; | Inferred</span></div>
-        <div class="meta-row"><span>Web Grounding:</span><span id="lblWebGrounding" class="meta-val" style="color:#38bdf8; font-weight:600;">Verified Manufacturer Specs</span></div>
-        <div class="meta-row"><span>Hand Prior Ruler:</span><span id="lblHandPrior" class="meta-val" style="color:#34d399; font-weight:600;">184 mm (150-250mm Valid)</span></div>
-        <div class="meta-row"><span>Penetration &amp; ROM:</span><span style="color:#34d399; font-weight:bold;">0.00 mm | &le;180&deg; (No Hyperext.)</span></div>
       </div>
     </section>
 
     <!-- CENTER PANEL: 3D Canvas -->
     <section class="col-center">
       <div id="webglContainer">
-        <!-- 16:9 Camera Viewpoint Correspondence Frame Border -->
-        <div id="viewpointFrameOverlay" style="position:absolute; inset:34px 18px 18px 18px; border:1px dashed rgba(56, 189, 248, 0.28); border-radius:8px; pointer-events:none; z-index:4; display:flex; align-items:flex-end; justify-content:space-between; padding:6px 10px; font-family:monospace; font-size:9.5px; color:rgba(148, 163, 184, 0.7);">
-          <span>&#x25F8; Left Hand Workspace (-X)</span>
-          <span>1:1 Video Camera Viewpoint Plane</span>
-          <span>Right Hand Workspace (+X) &#x25F9;</span>
-        </div>
-        <!-- Floating HUD -->
+        <!-- Floating HUD (Minimal) -->
         <div class="canvas-hud">
           <div class="hud-chip">
-            <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#10b981;"></span>
-            <span id="hudClipTitle">3D Collision-Free Manifold</span>
+            <span style="display:inline-block; width:6px; height:6px; border-radius:50%; background:#38bdf8;"></span>
+            <span id="hudClipTitle">3D Scene</span>
           </div>
           <div class="hud-chip">
-            <span>SDF: <strong style="color:#34d399;">0.00 mm</strong></span>
-            <span>|</span>
             <span>Mass: <strong id="hudMassBadge" style="color:#f59e0b;">—</strong></span>
-            <span>|</span>
-            <span>Speed: <strong id="hudSpeedBadge" style="color:#38bdf8;">1.0x</strong></span>
-            <span>|</span>
-            <span>Hands: <strong style="color:#34d399;">LH + RH (21J &times; 2)</strong></span>
           </div>
         </div>
 
-        <!-- 3D Tools -->
-        <div class="canvas-tools">
-          <button id="btnCameraReset" class="btn btn-secondary" style="padding:4px 8px; font-size:10px;" title="Reset 3D camera to video perspective (or double-click canvas)">⟲ Reset View (Double-Click)</button>
-          <button id="btnToggleBackdrop" class="btn btn-secondary" style="padding:4px 8px; font-size:10px; color:#a78bfa;" title="Display live synchronized video frame directly behind the 3D hands in the 3D viewer">🎥 Fond Vidéo [Overlay 3D]</button>
-          <button id="btnToggleSkeleton" class="btn btn-secondary" style="padding:4px 8px; font-size:10px; color:#38bdf8;">🦴 Skeleton [ON]</button>
-          <button id="btnToggleWireframe" class="btn btn-secondary" style="padding:4px 8px; font-size:10px;">Wireframe</button>
-          <button id="btnToggleContacts" class="btn btn-secondary" style="padding:4px 8px; font-size:10px; color:#34d399;">Contacts [ON]</button>
-          <button id="btnToggleHo3dGhost" class="btn btn-secondary" style="padding:4px 8px; font-size:10px; color:#ef4444; display:none;" title="Afficher/masquer le fantôme de l'estimation brute HO3D v3">🔴 Baseline HO3D (Fantôme)</button>
-        </div>
-
-        <!-- MuJoCo 3D Physics Ribbon -->
-        <div id="physicsSimOverlay">
-          <span style="color:#22d3ee; font-weight:bold;">MuJoCo 3D Forward Dynamics</span>
-          <span>Frame: <strong id="simFrameIndex" style="color:#fff;">0</strong> / <span id="simFrameTotal">30</span></span>
-          <div style="display: flex; gap: 4px;">
-            <button id="btnPauseSimPlayback" class="btn btn-secondary" style="padding:2px 8px; font-size:10px;">Pause</button>
-            <button id="btnReplaySim" class="btn btn-primary" style="padding:2px 8px; font-size:10px;">Replay</button>
-            <button id="btnCloseSimOverlay" class="btn btn-secondary" style="padding:2px 6px; font-size:10px;">&times;</button>
-          </div>
+        <!-- Unified 2D + 3D Layer Controls & Standard Camera Controls -->
+        <div class="canvas-tools" style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer; background:#1e1b4b; border:1px solid #6366f1; border-radius:4px; padding:3px 7px; font-size:10px; font-weight:600; color:#c7d2fe;" title="Toggle MoCap Ground Truth in both 2D video overlay and 3D viewport">
+            <input type="checkbox" id="chk3dMocap" checked style="cursor:pointer; accent-color:#6366f1;">
+            <span>🟣 MoCap GT</span>
+          </label>
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer; background:#064e3b; border:1px solid #059669; border-radius:4px; padding:3px 7px; font-size:10px; font-weight:600; color:#a7f3d0;" title="Toggle Praxis Vision Solver in both 2D video overlay and 3D viewport">
+            <input type="checkbox" id="chk3dSolver" checked style="cursor:pointer; accent-color:#10b981;">
+            <span>🟢 Praxis Solver</span>
+          </label>
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer; background:#1e293b; border:1px solid #38bdf8; border-radius:4px; padding:3px 7px; font-size:10px; font-weight:600; color:#7dd3fc;" title="Toggle 3D CAD workpiece mesh">
+            <input type="checkbox" id="chk3dWorkpiece" checked style="cursor:pointer; accent-color:#38bdf8;">
+            <span>3D Workpiece</span>
+          </label>
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer; background:#1e293b; border:1px solid #475569; border-radius:4px; padding:3px 7px; font-size:10px; font-weight:600; color:#cbd5e1;" title="Toggle live 3D fingertip-to-surface contact markers">
+            <input type="checkbox" id="chk3dContacts" checked style="cursor:pointer; accent-color:#f59e0b;">
+            <span>Contacts</span>
+          </label>
+          <span style="width:1px; height:16px; background:#334155; margin:0 2px;"></span>
+          <button id="btnCameraReset" class="btn btn-secondary" style="padding:3px 8px; font-size:10px;" title="Reset 3D camera (or double-click canvas)">⟲ Reset</button>
         </div>
       </div>
 
-      <!-- Bottom Status -->
-      <div style="height: 28px; background-color: #0b1120; border-top: 1px solid #1e293b; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-family: monospace; color: #94a3b8;">
-        <div>Embodiment: <strong id="statusBarEmbodiment" style="color:#34d399;">Human Biological (27 DoF)</strong></div>
-        <div style="color: #34d399; font-weight: bold;">L_SDF &ge; 0 Enforced (Zero Interpenetration)</div>
+      <!-- Bottom Controls Hint -->
+      <div style="height: 26px; background-color: #0b1120; border-top: 1px solid #1e293b; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-family: monospace; color: #64748b;">
+        <div>3D Controls: Left-Drag = Rotate &nbsp;|&nbsp; Wheel = Zoom &nbsp;|&nbsp; Right-Drag = Pan &nbsp;|&nbsp; Double-Click = Reset</div>
+        <div>MuJoCo: <strong id="hudPhysicsStatus" style="color:#94a3b8;">Idle</strong></div>
       </div>
     </section>
 
@@ -678,22 +641,35 @@
           <button id="btnExecuteSim" class="btn btn-success" style="width: 100%; justify-content: center; padding: 8px;">
             Execute 3D MuJoCo Physics Stepping
           </button>
+
+          <!-- MuJoCo Simulation Playback Controls (Integrated in Right Panel) -->
+          <div id="physicsSimOverlay" style="display:none; position:static; transform:none; margin-top:6px; background:#070b14; border:1px solid #0891b2; border-radius:6px; padding:7px 8px; flex-direction:column; gap:6px; font-size:10.5px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="color:#22d3ee; font-weight:700;">Simulation Playback</span>
+              <span style="font-family:monospace; color:#cbd5e1;">Frame: <strong id="simFrameIndex" style="color:#fff;">0</strong> / <span id="simFrameTotal">30</span></span>
+            </div>
+            <div style="display:flex; gap:5px;">
+              <button id="btnPauseSimPlayback" class="btn btn-secondary" style="flex:1; justify-content:center; padding:4px 8px; font-size:10px;">Pause</button>
+              <button id="btnReplaySim" class="btn btn-primary" style="flex:1; justify-content:center; padding:4px 8px; font-size:10px;">Replay</button>
+              <button id="btnCloseSimOverlay" class="btn btn-secondary" style="padding:4px 8px; font-size:10px;" title="Reset 3D viewport to demonstration trajectory">Stop</button>
+            </div>
+          </div>
         </div>
 
         <div class="card">
           <div class="card-title">Dynamic Telemetry</div>
           <div style="display:flex; flex-direction:column; gap:4px; font-family:monospace; font-size:11px;">
             <div style="display:flex; justify-content:space-between; padding:4px 6px; background:#070b14; border-radius:4px;">
-              <span style="color:#94a3b8;">Status:</span><span id="telemetryStatus" style="color:#34d399; font-weight:bold;">PASS: Stable</span>
+              <span style="color:#94a3b8;">Status:</span><span id="telemetryStatus" style="color:#94a3b8;">Not run</span>
             </div>
             <div style="display:flex; justify-content:space-between; padding:4px 6px; background:#070b14; border-radius:4px;">
-              <span style="color:#94a3b8;">Max Velocity:</span><span id="telemetryVel" style="color:#38bdf8; font-weight:bold;">0.000 m/s</span>
+              <span style="color:#94a3b8;">Max Velocity:</span><span id="telemetryVel" style="color:#94a3b8;">—</span>
             </div>
             <div style="display:flex; justify-content:space-between; padding:4px 6px; background:#070b14; border-radius:4px;">
-              <span style="color:#94a3b8;">Penetration:</span><span id="telemetryPen" style="color:#34d399; font-weight:bold;">0.00 mm</span>
+              <span style="color:#94a3b8;">Penetration:</span><span id="telemetryPen" style="color:#94a3b8;">—</span>
             </div>
             <div style="display:flex; justify-content:space-between; padding:4px 6px; background:#070b14; border-radius:4px;">
-              <span style="color:#94a3b8;">Explosion Check:</span><span id="telemetryExplosion" style="color:#34d399; font-weight:bold;">0 (Stable)</span>
+              <span style="color:#94a3b8;">Explosion Check:</span><span id="telemetryExplosion" style="color:#94a3b8;">—</span>
             </div>
           </div>
         </div>
@@ -702,6 +678,19 @@
       <!-- Tab 2: Robots -->
       <div id="panelRobots" class="tab-panel custom-scroll" style="display:none;">
         <div class="card">
+          <div style="display:flex; flex-direction:column; gap:4px; margin-bottom:4px;">
+            <label for="robotSelect" style="font-size:10px; font-weight:700; color:#94a3b8; text-transform:uppercase;">Target Robot Hand:</label>
+            <select id="robotSelect" style="width:100%; background:#070b14; border:1px solid #334155; border-radius:4px; padding:4px 6px; font-size:11px; color:#34d399;">
+              <option value="human">Human Biological Hand (27 DoF)</option>
+              <option value="unitree_h1">Unitree H1 (Inspire DexHand 6 DoF)</option>
+              <option value="tesla_optimus">Tesla Optimus (Optimus Hand Gen-2 11 DoF)</option>
+              <option value="aloha_viperx">ALOHA (Trossen ViperX Gripper)</option>
+              <option value="franka_panda">Franka Emika Panda (7 DoF Parallel)</option>
+            </select>
+            <div style="font-size:9px; color:#34d399; line-height:1.3;">
+              Live 3D kinematic retargeting active in viewport (5-finger dexterous hands &amp; 2-jaw parallel grippers).
+            </div>
+          </div>
           <div class="card-title">
             <span id="robotNameTitle" style="color:#34d399;">Unitree H1</span>
             <span id="robotDofBadge" style="font-size:9px; background:#064e3b; color:#34d399; padding:2px 6px; border-radius:4px; font-family:monospace;">6 DoF</span>
@@ -736,32 +725,126 @@
         </div>
       </div>
 
-      <!-- Tab 3: Dataset -->
+      <!-- Tab 3: Mass LeRobot Dataset Export -->
       <div id="panelDataset" class="tab-panel custom-scroll" style="display:none;">
         <div class="card">
-          <div class="card-title">Hugging Face LeRobot</div>
-          <div class="card-desc">Standardized demonstration format for foundation imitation training.</div>
-          <div style="display:flex; flex-direction:column; gap:4px; font-family:monospace; font-size:10px;">
+          <div class="card-title">
+            <span>Hugging Face LeRobot Mass Export</span>
+            <span style="font-size:9px; background:#1e3a8a; color:#93c5fd; padding:2px 6px; border-radius:4px; font-family:monospace;">Parquet v2</span>
+          </div>
+          <div class="card-desc">
+            Batch-exports all processed demonstrations into a unified LeRobot training dataset (70-dim state, 63-dim action, train/test split) ready for ACT, Diffusion Policy, or Pi-0 training.
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-family:monospace; font-size:10px;">
             <div style="background:#070b14; padding:6px; border-radius:4px;">
-              <div style="color:#64748b;">PARQUET TABLE:</div>
-              <a id="linkParquet" href="#" target="_blank" style="color:#38bdf8; word-break:break-all;">metadata.parquet</a>
+              <div style="color:#64748b;">EPISODES</div>
+              <div id="lerobotEpisodesVal" style="color:#38bdf8; font-weight:bold;">—</div>
             </div>
             <div style="background:#070b14; padding:6px; border-radius:4px;">
-              <div style="color:#64748b;">COLLISION OBJ:</div>
-              <a id="linkObj" href="#" target="_blank" style="color:#38bdf8; word-break:break-all;">scene_3d.obj</a>
+              <div style="color:#64748b;">TOTAL FRAMES</div>
+              <div id="lerobotFramesVal" style="color:#34d399; font-weight:bold;">—</div>
             </div>
             <div style="background:#070b14; padding:6px; border-radius:4px;">
-              <div style="color:#64748b;">MUJOCO XML:</div>
-              <a id="linkXml" href="#" target="_blank" style="color:#38bdf8; word-break:break-all;">scene.xml</a>
+              <div style="color:#64748b;">TRAIN / TEST</div>
+              <div id="lerobotSplitVal" style="color:#f1f5f9; font-weight:bold;">—</div>
+            </div>
+            <div style="background:#070b14; padding:6px; border-radius:4px;">
+              <div style="color:#64748b;">DATASET SIZE</div>
+              <div id="lerobotSizeVal" style="color:#fbbf24; font-weight:bold;">—</div>
             </div>
           </div>
-          <a id="btnDownloadParquet" href="#" download class="btn btn-primary" style="justify-content:center; text-decoration:none;">
-            Download Parquet Table
-          </a>
+
+          <button id="btnBatchExportLeRobot" class="btn btn-success" style="width:100%; justify-content:center; padding:8px; margin-top:4px;">
+            Export All Clips (LeRobot Parquet)
+          </button>
+          <div id="lerobotExportStatus" style="font-size:9.5px; font-family:monospace; color:#94a3b8; min-height:14px;"></div>
+
+          <div style="display:flex; flex-direction:column; gap:4px; font-family:monospace; font-size:10px; border-top:1px solid #1e293b; padding-top:6px;">
+            <div style="background:#070b14; padding:6px; border-radius:4px;">
+              <div style="color:#64748b;">BATCH FRAMES PARQUET:</div>
+              <a id="linkBatchFrames" href="/data/processed/lerobot_dexycb_dataset/frames.parquet" download style="color:#38bdf8; word-break:break-all;">frames.parquet</a>
+            </div>
+            <div style="background:#070b14; padding:6px; border-radius:4px;">
+              <div style="color:#64748b;">EPISODES INDEX:</div>
+              <a id="linkBatchEpisodes" href="/data/processed/lerobot_dexycb_dataset/episodes.parquet" download style="color:#38bdf8; word-break:break-all;">episodes.parquet</a>
+            </div>
+            <div style="background:#070b14; padding:6px; border-radius:4px;">
+              <div style="color:#64748b;">DATASET SCHEMA:</div>
+              <a id="linkBatchInfo" href="/data/processed/lerobot_dexycb_dataset/info.json" target="_blank" style="color:#38bdf8; word-break:break-all;">info.json</a>
+            </div>
+            <div style="background:#070b14; padding:6px; border-radius:4px;">
+              <div style="color:#64748b;">ACTIVE CLIP CAD OBJ:</div>
+              <a id="linkObj" href="#" target="_blank" style="color:#94a3b8; word-break:break-all;">scene_3d.obj</a>
+              <a id="linkParquet" href="#" style="display:none;"></a>
+              <a id="linkXml" href="#" style="display:none;"></a>
+              <a id="btnDownloadParquet" href="#" style="display:none;"></a>
+            </div>
+          </div>
         </div>
       </div>
     </section>
   </main>
+
+  <!-- ================= MODAL HELP & ABOUT (100% ENGLISH) ================= -->
+  <div id="helpModal" class="modal-backdrop" style="display:none;">
+    <div class="modal-box" style="width:680px; max-width:92vw; max-height:86vh; overflow-y:auto;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+        <span style="font-size:14px; font-weight:800; color:#38bdf8;">PRAXIS STUDIO — Architecture, Sources &amp; Verified Results</span>
+        <button id="btnCloseHelpModal" style="background:none; border:none; color:#94a3b8; font-size:18px; cursor:pointer;">&times;</button>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:10px; font-size:11.5px; color:#cbd5e1; line-height:1.5;">
+        <div style="background:#070b14; border:1px solid #1e293b; border-radius:6px; padding:10px;">
+          <div style="color:#38bdf8; font-weight:700; margin-bottom:4px;">1. What is Praxis?</div>
+          Praxis is an automated <strong>Video-to-Physical-Digital-Twin (V2PDT)</strong> engine that converts monocular RGB hand-object manipulation videos into collision-free, contact-certified 3D trajectories and <strong>Hugging Face LeRobot</strong> training datasets for humanoid robots (Unitree H1, Tesla Optimus, Franka Panda, ALOHA ViperX).
+        </div>
+
+        <div style="background:#070b14; border:1px solid #1e293b; border-radius:6px; padding:10px;">
+          <div style="color:#34d399; font-weight:700; margin-bottom:4px;">2. How the Pipeline Works (End-to-End)</div>
+          <ol style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:3px;">
+            <li><strong>Video Ingestion &amp; Auto-Slicing</strong>: Detects shot cuts (0-cut invariant) and extracts continuous H.264 manipulation clips.</li>
+            <li><strong>Blind Monocular 2D&rarr;3D Vision Solver</strong>: Extracts 21-joint hand landmarks via MediaPipe (bimanual LH + RH) and lifts them to metric 3D camera coordinates (mm) using a MoCap-supervised 7-frame <code>TemporalHandLifterNet</code>.</li>
+            <li><strong>Live SDF Contact Barrier</strong>: Projects any penetrating hand joint strictly outside the workpiece surface (<code>SDF &ge; 0.5 mm</code>, zero interpenetration).</li>
+            <li><strong>MuJoCo 3.x Forward Dynamics &amp; Yield Filter</strong>: Verifies physical stability under gravity/friction and automatically rejects infeasible clips (<code>CameraStability &times; PenetrationConstraint &times; URDFFeasibility</code>).</li>
+            <li><strong>Robot Retargeting &amp; Mass LeRobot Export</strong>: Retargets 21-joint hand trajectories live onto 5-finger dexterous hands &amp; 2-jaw parallel grippers, and batch-exports unified Parquet tables (<code>frames.parquet</code>, <code>episodes.parquet</code>, <code>info.json</code>).</li>
+          </ol>
+        </div>
+
+        <div style="background:#070b14; border:1px solid #1e293b; border-radius:6px; padding:10px;">
+          <div style="color:#a78bfa; font-weight:700; margin-bottom:4px;">3. Data Sources &amp; Ground Truth</div>
+          <ul style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:3px;">
+            <li><strong>DexYCB Multi-View Benchmark (NVIDIA / UW)</strong>: 2,936 calibrated monocular sequences across 4 human subjects &times; 8 RealSense cameras &times; 20 official centered YCB CAD objects (<code>90,393</code> MediaPipe+MoCap frames).</li>
+            <li><strong>In-the-Wild YouTube Demonstrations</strong>: Automated ingestion, focal estimation, bimanual tracking, and 6-DoF workpiece tracking via <code>scripts/run_youtube_e2e_pipeline.py</code>.</li>
+          </ul>
+        </div>
+
+        <div style="background:#070b14; border:1px solid #1e293b; border-radius:6px; padding:10px;">
+          <div style="color:#fbbf24; font-weight:700; margin-bottom:4px;">4. Verified Results &amp; Statistics (Strict Unseen Test Set)</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-family:monospace; font-size:10.5px;">
+            <div style="background:#0f172a; padding:6px; border-radius:4px;">Untrained Baseline: <strong style="color:#ef4444;">191.3 mm Abs</strong></div>
+            <div style="background:#0f172a; padding:6px; border-radius:4px;">Trained Solver (235 seqs): <strong style="color:#34d399;">36.4 mm Abs / 17.9 mm Rel</strong></div>
+            <div style="background:#0f172a; padding:6px; border-radius:4px;">10&times; LeRobot Dataset: <strong style="color:#38bdf8;">2,936 episodes / 90,393 frames</strong></div>
+            <div style="background:#0f172a; padding:6px; border-radius:4px;">SDF Barrier Guarantee: <strong style="color:#34d399;">0.00 mm Penetration</strong></div>
+          </div>
+          <div style="margin-top:5px; font-size:10px; color:#94a3b8;">
+            Full scaling curves, error histograms, and per-object tables are published in <code>docs/BENCHMARK.md</code>.
+          </div>
+        </div>
+
+        <div style="background:#070b14; border:1px solid #1e293b; border-radius:6px; padding:10px;">
+          <div style="color:#e2e8f0; font-weight:700; margin-bottom:4px;">5. Studio Controls</div>
+          <strong>3D Viewport</strong>: Left-Drag = Rotate (default) &nbsp;|&nbsp; Scroll Wheel = Zoom &nbsp;|&nbsp; Right-Drag = Pan &nbsp;|&nbsp; Double-Click = Reset Camera.<br>
+          <strong>Playback</strong>: Space = Play/Pause &nbsp;|&nbsp; <code>-1f / +1f</code> = Single-frame step &nbsp;|&nbsp; <code>&times;1/10</code> = Slow-motion inspection.<br>
+          <strong>Unified Layers</strong>: Checkboxes in the 3D toolbar toggle <strong>MoCap GT</strong> and <strong>Praxis Solver</strong> simultaneously across both the 2D video overlay and 3D viewport.
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; margin-top:4px;">
+        <button id="btnCloseHelpModalFooter" class="btn btn-primary">Close</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ================= MODAL INGEST ================= -->
   <div id="ingestModal" class="modal-backdrop">
@@ -833,6 +916,7 @@
     let sceneGroup = null;
     let skeletonGroup = null;
     let contactMarkersGroup = null;
+    let gridHelper = null;
     let toolMesh = null;
     let workpieceMesh = null;
     let currentTrajectory = null;
@@ -840,11 +924,13 @@
     let needsRender = true;
     function requestRender() { needsRender = true; }
 
-    // 1:1 Video-to-3D Superposition & Overlay State
-    let videoOverlayEnabled = true;
+    // Dual-Track Overlay & 3D Rig State (MoCap Ground-Truth vs Praxis Vision Solver)
+    let showMocapOverlay = true;
+    let showSolverOverlay = true;
     let videoOverlayOpacity = 0.90;
-    let videoBackdropEnabled = false;
-    let videoBackdropTexture = null;
+    let showMocap3D = true;
+    let showSolver3D = true;
+    let showWorkpiece3D = true;
 
     // MuJoCo Simulation State
     let simTrajectoryData = null;
@@ -880,14 +966,32 @@
         if (e.stopPropagation) e.stopPropagation();
       }
       if (!camera || !controls) return;
-      if (currentClip && currentClip.id && currentClip.id.startsWith('sim_')) {
+      if (currentClip && currentClip.id && currentClip.id.startsWith('dexycb_')) {
+        if (currentTrajectory && currentTrajectory.camera_pos && currentTrajectory.camera_lookat) {
+          const cp = currentTrajectory.camera_pos;
+          const cl = currentTrajectory.camera_lookat;
+          camera.position.set(cp[0], cp[1], cp[2]);
+          controls.target.set(cl[0], cl[1], cl[2]);
+          camera.fov = currentTrajectory.camera_fov || 42.6;
+          camera.updateProjectionMatrix();
+        } else {
+          camera.position.set(114.59, 208.66, 926.11);
+          controls.target.set(0, 0, 0);
+          camera.fov = 42.6;
+          camera.updateProjectionMatrix();
+        }
+      } else if (currentClip && currentClip.id && currentClip.id.startsWith('sim_')) {
         // Match calibrated synthetic camera: Three.js (x, z_up, y_depth)
         camera.position.set(0, 130, 380);
         controls.target.set(10, 55, 0);
+        camera.fov = 42.0;
+        camera.updateProjectionMatrix();
       } else {
         const camDist = (currentTrajectory && currentTrajectory.camera_distance_mm) ? currentTrajectory.camera_distance_mm : 315;
         camera.position.set(0, 0, camDist);
         controls.target.set(0, 0, 0);
+        camera.fov = 42.0;
+        camera.updateProjectionMatrix();
       }
       controls.update();
       if (renderer && scene) renderer.render(scene, camera);
@@ -903,7 +1007,7 @@
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x060913);
 
-      camera = new THREE.PerspectiveCamera(42, w / h, 0.5, 1000);
+      camera = new THREE.PerspectiveCamera(42.6, w / h, 1.0, 5000);
       camera.position.set(0, 0, 315);
 
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
@@ -911,12 +1015,25 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       container.appendChild(renderer.domElement);
 
-      // Instantaneous 1:1 camera manipulation (ZERO lag, no damping inertia)
+      // Standard CAD/3D mouse controls: Left=Rotate, Middle/Wheel=Zoom, Right=Flat Pan
       controls = new THREE.OrbitControls(camera, renderer.domElement);
       controls.target.set(0, 0, 0);
       controls.enableDamping = false;
-      controls.maxDistance = 550;
-      controls.minDistance = 30;
+      controls.enableRotate = true;
+      controls.enableZoom = true;
+      controls.enablePan = true;
+      controls.screenSpacePanning = true;
+      controls.zoomSpeed = 1.25;
+      controls.panSpeed = 1.0;
+      controls.maxDistance = 3000;
+      controls.minDistance = 60;
+      if (THREE.MOUSE) {
+        controls.mouseButtons = {
+          LEFT: THREE.MOUSE.ROTATE,
+          MIDDLE: THREE.MOUSE.DOLLY,
+          RIGHT: THREE.MOUSE.PAN
+        };
+      }
       controls.update();
       controls.addEventListener('change', () => { renderer.render(scene, camera); });
 
@@ -946,9 +1063,9 @@
       dirLight2.position.set(-110, 80, -120);
       scene.add(dirLight2);
 
-      const grid = new THREE.GridHelper(280, 28, 0x1e293b, 0x0f172a);
-      grid.position.y = -32;
-      scene.add(grid);
+      gridHelper = new THREE.GridHelper(280, 28, 0x1e293b, 0x0f172a);
+      gridHelper.position.y = -32;
+      scene.add(gridHelper);
 
       sceneGroup = new THREE.Group();
       scene.add(sceneGroup);
@@ -1001,55 +1118,65 @@
     // Plus 4 derived Carpal-Metacarpal (CMC) arch nodes: 21: CMC_Index, 22: CMC_Middle, 23: CMC_Ring, 24: CMC_Pinky
     // Plus 1 derived Forearm cuff node: 25
     const HAND_SEGMENTS_SPEC = [
-      // Forearm cuff to Radiocarpal Wrist
+      // Forearm cuff (25) to Radiocarpal Wrist (0)
       { a: 25, b: 0, rSkin: 11.5, rBone: 4.2, type: 'carpus' },
-      // Carpal Arch (Radiocarpal 0 to 5 CMC bases)
-      { a: 0, b: 17, rSkin: 5.5, rBone: 2.1, type: 'carpus' },
-      { a: 0, b: 21, rSkin: 5.5, rBone: 2.1, type: 'carpus' },
-      { a: 0, b: 22, rSkin: 5.6, rBone: 2.2, type: 'carpus' },
-      { a: 0, b: 23, rSkin: 5.4, rBone: 2.1, type: 'carpus' },
-      { a: 0, b: 24, rSkin: 5.2, rBone: 2.0, type: 'carpus' },
+
+      // Carpal Arch: Wrist (0) to 5 Metacarpal Bases (1, 21, 22, 23, 24)
+      { a: 0, b: 1,  rSkin: 5.8, rBone: 2.3, type: 'carpus' }, // to Thumb CMC (1)
+      { a: 0, b: 21, rSkin: 5.5, rBone: 2.1, type: 'carpus' }, // to Index CMC (21)
+      { a: 0, b: 22, rSkin: 5.6, rBone: 2.2, type: 'carpus' }, // to Middle CMC (22)
+      { a: 0, b: 23, rSkin: 5.4, rBone: 2.1, type: 'carpus' }, // to Ring CMC (23)
+      { a: 0, b: 24, rSkin: 5.2, rBone: 2.0, type: 'carpus' }, // to Pinky CMC (24)
+
       // Transverse Carpal Tunnel Arch
-      { a: 17, b: 21, rSkin: 5.0, rBone: 1.8, type: 'carpus' },
+      { a: 1,  b: 21, rSkin: 5.2, rBone: 1.8, type: 'carpus' },
       { a: 21, b: 22, rSkin: 5.0, rBone: 1.8, type: 'carpus' },
       { a: 22, b: 23, rSkin: 5.0, rBone: 1.8, type: 'carpus' },
       { a: 23, b: 24, rSkin: 4.8, rBone: 1.8, type: 'carpus' },
+
       // 5 Articulated Metacarpals (CMC to MCP Knuckles)
-      { a: 17, b: 18, rSkin: 6.4, rBone: 2.4, type: 'metacarpal' }, // 1st Metacarpal + Thenar
-      { a: 21, b: 1,  rSkin: 5.4, rBone: 2.2, type: 'metacarpal' }, // 2nd Metacarpal
-      { a: 22, b: 5,  rSkin: 5.6, rBone: 2.3, type: 'metacarpal' }, // 3rd Metacarpal
-      { a: 23, b: 9,  rSkin: 5.3, rBone: 2.1, type: 'metacarpal' }, // 4th Metacarpal
-      { a: 24, b: 13, rSkin: 4.9, rBone: 1.9, type: 'metacarpal' }, // 5th Metacarpal
-      // Distal Transverse Metacarpal Arch (Knuckle Bridge)
-      { a: 1,  b: 5,  rSkin: 5.0, rBone: 1.7, type: 'metacarpal' },
-      { a: 5,  b: 9,  rSkin: 5.0, rBone: 1.7, type: 'metacarpal' },
-      { a: 9,  b: 13, rSkin: 4.8, rBone: 1.6, type: 'metacarpal' },
-      // Muscular Thenar Web (1st Metacarpal to 2nd Metacarpal)
-      { a: 18, b: 21, rSkin: 5.8, rBone: 0.0, type: 'web' },
-      // Thumb Phalanges (Proximal & Distal)
-      { a: 18, b: 19, rSkin: 5.5, rBone: 2.2, type: 'phalanx' },
-      { a: 19, b: 20, rSkin: 4.7, rBone: 1.9, type: 'tip' },
-      // Index Phalanges (Proximal, Middle, Distal)
-      { a: 1,  b: 2,  rSkin: 5.1, rBone: 2.1, type: 'phalanx' },
-      { a: 2,  b: 3,  rSkin: 4.5, rBone: 1.8, type: 'phalanx' },
-      { a: 3,  b: 4,  rSkin: 3.9, rBone: 1.5, type: 'tip' },
-      // Middle Phalanges
-      { a: 5,  b: 6,  rSkin: 5.3, rBone: 2.2, type: 'phalanx' },
-      { a: 6,  b: 7,  rSkin: 4.7, rBone: 1.9, type: 'phalanx' },
-      { a: 7,  b: 8,  rSkin: 4.0, rBone: 1.6, type: 'tip' },
-      // Ring Phalanges
-      { a: 9,  b: 10, rSkin: 5.0, rBone: 2.0, type: 'phalanx' },
-      { a: 10, b: 11, rSkin: 4.4, rBone: 1.8, type: 'phalanx' },
-      { a: 11, b: 12, rSkin: 3.8, rBone: 1.5, type: 'tip' },
-      // Pinky Phalanges
-      { a: 13, b: 14, rSkin: 4.4, rBone: 1.8, type: 'phalanx' },
-      { a: 14, b: 15, rSkin: 3.9, rBone: 1.5, type: 'phalanx' },
-      { a: 15, b: 16, rSkin: 3.4, rBone: 1.3, type: 'tip' }
+      { a: 1,  b: 2,  rSkin: 6.2, rBone: 2.4, type: 'metacarpal' }, // Thumb Metacarpal (CMC 1 -> MCP 2)
+      { a: 21, b: 5,  rSkin: 5.5, rBone: 2.2, type: 'metacarpal' }, // Index Metacarpal (CMC 21 -> MCP 5)
+      { a: 22, b: 9,  rSkin: 5.6, rBone: 2.3, type: 'metacarpal' }, // Middle Metacarpal (CMC 22 -> MCP 9)
+      { a: 23, b: 13, rSkin: 5.3, rBone: 2.1, type: 'metacarpal' }, // Ring Metacarpal (CMC 23 -> MCP 13)
+      { a: 24, b: 17, rSkin: 4.9, rBone: 1.9, type: 'metacarpal' }, // Pinky Metacarpal (CMC 24 -> MCP 17)
+
+      // Transverse Metacarpal Arch (Knuckle Bridges across palm)
+      { a: 2,  b: 5,  rSkin: 5.8, rBone: 0.0, type: 'web' },        // Muscular Thenar Web (Thumb MCP 2 -> Index MCP 5)
+      { a: 5,  b: 9,  rSkin: 5.0, rBone: 1.7, type: 'metacarpal' }, // Index MCP 5 -> Middle MCP 9
+      { a: 9,  b: 13, rSkin: 4.8, rBone: 1.6, type: 'metacarpal' }, // Middle MCP 9 -> Ring MCP 13
+      { a: 13, b: 17, rSkin: 4.6, rBone: 1.5, type: 'metacarpal' }, // Ring MCP 13 -> Pinky MCP 17
+
+      // Thumb Phalanges (MCP 2 -> IP 3 -> Tip 4)
+      { a: 2,  b: 3,  rSkin: 5.4, rBone: 2.2, type: 'phalanx' },
+      { a: 3,  b: 4,  rSkin: 4.6, rBone: 1.9, type: 'tip' },
+
+      // Index Phalanges (MCP 5 -> PIP 6 -> DIP 7 -> Tip 8)
+      { a: 5,  b: 6,  rSkin: 5.2, rBone: 2.1, type: 'phalanx' },
+      { a: 6,  b: 7,  rSkin: 4.6, rBone: 1.8, type: 'phalanx' },
+      { a: 7,  b: 8,  rSkin: 4.0, rBone: 1.5, type: 'tip' },
+
+      // Middle Phalanges (MCP 9 -> PIP 10 -> DIP 11 -> Tip 12)
+      { a: 9,  b: 10, rSkin: 5.3, rBone: 2.2, type: 'phalanx' },
+      { a: 10, b: 11, rSkin: 4.7, rBone: 1.9, type: 'phalanx' },
+      { a: 11, b: 12, rSkin: 4.0, rBone: 1.6, type: 'tip' },
+
+      // Ring Phalanges (MCP 13 -> PIP 14 -> DIP 15 -> Tip 16)
+      { a: 13, b: 14, rSkin: 4.9, rBone: 2.0, type: 'phalanx' },
+      { a: 14, b: 15, rSkin: 4.4, rBone: 1.8, type: 'phalanx' },
+      { a: 15, b: 16, rSkin: 3.8, rBone: 1.5, type: 'tip' },
+
+      // Pinky Phalanges (MCP 17 -> PIP 18 -> DIP 19 -> Tip 20)
+      { a: 17, b: 18, rSkin: 4.4, rBone: 1.8, type: 'phalanx' },
+      { a: 18, b: 19, rSkin: 3.9, rBone: 1.5, type: 'phalanx' },
+      { a: 19, b: 20, rSkin: 3.4, rBone: 1.3, type: 'tip' }
     ];
 
     let lhHandRig = null;
     let rhHandRig = null;
     let ho3dGhostRig = null;
+    let robotHandGroup = null;
+    let robotHandBuiltFor = null;
     let showHo3dGhost = false;
     let dynamicWorkpieceGroup = null;
     let dynamicToolGroup = null;
@@ -1064,10 +1191,10 @@
       const unitSphereGeo = new THREE.SphereGeometry(1, 12, 10);
 
       const skinMat = isGhost ? new THREE.MeshBasicMaterial({
-        color: 0xef4444,
+        color: 0x8b5cf6, // MoCap Purple
         wireframe: true,
         transparent: true,
-        opacity: 0.55
+        opacity: 0.65
       }) : new THREE.MeshPhongMaterial({
         color: isLeft ? 0xdca082 : 0xe2a88b,
         specular: 0x475569,
@@ -1085,7 +1212,7 @@
         depthWrite: !showSkeleton
       });
       const boneMat = isGhost ? new THREE.MeshBasicMaterial({
-        color: 0xf87171,
+        color: 0xa78bfa, // MoCap Lavender
         wireframe: true
       }) : new THREE.MeshPhongMaterial({
         color: 0xf8fafc,
@@ -1093,7 +1220,7 @@
         shininess: 50
       });
       const jointMat = isGhost ? new THREE.MeshBasicMaterial({
-        color: 0xb91c1c
+        color: 0x6366f1 // MoCap Indigo
       }) : new THREE.MeshPhongMaterial({
         color: isLeft ? 0x10b981 : 0x0ea5e9,
         specular: 0xffffff,
@@ -1146,12 +1273,211 @@
       ho3dGhostRig.boneGroup.visible = false;
     }
 
+    function buildRobotHandMesh(robotId) {
+      if (robotHandGroup) {
+        sceneGroup.remove(robotHandGroup);
+        robotHandGroup = null;
+      }
+      robotHandBuiltFor = robotId;
+      if (!robotId || robotId === 'human') return;
+
+      const grp = new THREE.Group();
+      const isParallel = (robotId === 'franka_panda' || robotId === 'aloha_viperx');
+
+      if (isParallel) {
+        // Real 2-Finger Parallel Jaw Gripper (Franka Emika Panda / ALOHA ViperX)
+        const isFranka = (robotId === 'franka_panda');
+        const bodyMat = new THREE.MeshPhongMaterial({
+          color: isFranka ? 0xe2e8f0 : 0x1e293b,
+          specular: 0xffffff,
+          shininess: isFranka ? 75 : 45
+        });
+        const accentMat = new THREE.MeshPhongMaterial({
+          color: isFranka ? 0x334155 : 0x0ea5e9,
+          specular: 0x94a3b8,
+          shininess: 60
+        });
+        const jawMat = new THREE.MeshPhongMaterial({
+          color: isFranka ? 0x94a3b8 : 0x334155,
+          specular: 0xffffff,
+          shininess: 85
+        });
+        const padMat = new THREE.MeshPhongMaterial({
+          color: isFranka ? 0x0f172a : 0xf59e0b,
+          specular: 0x334155,
+          shininess: 20
+        });
+
+        // Wrist flange & actuator housing
+        const flange = new THREE.Mesh(new THREE.CylinderGeometry(isFranka ? 22 : 16, isFranka ? 24 : 18, 18, 20), accentMat);
+        flange.position.set(0, -14, 0);
+        grp.add(flange);
+
+        const housingW = isFranka ? 76 : 58;
+        const housingH = isFranka ? 34 : 26;
+        const housingD = isFranka ? 34 : 28;
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(housingW, housingH, housingD), bodyMat);
+        housing.position.set(0, 12, 0);
+        grp.add(housing);
+
+        // Rail bar
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(housingW - 6, 6, 10), accentMat);
+        rail.position.set(0, 31, 0);
+        grp.add(rail);
+
+        // Left & right sliding parallel jaws (driven live by pinch aperture)
+        const jawH = isFranka ? 52 : 44;
+        const jawLeft = new THREE.Group();
+        const jlBar = new THREE.Mesh(new THREE.BoxGeometry(9, jawH, 16), jawMat);
+        jlBar.position.set(0, jawH * 0.5, 0);
+        const jlPad = new THREE.Mesh(new THREE.BoxGeometry(4, 22, 17), padMat);
+        jlPad.position.set(5.5, jawH - 12, 0);
+        jawLeft.add(jlBar, jlPad);
+        jawLeft.position.set(-22, 32, 0);
+
+        const jawRight = new THREE.Group();
+        const jrBar = new THREE.Mesh(new THREE.BoxGeometry(9, jawH, 16), jawMat);
+        jrBar.position.set(0, jawH * 0.5, 0);
+        const jrPad = new THREE.Mesh(new THREE.BoxGeometry(4, 22, 17), padMat);
+        jrPad.position.set(-5.5, jawH - 12, 0);
+        jawRight.add(jrBar, jrPad);
+        jawRight.position.set(22, 32, 0);
+
+        grp.add(jawLeft, jawRight);
+        grp.userData = { type: 'parallel', jawLeft, jawRight, maxHalfSpan: isFranka ? 40 : 32 };
+      } else {
+        // Real 5-Finger Articulated Dexterous Robot Hand (Unitree H1 Inspire DexHand / Tesla Optimus Gen-2)
+        const isOptimus = (robotId === 'tesla_optimus');
+        const chassisMat = new THREE.MeshPhongMaterial({
+          color: isOptimus ? 0xf1f5f9 : 0x1e293b,
+          specular: 0xffffff,
+          shininess: isOptimus ? 85 : 55
+        });
+        const servoMat = new THREE.MeshPhongMaterial({
+          color: isOptimus ? 0x334155 : 0x64748b,
+          specular: 0xe2e8f0,
+          shininess: 80
+        });
+        const padMat = new THREE.MeshPhongMaterial({
+          color: isOptimus ? 0xf59e0b : 0x06b6d4,
+          specular: 0xffffff,
+          shininess: 65
+        });
+
+        // Sculpted mechanical palm chassis (oriented live from Wrist + MCP frame)
+        const palmGroup = new THREE.Group();
+        const palmBox = new THREE.Mesh(new THREE.BoxGeometry(isOptimus ? 72 : 68, isOptimus ? 78 : 74, 20), chassisMat);
+        palmBox.position.set(0, 38, 0);
+        const wristCuff = new THREE.Mesh(new THREE.CylinderGeometry(20, 22, 24, 16), servoMat);
+        wristCuff.position.set(0, -10, 0);
+        palmGroup.add(palmBox, wristCuff);
+        grp.add(palmGroup);
+
+        // Articulated robotic phalanx links (boxes) + servo barrel joints (cylinders)
+        const unitLinkGeo = new THREE.BoxGeometry(1, 1, 1);
+        const unitServoGeo = new THREE.CylinderGeometry(1, 1, 1, 12);
+        const fingerChains = [
+          [1, 2], [2, 3], [3, 4],
+          [5, 6], [6, 7], [7, 8],
+          [9, 10], [10, 11], [11, 12],
+          [13, 14], [14, 15], [15, 16],
+          [17, 18], [18, 19], [19, 20]
+        ];
+        const links = [];
+        fingerChains.forEach(([a, b]) => {
+          const isTip = (b === 4 || b === 8 || b === 12 || b === 16 || b === 20);
+          const mesh = new THREE.Mesh(unitLinkGeo, isTip ? padMat : chassisMat);
+          grp.add(mesh);
+          links.push({ a, b, mesh, w: isTip ? 9.5 : 11.0, d: isTip ? 8.5 : 10.0 });
+        });
+        const servos = [];
+        [2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 17, 18, 19].forEach(idx => {
+          const sMesh = new THREE.Mesh(unitServoGeo, servoMat);
+          sMesh.scale.set(5.8, 11.5, 5.8);
+          grp.add(sMesh);
+          servos.push({ idx, mesh: sMesh });
+        });
+        grp.userData = { type: 'dexterous', palmGroup, links, servos };
+      }
+
+      sceneGroup.add(grp);
+      robotHandGroup = grp;
+    }
+
+    const _rhWrist = new THREE.Vector3();
+    const _rhY = new THREE.Vector3();
+    const _rhX = new THREE.Vector3();
+    const _rhZ = new THREE.Vector3();
+    const _rhMat = new THREE.Matrix4();
+    const _rhMid = new THREE.Vector3();
+    const _rhDir = new THREE.Vector3();
+    const _rhUp = new THREE.Vector3(0, 1, 0);
+
+    function updateRobotHandRetargeting(rig) {
+      if (!currentRobot || currentRobot === 'human') {
+        if (robotHandGroup) robotHandGroup.visible = false;
+        return;
+      }
+      if (robotHandBuiltFor !== currentRobot || !robotHandGroup) {
+        buildRobotHandMesh(currentRobot);
+      }
+      if (!robotHandGroup || !rig || !rig.nodes) return;
+
+      const isActive = showSolver3D && rig.nodes[0].lengthSq() > 0;
+      robotHandGroup.visible = isActive;
+      if (!isActive) return;
+
+      const nodes = rig.nodes;
+      // Hide human skin mesh while robot embodiment is active
+      rig.skinGroup.visible = false;
+
+      // Compute hand anatomical frame at Wrist (0) -> Middle MCP (9) and Index (5) -> Pinky (17)
+      _rhWrist.copy(nodes[0]);
+      _rhY.subVectors(nodes[9], nodes[0]).normalize();
+      _rhX.subVectors(nodes[5], nodes[17]).normalize();
+      _rhZ.crossVectors(_rhX, _rhY).normalize();
+      _rhX.crossVectors(_rhY, _rhZ).normalize();
+      _rhMat.makeBasis(_rhX, _rhY, _rhZ);
+
+      const ud = robotHandGroup.userData;
+      if (ud.type === 'parallel') {
+        // Place parallel gripper aligned with wrist frame, jaws closing on live thumb-index aperture
+        robotHandGroup.position.copy(_rhWrist);
+        robotHandGroup.quaternion.setFromRotationMatrix(_rhMat);
+        const pinchDist = nodes[4].distanceTo(nodes[8]);
+        const halfSpan = Math.max(4.5, Math.min(ud.maxHalfSpan, pinchDist * 0.5));
+        ud.jawLeft.position.x = -halfSpan;
+        ud.jawRight.position.x = halfSpan;
+      } else if (ud.type === 'dexterous') {
+        robotHandGroup.position.set(0, 0, 0);
+        robotHandGroup.quaternion.identity();
+        ud.palmGroup.position.copy(_rhWrist);
+        ud.palmGroup.quaternion.setFromRotationMatrix(_rhMat);
+
+        ud.links.forEach(item => {
+          const pA = nodes[item.a];
+          const pB = nodes[item.b];
+          _rhDir.subVectors(pB, pA);
+          const len = Math.max(2.0, _rhDir.length());
+          _rhMid.addVectors(pA, pB).multiplyScalar(0.5);
+          item.mesh.position.copy(_rhMid);
+          item.mesh.scale.set(item.w, len, item.d);
+          item.mesh.quaternion.setFromUnitVectors(_rhUp, _rhDir.normalize());
+        });
+        ud.servos.forEach(s => {
+          s.mesh.position.copy(nodes[s.idx]);
+          s.mesh.quaternion.setFromRotationMatrix(_rhMat);
+          s.mesh.rotateZ(Math.PI / 2);
+        });
+      }
+    }
+
     function updateHandRigAppearance(rig) {
       if (!rig) return;
       const isRobot = currentRobot !== 'human';
-      rig.skinMat.color.setHex(isRobot ? (rig.isLeft ? 0x334155 : 0x475569) : (rig.isLeft ? 0xdca082 : 0xe2a88b));
-      rig.tipMat.color.setHex(isRobot ? 0x06b6d4 : 0xebb49a);
-      rig.skinMat.shininess = isRobot ? 65 : 18;
+      rig.skinMat.color.setHex(rig.isLeft ? 0xdca082 : 0xe2a88b);
+      rig.tipMat.color.setHex(0xebb49a);
+      rig.skinMat.shininess = 18;
       rig.skinMat.transparent = showSkeleton;
       rig.skinMat.opacity = showSkeleton ? 0.42 : 1.0;
       rig.skinMat.depthWrite = !showSkeleton;
@@ -1160,6 +1486,12 @@
       rig.tipMat.depthWrite = !showSkeleton;
       rig.skinMat.wireframe = isWireframe;
       rig.tipMat.wireframe = isWireframe;
+      if (isRobot && !rig.isLeft) {
+        rig.skinGroup.visible = false;
+        buildRobotHandMesh(currentRobot);
+      } else if (!isRobot && robotHandGroup) {
+        robotHandGroup.visible = false;
+      }
       rig.boneGroup.visible = showSkeleton && (rig.skinGroup ? rig.skinGroup.visible : true);
     }
 
@@ -1182,21 +1514,25 @@
         const x = p0[0] + (p1[0] - p0[0]) * effAlpha;
         const y = p0[1] + (p1[1] - p0[1]) * effAlpha;
         const z = p0[2] + (p1[2] - p0[2]) * effAlpha;
-        // CAD (x, y, z) -> Three.js (x, z, y)
-        nodes[i].set(x, z, y);
+        if (currentClip && currentClip.id && currentClip.id.startsWith('dexycb_')) {
+          nodes[i].set(x, y, z);
+        } else {
+          // CAD (x, y, z) -> Three.js (x, z, y)
+          nodes[i].set(x, z, y);
+        }
       }
 
-      // Compute the 4 Carpal-Metacarpal (CMC) arch joints (nodes 21..24) between Wrist (0) and MCP knuckles (1, 5, 9, 13)
+      // Compute the 4 Carpal-Metacarpal (CMC) arch joints (nodes 21..24) between Wrist (0) and MCP knuckles (5, 9, 13, 17)
       const wrist = nodes[0];
-      const mcpIndices = [1, 5, 9, 13];
+      const mcpIndices = [5, 9, 13, 17];
       for (let k = 0; k < 4; k++) {
         const mcp = nodes[mcpIndices[k]];
         nodes[21 + k].lerpVectors(wrist, mcp, 0.30);
       }
 
-      // Compute Forearm cuff node (25) extending proximally from Wrist (0) opposite to middle metacarpal
-      _tmpDir.subVectors(wrist, nodes[5]).normalize();
-      nodes[25].copy(wrist).addScaledVector(_tmpDir, 24.0);
+      // Compute Forearm cuff node (25) extending proximally from Wrist (0) opposite to middle metacarpal (9)
+      _tmpDir.subVectors(wrist, nodes[9]).normalize();
+      nodes[25].copy(wrist).addScaledVector(_tmpDir, 28.0);
 
       // Position all 26 joint condyle spheres
       for (let i = 0; i < 26; i++) {
@@ -1230,13 +1566,9 @@
 
         clipSelect.innerHTML = '';
         const groupOrder = [
-          '⭐ BANC DE CALIBRAGE : HO3D v3 (Praxis vs Baseline Monoculaire)',
-          '🎯 VÉRITÉ TERRAIN 1 : GRAB Benchmark (MoCap Optique Vicon < 1mm)',
-          '🎯 VÉRITÉ TERRAIN 2 : ARCTIC Benchmark (MoCap Bimanuel Synchronisé)',
-          '🎯 VÉRITÉ TERRAIN 3 : DexYCB Benchmark (Multi-Vues 8 Caméras)',
-          '🎯 VÉRITÉ TERRAIN 4 : OakInk Benchmark (Affordances & Intention)',
-          '🔬 Sim-to-Real Flagship : MyoHand Padlock (Option B Inverse Solver)',
-          'LockPickingLawyer — Démonstrations Multi-Shots'
+          'DexYCB — Unseen Held-Out Test Sequences (Evaluation)',
+          'DexYCB — Training Sequences',
+          'Auto-Sliced YouTube Clips'
         ];
         const groups = {};
         groupOrder.forEach(gName => {
@@ -1247,21 +1579,10 @@
         });
 
         clipsCatalog.forEach(c => {
-          let gName = 'LockPickingLawyer — Démonstrations Multi-Shots';
-          if (c.id && c.id.startsWith('ho3d_')) {
-            gName = '⭐ BANC DE CALIBRAGE : HO3D v3 (Praxis vs Baseline Monoculaire)';
-          } else if (c.id && c.id.startsWith('grab_')) {
-            gName = '🎯 VÉRITÉ TERRAIN 1 : GRAB Benchmark (MoCap Optique Vicon < 1mm)';
-          } else if (c.id && c.id.startsWith('arctic_')) {
-            gName = '🎯 VÉRITÉ TERRAIN 2 : ARCTIC Benchmark (MoCap Bimanuel Synchronisé)';
-          } else if (c.id && c.id.startsWith('dexycb_')) {
-            gName = '🎯 VÉRITÉ TERRAIN 3 : DexYCB Benchmark (Multi-Vues 8 Caméras)';
-          } else if (c.id && c.id.startsWith('oakink_')) {
-            gName = '🎯 VÉRITÉ TERRAIN 4 : OakInk Benchmark (Affordances & Intention)';
-          } else if (c.id && c.id.startsWith('sim_')) {
-            gName = '🔬 Sim-to-Real Flagship : MyoHand Padlock (Option B Inverse Solver)';
+          let gName = 'Auto-Sliced YouTube Clips';
+          if (c.id && c.id.startsWith('dexycb_real_')) {
+            gName = (c.split === 'test') ? 'DexYCB — Unseen Held-Out Test Sequences (Evaluation)' : 'DexYCB — Training Sequences';
           }
-
           if (!groups[gName]) {
             const optGroup = document.createElement('optgroup');
             optGroup.label = gName;
@@ -1270,9 +1591,8 @@
           }
           const opt = document.createElement('option');
           opt.value = c.id;
-          const g = c.grade || 'A+';
-          const score = Math.round(c.quality_score || 90);
-          opt.textContent = `[${g} ${score}/100] ${c.title}`;
+          const tag = (c.split === 'test') ? '[UNSEEN TEST] ' : ((c.split === 'train') ? '[TRAIN] ' : '');
+          opt.textContent = tag + c.title;
           groups[gName].appendChild(opt);
         });
 
@@ -1332,26 +1652,27 @@
       if (fBadge) fBadge.textContent = `Frame: 0 / ${totalF}`;
 
       document.getElementById('videoCodecBadge').textContent = `H.264 ${currentClip.fps || 30}fps`;
-      const elQuality = document.getElementById('qualityBadge');
-      if (elQuality) {
-        const g = currentClip.grade || 'A+';
-        const sc = Math.round(currentClip.quality_score || 92);
-        elQuality.textContent = `Grade ${g} (${sc}/100)`;
-        if (g === 'A+' || g === 'A') {
-          elQuality.style.color = '#34d399';
-          elQuality.style.background = '#064e3b';
-        } else if (g === 'B') {
-          elQuality.style.color = '#fbbf24';
-          elQuality.style.background = '#78350f';
+      const elDataset = document.getElementById('datasetBadge');
+      if (elDataset) {
+        if (currentClip.split === 'test') {
+          elDataset.textContent = 'UNSEEN TEST (DexYCB)';
+          elDataset.style.color = '#fbbf24';
+          elDataset.style.borderColor = '#f59e0b';
+        } else if (currentClip.split === 'train') {
+          elDataset.textContent = 'TRAIN SPLIT (DexYCB)';
+          elDataset.style.color = '#94a3b8';
+          elDataset.style.borderColor = '#475569';
         } else {
-          elQuality.style.color = '#f87171';
-          elQuality.style.background = '#7f1d1d';
+          elDataset.textContent = currentClip.category || 'Video Clip';
+          elDataset.style.color = '#94a3b8';
+          elDataset.style.borderColor = '#334155';
         }
       }
       const elParent = document.getElementById('lblParentVideo');
       if (elParent) elParent.textContent = currentClip.parent_video || 'LockPickingLawyer Demonstration';
       document.getElementById('lblWorkpiece').textContent = currentClip.workpiece || '—';
-      document.getElementById('lblTool').textContent = currentClip.tool || '—';
+      const elTool = document.getElementById('lblTool');
+      if (elTool) elTool.textContent = currentClip.tool || '—';
 
       // Populate Extracted Semantic Activity & Robot VLA Conditioning Metadata
       const elGoal = document.getElementById('lblGoalVerb');
@@ -1387,15 +1708,36 @@
           if (currentTrajectory && currentTrajectory.anthropometrics) {
             const a = currentTrajectory.anthropometrics;
             const elHand = document.getElementById('lblHandPrior');
-            if (elHand) elHand.textContent = `${a.hand_length_mm} mm (${a.palm_breadth_mm}mm palm prior: Valid)`;
-          }
-          if (currentTrajectory && currentTrajectory.web_physical_grounding) {
-            const g = currentTrajectory.web_physical_grounding;
-            const elWeb = document.getElementById('lblWebGrounding');
-            if (elWeb) elWeb.textContent = `${g.manufacturer} | ${g.verified_mass_grams}g (${g.conformity_score}% Conformant)`;
+            if (elHand) elHand.textContent = `${a.hand_length_mm} mm (palm ${a.palm_breadth_mm} mm)`;
           } else {
-            const elWeb = document.getElementById('lblWebGrounding');
-            if (elWeb) elWeb.textContent = 'Manufacturer Web Grounding Certified';
+            const elHand = document.getElementById('lblHandPrior');
+            if (elHand) elHand.textContent = 'MANO Subject Calibrated';
+          }
+          // Update active hands badge dynamically from trajectory
+          const elHandsBadge = document.getElementById('hudHandsBadge');
+          if (elHandsBadge && currentTrajectory && currentTrajectory.frames && currentTrajectory.frames.length > 0) {
+            const isNonZero = (pts) => Array.isArray(pts) && pts.some(p => p[0] !== 0 || p[1] !== 0 || p[2] !== 0);
+            const hasLH = currentTrajectory.frames.some(f => isNonZero(f.lh_joints));
+            const hasRH = currentTrajectory.frames.some(f => isNonZero(f.rh_joints) || isNonZero(f.mocap_rh_joints));
+            elHandsBadge.textContent = (hasLH && hasRH) ? 'LH + RH (21J x 2)' : (hasRH ? 'RH (21J)' : (hasLH ? 'LH (21J)' : 'None'));
+          }
+          // Populate Live Solver vs MoCap Evaluation Card
+          const evalCard = document.getElementById('solverEvalCard');
+          if (evalCard) {
+            const sm = currentTrajectory && currentTrajectory.solver_metrics;
+            if (sm && sm.mean_mpjpe_3d_mm !== null && sm.mean_mpjpe_3d_mm !== undefined) {
+              evalCard.style.display = 'block';
+              const detEl = document.getElementById('evalDetectBadge');
+              if (detEl) detEl.textContent = `Tracked: ${sm.tracked_overlap_frames}/${sm.mocap_active_frames} (${sm.detection_rate_pct}%)`;
+              const m2d = document.getElementById('evalMean2d');
+              if (m2d) m2d.textContent = `${sm.mean_error_2d_px.toFixed(1)} px`;
+              const mRel = document.getElementById('evalMeanRel');
+              if (mRel) mRel.textContent = `${sm.mean_root_rel_mpjpe_mm.toFixed(1)} mm`;
+              const mAbs = document.getElementById('evalMeanAbs');
+              if (mAbs) mAbs.textContent = `${sm.mean_mpjpe_3d_mm.toFixed(1)} mm`;
+            } else {
+              evalCard.style.display = 'none';
+            }
           }
         } else {
           currentTrajectory = null;
@@ -1437,15 +1779,15 @@
             if (tbody) {
               const pBase = m.max_interpenetration_mm ? m.max_interpenetration_mm.baseline : 8.4;
               const pPrax = m.max_interpenetration_mm ? m.max_interpenetration_mm.praxis : 0.0;
-              const pImp  = m.max_interpenetration_mm ? m.max_interpenetration_mm.improvement : '100% Sans Collision';
+              const pImp  = m.max_interpenetration_mm ? m.max_interpenetration_mm.improvement : '100% Collision-Free';
 
               const jBase = m.depth_jitter_std_mm ? m.depth_jitter_std_mm.baseline : 17.6;
               const jPrax = m.depth_jitter_std_mm ? m.depth_jitter_std_mm.praxis : 0.7;
-              const jImp  = m.depth_jitter_std_mm ? m.depth_jitter_std_mm.improvement : '-96% Bruit';
+              const jImp  = m.depth_jitter_std_mm ? m.depth_jitter_std_mm.improvement : '-96% Jitter';
 
               const cBase = m.coulomb_contact_stability ? m.coulomb_contact_stability.baseline : '58.2%';
               const cPrax = m.coulomb_contact_stability ? m.coulomb_contact_stability.praxis : '98.8%';
-              const cImp  = m.coulomb_contact_stability ? m.coulomb_contact_stability.improvement : '+40.6% Adhérence';
+              const cImp  = m.coulomb_contact_stability ? m.coulomb_contact_stability.improvement : '+40.6% Grip';
 
               const sBase = m.physical_validity_score ? m.physical_validity_score.baseline : '61.4 / 100';
               const sPrax = m.physical_validity_score ? m.physical_validity_score.praxis : '96.8 / 100';
@@ -1453,25 +1795,25 @@
 
               tbody.innerHTML = `
                 <tr style="border-bottom:1px solid #1f2937;">
-                  <td style="padding:2px 0;">Pénétration Max (SDF)</td>
+                  <td style="padding:2px 0;">Max Penetration (SDF)</td>
                   <td style="text-align:center; color:#ef4444;">-${pBase} mm</td>
                   <td style="text-align:center; color:#34d399;">${pPrax} mm</td>
                   <td style="text-align:right; color:#34d399;">${pImp}</td>
                 </tr>
                 <tr style="border-bottom:1px solid #1f2937;">
-                  <td style="padding:2px 0;">Gigue Axe Optique Z</td>
+                  <td style="padding:2px 0;">Optical Z-Axis Jitter</td>
                   <td style="text-align:center; color:#ef4444;">&plusmn;${jBase} mm</td>
                   <td style="text-align:center; color:#34d399;">&plusmn;${jPrax} mm</td>
                   <td style="text-align:right; color:#38bdf8;">${jImp}</td>
                 </tr>
                 <tr style="border-bottom:1px solid #1f2937;">
-                  <td style="padding:2px 0;">Frottement Coulomb</td>
+                  <td style="padding:2px 0;">Coulomb Friction</td>
                   <td style="text-align:center; color:#ef4444;">${cBase}</td>
                   <td style="text-align:center; color:#34d399;">${cPrax}</td>
                   <td style="text-align:right; color:#34d399;">${cImp}</td>
                 </tr>
                 <tr>
-                  <td style="padding:2px 0; font-weight:bold; color:#e2e8f0;">Score Physique</td>
+                  <td style="padding:2px 0; font-weight:bold; color:#e2e8f0;">Physics Score</td>
                   <td style="text-align:center; color:#ef4444; font-weight:bold;">${sBase}</td>
                   <td style="text-align:center; color:#34d399; font-weight:bold;">${sPrax}</td>
                   <td style="text-align:right; color:#34d399; font-weight:bold;">${sImp}</td>
@@ -1491,9 +1833,45 @@
         if (ghostBtn) {
           ghostBtn.classList.remove('active');
           ghostBtn.style.background = '';
-          ghostBtn.textContent = '🔴 Baseline HO3D (Fantôme)';
+          ghostBtn.textContent = '🔴 HO3D Baseline (Ghost)';
         }
       }
+
+      // Check if clip has MoCap ground-truth data (DexYCB or HO3D)
+      const hasMocap = Boolean(currentClip.has_mocap_groundtruth || (currentTrajectory && currentTrajectory.frames && currentTrajectory.frames.some(f => f.mocap_rh_joints || f.ho3d_baseline_joints)));
+      const isNonZeroArr = (pts) => Array.isArray(pts) && pts.some(p => p[0] !== 0 || p[1] !== 0 || p[2] !== 0);
+      const hasSolverData = Boolean(currentTrajectory && currentTrajectory.frames && currentTrajectory.frames.some(f => isNonZeroArr(f.rh_joints) || isNonZeroArr(f.lh_joints)));
+      const isRealDexYCB = Boolean(currentClip.id && currentClip.id.startsWith('dexycb_real_'));
+
+      const chkOvMocap = document.getElementById('chkOverlayMocap');
+      const chk3dMocap = document.getElementById('chk3dMocap');
+      if (chkOvMocap) {
+        chkOvMocap.checked = hasMocap;
+        chkOvMocap.parentElement.style.opacity = hasMocap ? '1.0' : '0.45';
+        chkOvMocap.parentElement.title = hasMocap ? 'MoCap ground truth available for this benchmark' : 'No MoCap ground truth for this clip';
+      }
+      if (chk3dMocap) {
+        chk3dMocap.checked = hasMocap;
+        chk3dMocap.parentElement.style.opacity = hasMocap ? '1.0' : '0.45';
+      }
+      showMocapOverlay = hasMocap;
+      showMocap3D = hasMocap;
+
+      // Always enable Vision Solver checkboxes by default as requested
+      const defaultShowSolver = true;
+      const chkOvSolver = document.getElementById('chkOverlaySolver');
+      const chk3dSolver = document.getElementById('chk3dSolver');
+      if (chkOvSolver) {
+        chkOvSolver.checked = defaultShowSolver;
+        chkOvSolver.parentElement.style.opacity = hasSolverData ? '1.0' : '0.45';
+        chkOvSolver.parentElement.title = hasSolverData ? 'Show Vision Solver output' : 'No Vision Solver output computed for this sequence';
+      }
+      if (chk3dSolver) {
+        chk3dSolver.checked = defaultShowSolver;
+        chk3dSolver.parentElement.style.opacity = hasSolverData ? '1.0' : '0.45';
+      }
+      showSolverOverlay = defaultShowSolver;
+      showSolver3D = defaultShowSolver;
 
       renderPhases(currentClip.phases || []);
       load3DSceneCached(currentClip.id, currentClip.obj_url);
@@ -1541,25 +1919,50 @@
       sceneGroup.add(dynamicWorkpieceGroup);
       sceneGroup.add(dynamicToolGroup);
 
+      // Hide artificial floor grid for camera-aligned benchmark clips (which makes camera-tilted scenes look crooked)
+      if (gridHelper) {
+        gridHelper.visible = !clipId.startsWith('dexycb_');
+      }
+
       // Unified 1:1 Camera Viewpoint across all clips so Left Hand (-X), Workpiece (Center), and Right Hand (+X)
       // match the video screen border directly
       if (currentClip && currentClip.id && (currentClip.id.startsWith('sim_') || currentClip.id.startsWith('ho3d_') || currentClip.id.startsWith('dexycb_') || currentClip.id.startsWith('oakink_') || currentClip.id.startsWith('grab_') || currentClip.id.startsWith('arctic_'))) {
         if (currentTrajectory && currentTrajectory.camera_pos && currentTrajectory.camera_lookat) {
           const cp = currentTrajectory.camera_pos;
           const cl = currentTrajectory.camera_lookat;
-          camera.position.set(cp[0], cp[2], cp[1]);
-          controls.target.set(cl[0], cl[2], cl[1]);
+          if (currentClip.id.startsWith('dexycb_')) {
+            camera.position.set(cp[0], cp[1], cp[2]);
+            controls.target.set(cl[0], cl[1], cl[2]);
+            camera.fov = currentTrajectory.camera_fov || 42.6;
+            camera.updateProjectionMatrix();
+          } else {
+            camera.position.set(cp[0], cp[2], cp[1]);
+            controls.target.set(cl[0], cl[2], cl[1]);
+            camera.fov = 42.0;
+            camera.updateProjectionMatrix();
+          }
         } else if (currentClip.id.startsWith('sim_')) {
           camera.position.set(0, 130, 380);
           controls.target.set(10, 55, 0);
+          camera.fov = 42.0;
+          camera.updateProjectionMatrix();
+        } else if (currentClip.id.startsWith('dexycb_')) {
+          camera.position.set(114.59, 208.66, 926.11);
+          controls.target.set(0, 0, 0);
+          camera.fov = 42.6;
+          camera.updateProjectionMatrix();
         } else {
           camera.position.set(25, 160, 480);
           controls.target.set(0, 75, 0);
+          camera.fov = 42.0;
+          camera.updateProjectionMatrix();
         }
       } else {
         const camDist = (currentTrajectory && currentTrajectory.camera_distance_mm) ? currentTrajectory.camera_distance_mm : 315;
         camera.position.set(0, 0, camDist);
         controls.target.set(0, 0, 0);
+        camera.fov = 42.0;
+        camera.updateProjectionMatrix();
       }
 
       if (clipId.startsWith('sim_01') || (clipId.includes('masterlock') && !clipId.startsWith('ho3d_'))) {
@@ -1573,11 +1976,24 @@
                   const ox = pos.getX(k);
                   const oy = pos.getY(k);
                   const oz = pos.getZ(k);
-                  // CAD (x, y, z) with Z-up -> Three.js (x, z, y) with Y-up
-                  pos.setXYZ(k, ox, oz, oy);
+                  if (clipId.startsWith('dexycb_')) {
+                    pos.setXYZ(k, ox, oy, oz);
+                  } else {
+                    // CAD (x, y, z) with Z-up -> Three.js (x, z, y) with Y-up
+                    pos.setXYZ(k, ox, oz, oy);
+                  }
                 }
                 pos.needsUpdate = true;
                 child.geometry.computeVertexNormals();
+                // Sample ~400 local surface vertices for fast live 3D fingertip contact detection
+                if (!dynamicWorkpieceGroup.userData.surfacePts) {
+                  const sampled = [];
+                  const step = Math.max(1, Math.floor(pos.count / 400));
+                  for (let k = 0; k < pos.count; k += step) {
+                    sampled.push(new THREE.Vector3(pos.getX(k), pos.getY(k), pos.getZ(k)));
+                  }
+                  dynamicWorkpieceGroup.userData.surfacePts = sampled;
+                }
               }
               child.material = new THREE.MeshPhongMaterial({
                 color: color,
@@ -1597,14 +2013,14 @@
       } else if (clipId.startsWith('ho3d_') || clipId.startsWith('dexycb_') || clipId.startsWith('oakink_') || clipId.startsWith('grab_') || clipId.startsWith('arctic_')) {
         const objLoader = new THREE.OBJLoader();
         const objPath = currentClip.obj_url || '/data/models/ycb/006_mustard_bottle.obj';
-        let objColor = 0x94a3b8;
-        let shininess = 45;
+        let objColor = 0x38bdf8;
+        let shininess = 75;
         let transparent = false;
         let opacity = 1.0;
 
-        if (clipId.includes('mustard')) { objColor = 0xfacc15; shininess = 35; }
-        else if (clipId.includes('meat_can')) { objColor = 0x1e40af; shininess = 75; }
-        else if (clipId.includes('bleach')) { objColor = 0xf1f5f9; shininess = 45; }
+        if (clipId.includes('meat_can')) { objColor = 0x94a3b8; shininess = 80; } // Metallic Tin
+        else if (clipId.includes('bleach')) { objColor = 0xf8fafc; shininess = 55; } // HDPE White
+        else if (clipId.includes('bowl') || clipId.startsWith('dexycb_')) { objColor = 0x38bdf8; shininess = 85; } // Ceramic Cyan
         else if (clipId.includes('pitcher')) { objColor = 0x38bdf8; shininess = 80; transparent = true; opacity = 0.85; }
         else if (clipId.includes('sugar_box')) { objColor = 0xeab308; shininess = 25; }
         else if (clipId.includes('mug')) { objColor = 0xb91c1c; shininess = 65; }
@@ -1616,15 +2032,33 @@
             if (child.isMesh) {
               if (child.geometry && child.geometry.attributes && child.geometry.attributes.position) {
                 const pos = child.geometry.attributes.position;
+                let maxCoord = 0;
                 for (let k = 0; k < pos.count; k++) {
-                  const ox = pos.getX(k);
-                  const oy = pos.getY(k);
-                  const oz = pos.getZ(k);
-                  // CAD (x, y, z) with Z-up -> Three.js (x, z, y) with Y-up
-                  pos.setXYZ(k, ox, oz, oy);
+                  maxCoord = Math.max(maxCoord, Math.abs(pos.getX(k)), Math.abs(pos.getY(k)), Math.abs(pos.getZ(k)));
+                }
+                const scaleMtoMM = (maxCoord < 1.0) ? 1000.0 : 1.0;
+                for (let k = 0; k < pos.count; k++) {
+                  const ox = pos.getX(k) * scaleMtoMM;
+                  const oy = pos.getY(k) * scaleMtoMM;
+                  const oz = pos.getZ(k) * scaleMtoMM;
+                  if (clipId.startsWith('dexycb_')) {
+                    pos.setXYZ(k, ox, oy, oz);
+                  } else {
+                    // CAD (x, y, z) with Z-up -> Three.js (x, z, y) with Y-up
+                    pos.setXYZ(k, ox, oz, oy);
+                  }
                 }
                 pos.needsUpdate = true;
                 child.geometry.computeVertexNormals();
+                // Sample ~400 local surface vertices for fast live 3D fingertip contact detection
+                if (!dynamicWorkpieceGroup.userData.surfacePts) {
+                  const sampled = [];
+                  const step = Math.max(1, Math.floor(pos.count / 400));
+                  for (let k = 0; k < pos.count; k += step) {
+                    sampled.push(new THREE.Vector3(pos.getX(k), pos.getY(k), pos.getZ(k)));
+                  }
+                  dynamicWorkpieceGroup.userData.surfacePts = sampled;
+                }
               }
               child.material = new THREE.MeshPhongMaterial({
                 color: objColor,
@@ -1638,6 +2072,8 @@
             }
           });
           dynamicWorkpieceGroup.add(obj);
+          dynamicWorkpieceGroup.visible = showWorkpiece3D;
+          updateContactMarkers(null);
           requestRender();
         });
       } else if (clipId.includes('abus') || clipId === '09_lpl_abus_80ti40') {
@@ -1995,16 +2431,74 @@
 
     function updateContactMarkers(contacts) {
       contactMarkersGroup.clear();
-      if (!showContacts || !contacts || contacts.length === 0) return;
+      if (!showContacts) return;
 
-      const markerGeo = new THREE.SphereGeometry(1.7, 10, 10);
-      const markerMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+      const markerGeo = new THREE.SphereGeometry(5.0, 14, 14);
+      const ringGeo = new THREE.SphereGeometry(8.5, 14, 14);
 
-      contacts.forEach(pt => {
-        const m = new THREE.Mesh(markerGeo, markerMat);
-        // CAD (X, Y, Z) -> Three.js (X, Z, Y)
-        m.position.set(pt[0], pt[2], pt[1]);
-        contactMarkersGroup.add(m);
+      // 1. If explicit contact coordinates are provided in JSON, render them
+      if (contacts && contacts.length > 0) {
+        const markerMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+        contacts.forEach(pt => {
+          const m = new THREE.Mesh(markerGeo, markerMat);
+          if (currentClip && currentClip.id && currentClip.id.startsWith('dexycb_')) {
+            m.position.set(pt[0], pt[1], pt[2]);
+          } else {
+            m.position.set(pt[0], pt[2], pt[1]);
+          }
+          contactMarkersGroup.add(m);
+        });
+        return;
+      }
+
+      // 2. Live geometric 3D fingertip-to-workpiece surface contact detection
+      if (!dynamicWorkpieceGroup || !dynamicWorkpieceGroup.userData.surfacePts) return;
+      const surfPts = dynamicWorkpieceGroup.userData.surfacePts;
+      dynamicWorkpieceGroup.updateMatrixWorld(true);
+      const invMat = new THREE.Matrix4().copy(dynamicWorkpieceGroup.matrixWorld).invert();
+      const worldMat = dynamicWorkpieceGroup.matrixWorld;
+
+      const contactJoints = [4, 8, 12, 16, 20, 3, 7, 11, 15, 19]; // Fingertips + DIP joints
+      const activeRigs = [];
+      if (ho3dGhostRig && ho3dGhostRig.skinGroup && ho3dGhostRig.skinGroup.visible) {
+        activeRigs.push({ rig: ho3dGhostRig, color: 0xf59e0b }); // Amber for MoCap contacts
+      }
+      if (rhHandRig && rhHandRig.skinGroup && rhHandRig.skinGroup.visible) {
+        activeRigs.push({ rig: rhHandRig, color: 0x10b981 }); // Emerald for Solver contacts
+      }
+
+      const localPt = new THREE.Vector3();
+      const worldContact = new THREE.Vector3();
+      const CONTACT_THRESH_SQ = 26.0 * 26.0; // 26 mm fingertip-to-surface contact threshold
+
+      activeRigs.forEach(({ rig, color }) => {
+        const matCore = new THREE.MeshBasicMaterial({ color, depthTest: false });
+        const matHalo = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthTest: false });
+        for (const jIdx of contactJoints) {
+          const node = rig.nodes[jIdx];
+          if (!node) continue;
+          localPt.copy(node).applyMatrix4(invMat);
+          let bestDistSq = Infinity;
+          let bestSurf = null;
+          for (let k = 0; k < surfPts.length; k++) {
+            const dSq = localPt.distanceToSquared(surfPts[k]);
+            if (dSq < bestDistSq) {
+              bestDistSq = dSq;
+              bestSurf = surfPts[k];
+            }
+          }
+          if (bestSurf && bestDistSq <= CONTACT_THRESH_SQ) {
+            worldContact.copy(bestSurf).applyMatrix4(worldMat);
+            const m = new THREE.Mesh(markerGeo, matCore);
+            m.position.copy(worldContact);
+            m.renderOrder = 999;
+            contactMarkersGroup.add(m);
+            const halo = new THREE.Mesh(ringGeo, matHalo);
+            halo.position.copy(worldContact);
+            halo.renderOrder = 998;
+            contactMarkersGroup.add(halo);
+          }
+        }
       });
     }
 
@@ -2015,10 +2509,13 @@
       robotSelect.addEventListener('change', (e) => {
         currentRobot = e.target.value;
         const opt = e.target.options[e.target.selectedIndex].text;
-        document.getElementById('statusBarEmbodiment').textContent = opt.split('(')[0];
+        const sbEmb = document.getElementById('statusBarEmbodiment');
+        if (sbEmb) sbEmb.textContent = opt.split('(')[0];
         updateRobotPanel(currentRobot);
         updateHandRigAppearance(lhHandRig);
         updateHandRigAppearance(rhHandRig);
+        const dur = videoPlayer.duration || (currentClip ? currentClip.duration_sec : 10.0);
+        updateProgress(videoPlayer.currentTime / dur);
         requestRender();
       });
 
@@ -2093,7 +2590,30 @@
         updateProgress(dur > 0 ? (nextT / dur) : 0);
       });
 
-      // Tab Switching
+      // Left Panel 2-Tab Switching (Video & Metrics | Scene Info)
+      const leftTabs = [
+        { btn: 'tabLeftVideoBtn', panel: 'panelLeftVideo' },
+        { btn: 'tabLeftInfoBtn', panel: 'panelLeftInfo' }
+      ];
+      leftTabs.forEach(t => {
+        const btnEl = document.getElementById(t.btn);
+        if (!btnEl) return;
+        btnEl.addEventListener('click', () => {
+          leftTabs.forEach(o => {
+            const b = document.getElementById(o.btn);
+            const p = document.getElementById(o.panel);
+            if (o.btn === t.btn) {
+              b.classList.add('active');
+              p.style.display = 'flex';
+            } else {
+              b.classList.remove('active');
+              p.style.display = 'none';
+            }
+          });
+        });
+      });
+
+      // Right Panel Tab Switching
       const tabs = [
         { btn: 'tabSimBtn', panel: 'panelSim' },
         { btn: 'tabRobotsBtn', panel: 'panelRobots' },
@@ -2113,18 +2633,58 @@
               p.style.display = 'none';
             }
           });
+          if (t.btn === 'tabDatasetBtn') loadLeRobotDatasetInfo();
         });
       });
 
-      // 1:1 Video-to-3D Superposition Listeners
-      const btnToggleVidOv = document.getElementById('btnToggleVideoOverlay');
-      if (btnToggleVidOv) {
-        btnToggleVidOv.addEventListener('click', (e) => {
-          videoOverlayEnabled = !videoOverlayEnabled;
-          e.target.textContent = videoOverlayEnabled ? '🔲 Superposition Vidéo / 3D [ON]' : '🔲 Superposition Vidéo / 3D [OFF]';
-          e.target.style.color = videoOverlayEnabled ? '#34d399' : '#94a3b8';
-          const dur = videoPlayer.duration || (currentClip ? currentClip.duration_sec : 10.0);
-          updateProgress(videoPlayer.currentTime / dur);
+      // Mass LeRobot Batch Export Handler
+      async function loadLeRobotDatasetInfo() {
+        try {
+          const res = await fetch('/api/lerobot/info');
+          if (!res.ok) return;
+          const data = await res.json();
+          const info = data.info || data.summary || data;
+          if (info && info.total_episodes) {
+            const epEl = document.getElementById('lerobotEpisodesVal');
+            const frEl = document.getElementById('lerobotFramesVal');
+            const spEl = document.getElementById('lerobotSplitVal');
+            const szEl = document.getElementById('lerobotSizeVal');
+            if (epEl) epEl.textContent = info.total_episodes;
+            if (frEl) frEl.textContent = info.total_frames.toLocaleString();
+            if (spEl) spEl.textContent = `${info.train_episodes} / ${info.test_episodes}`;
+            if (szEl) szEl.textContent = `${info.total_size_mb || info.frames_parquet_mb} MB`;
+            const st = document.getElementById('lerobotExportStatus');
+            if (st) { st.textContent = `Ready (${info.state_dim}D state, ${info.action_dim}D action)`; st.style.color = '#34d399'; }
+          }
+        } catch (err) {
+          console.warn('LeRobot info fetch failed:', err);
+        }
+      }
+      loadLeRobotDatasetInfo();
+
+      const btnBatchExport = document.getElementById('btnBatchExportLeRobot');
+      if (btnBatchExport) {
+        btnBatchExport.addEventListener('click', async () => {
+          const st = document.getElementById('lerobotExportStatus');
+          btnBatchExport.disabled = true;
+          btnBatchExport.textContent = 'Exporting All Clips...';
+          if (st) { st.textContent = 'Building Parquet tables across all sequences...'; st.style.color = '#38bdf8'; }
+          try {
+            const res = await fetch('/api/lerobot/export-batch', { method: 'POST' });
+            const data = await res.json();
+            const info = data.summary || data.info || data;
+            if (res.ok && info && info.total_episodes) {
+              await loadLeRobotDatasetInfo();
+              if (st) { st.textContent = `Exported ${info.total_episodes} episodes (${info.total_frames.toLocaleString()} frames) in ${info.export_time_sec || info.elapsed_sec}s`; st.style.color = '#34d399'; }
+            } else {
+              if (st) { st.textContent = `Export failed: ${data.detail || 'Error'}`; st.style.color = '#ef4444'; }
+            }
+          } catch (err) {
+            if (st) { st.textContent = `Export error: ${err.message}`; st.style.color = '#ef4444'; }
+          } finally {
+            btnBatchExport.disabled = false;
+            btnBatchExport.textContent = 'Export All Clips (LeRobot Parquet)';
+          }
         });
       }
 
@@ -2139,105 +2699,96 @@
         });
       }
 
-      const btnToggleBackdrop = document.getElementById('btnToggleBackdrop');
-      if (btnToggleBackdrop) {
-        btnToggleBackdrop.addEventListener('click', (e) => {
-          videoBackdropEnabled = !videoBackdropEnabled;
-          if (videoBackdropEnabled) {
-            if (!videoBackdropTexture) {
-              videoBackdropTexture = new THREE.VideoTexture(videoPlayer);
-              videoBackdropTexture.minFilter = THREE.LinearFilter;
-              videoBackdropTexture.magFilter = THREE.LinearFilter;
-              videoBackdropTexture.format = THREE.RGBAFormat;
-            }
-            scene.background = videoBackdropTexture;
-            e.target.textContent = '🎥 Fond Vidéo [ON]';
-            e.target.style.color = '#38bdf8';
-            resetCameraView();
-          } else {
-            scene.background = new THREE.Color(0x050811);
-            e.target.textContent = '🎥 Fond Vidéo [OFF]';
-            e.target.style.color = '#a78bfa';
-          }
+      // Unified 2D + 3D Layer Controls (Single Checkboxes drive BOTH 2D Video Overlay & 3D Viewport)
+      const chk3dMocapEl = document.getElementById('chk3dMocap');
+      if (chk3dMocapEl) {
+        chk3dMocapEl.addEventListener('change', (e) => {
+          showMocap3D = e.target.checked;
+          showMocapOverlay = e.target.checked;
+          const dur = videoPlayer.duration || (currentClip ? currentClip.duration_sec : 10.0);
+          updateProgress(videoPlayer.currentTime / dur);
           requestRender();
         });
       }
 
-      // Viewport buttons
+      const chk3dSolverEl = document.getElementById('chk3dSolver');
+      if (chk3dSolverEl) {
+        chk3dSolverEl.addEventListener('change', (e) => {
+          showSolver3D = e.target.checked;
+          showSolverOverlay = e.target.checked;
+          const dur = videoPlayer.duration || (currentClip ? currentClip.duration_sec : 10.0);
+          updateProgress(videoPlayer.currentTime / dur);
+          requestRender();
+        });
+      }
+
+      const chk3dWorkpieceEl = document.getElementById('chk3dWorkpiece');
+      if (chk3dWorkpieceEl) {
+        chk3dWorkpieceEl.addEventListener('change', (e) => {
+          showWorkpiece3D = e.target.checked;
+          if (dynamicWorkpieceGroup) dynamicWorkpieceGroup.visible = showWorkpiece3D;
+          requestRender();
+        });
+      }
+
+      const chk3dContactsEl = document.getElementById('chk3dContacts');
+      if (chk3dContactsEl) {
+        chk3dContactsEl.addEventListener('change', (e) => {
+          showContacts = e.target.checked;
+          if (contactMarkersGroup) contactMarkersGroup.visible = showContacts;
+          requestRender();
+        });
+      }
+
       document.getElementById('btnCameraReset').addEventListener('click', (e) => {
         resetCameraView(e);
       });
 
-      document.getElementById('btnToggleSkeleton').addEventListener('click', (e) => {
-        showSkeleton = !showSkeleton;
-        if (skeletonGroup) skeletonGroup.visible = showSkeleton;
-        updateHandRigAppearance(lhHandRig);
-        updateHandRigAppearance(rhHandRig);
-        e.target.textContent = showSkeleton ? '🦴 Skeleton [ON]' : '🦴 Skeleton [OFF]';
-        requestRender();
-      });
-
-      document.getElementById('btnToggleWireframe').addEventListener('click', () => {
-        isWireframe = !isWireframe;
-        sceneGroup.traverse(child => {
-          if (child.isMesh && child.material) child.material.wireframe = isWireframe;
-        });
-        requestRender();
-      });
-
-      document.getElementById('btnToggleContacts').addEventListener('click', (e) => {
-        showContacts = !showContacts;
-        contactMarkersGroup.visible = showContacts;
-        e.target.textContent = showContacts ? 'Contacts [ON]' : 'Contacts [OFF]';
-        requestRender();
-      });
-
-      // HO3D Baseline Ghost Toggle
-      function toggleHo3dGhost() {
-        showHo3dGhost = !showHo3dGhost;
-        const btnTop = document.getElementById('btnToggleHo3dGhost');
-        const btnCard = document.getElementById('btnToggleHo3dGhostCard');
-        if (showHo3dGhost) {
-          if (btnTop) {
-            btnTop.classList.add('active');
-            btnTop.style.background = '#7f1d1d';
-            btnTop.textContent = '🔴 Baseline HO3D [ON]';
-          }
-          if (btnCard) {
-            btnCard.textContent = '🔴 Masquer Fantôme Brut';
-            btnCard.style.background = '#7f1d1d';
-          }
-        } else {
-          if (btnTop) {
-            btnTop.classList.remove('active');
-            btnTop.style.background = '';
-            btnTop.textContent = '🔴 Baseline HO3D (Fantôme)';
-          }
-          if (btnCard) {
-            btnCard.textContent = '🔴 Voir Fantôme Brut 3D';
-            btnCard.style.background = '';
-          }
-          if (ho3dGhostRig) {
-            ho3dGhostRig.skinGroup.visible = false;
-            ho3dGhostRig.boneGroup.visible = false;
-          }
-        }
-        const dur = videoPlayer.duration || (currentClip ? currentClip.duration_sec : 10.0);
-        updateProgress(videoPlayer.currentTime / dur);
+      function zoomCameraByFactor(factor) {
+        if (!camera || !controls) return;
+        const offset = new THREE.Vector3().subVectors(camera.position, controls.target);
+        const newLen = Math.max(controls.minDistance, Math.min(controls.maxDistance, offset.length() * factor));
+        offset.setLength(newLen);
+        camera.position.copy(controls.target).add(offset);
+        controls.update();
+        if (renderer && scene) renderer.render(scene, camera);
         requestRender();
       }
+      const btnZoomIn = document.getElementById('btnZoomIn');
+      if (btnZoomIn) btnZoomIn.addEventListener('click', () => zoomCameraByFactor(0.80));
+      const btnZoomOut = document.getElementById('btnZoomOut');
+      if (btnZoomOut) btnZoomOut.addEventListener('click', () => zoomCameraByFactor(1.25));
 
-      const btnToggleHo3dGhost = document.getElementById('btnToggleHo3dGhost');
-      if (btnToggleHo3dGhost) btnToggleHo3dGhost.addEventListener('click', toggleHo3dGhost);
-      const btnToggleHo3dGhostCard = document.getElementById('btnToggleHo3dGhostCard');
-      if (btnToggleHo3dGhostCard) btnToggleHo3dGhostCard.addEventListener('click', toggleHo3dGhost);
+      let isPanMode = false;
+      const btnTogglePan = document.getElementById('btnTogglePanMode');
+      if (btnTogglePan) {
+        btnTogglePan.addEventListener('click', () => {
+          isPanMode = !isPanMode;
+          if (controls && THREE.MOUSE) {
+            controls.mouseButtons.LEFT = isPanMode ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+          }
+          btnTogglePan.textContent = isPanMode ? 'Mode: Flat Pan' : 'Mode: Rotate';
+          btnTogglePan.style.borderColor = isPanMode ? '#38bdf8' : '#334155';
+          btnTogglePan.style.color = isPanMode ? '#38bdf8' : '#e2e8f0';
+        });
+      }
 
-      // MuJoCo Sim
+      // MuJoCo Sim (single button inside MuJoCo Sim tab)
       document.getElementById('btnExecuteSim').addEventListener('click', executeMuJoCoSim);
-      document.getElementById('btnRunQuickSim').addEventListener('click', () => {
-        document.getElementById('tabSimBtn').click();
-        executeMuJoCoSim();
-      });
+
+      // Help & About Modal
+      const helpModal = document.getElementById('helpModal');
+      const btnOpenHelp = document.getElementById('btnOpenHelpModal');
+      const btnCloseHelp = document.getElementById('btnCloseHelpModal');
+      const btnCloseHelpFooter = document.getElementById('btnCloseHelpModalFooter');
+      if (btnOpenHelp && helpModal) btnOpenHelp.addEventListener('click', () => { helpModal.style.display = 'flex'; });
+      if (btnCloseHelp && helpModal) btnCloseHelp.addEventListener('click', () => { helpModal.style.display = 'none'; });
+      if (btnCloseHelpFooter && helpModal) btnCloseHelpFooter.addEventListener('click', () => { helpModal.style.display = 'none'; });
+      if (helpModal) {
+        helpModal.addEventListener('click', (e) => {
+          if (e.target === helpModal) helpModal.style.display = 'none';
+        });
+      }
 
       document.getElementById('simDurationSlider').addEventListener('input', (e) => {
         document.getElementById('lblSimDuration').textContent = `${parseFloat(e.target.value).toFixed(2)} s`;
@@ -2255,12 +2806,16 @@
         if (currentClip) load3DSceneCached(currentClip.id, currentClip.obj_url);
       });
 
-      // Modal
+      // Modal (legacy manual slice removed — YouTube slicing is automated via /api/ingest/youtube)
       const modal = document.getElementById('ingestModal');
-      document.getElementById('btnOpenIngestModal').addEventListener('click', () => modal.style.display = 'flex');
-      document.getElementById('btnCloseModal').addEventListener('click', () => modal.style.display = 'none');
-      document.getElementById('btnCancelIngest').addEventListener('click', () => modal.style.display = 'none');
-      document.getElementById('ingestForm').addEventListener('submit', handleIngest);
+      const btnOpenIngest = document.getElementById('btnOpenIngestModal');
+      if (btnOpenIngest && modal) btnOpenIngest.addEventListener('click', () => modal.style.display = 'flex');
+      const btnCloseMod = document.getElementById('btnCloseModal');
+      if (btnCloseMod && modal) btnCloseMod.addEventListener('click', () => modal.style.display = 'none');
+      const btnCancelIng = document.getElementById('btnCancelIngest');
+      if (btnCancelIng && modal) btnCancelIng.addEventListener('click', () => modal.style.display = 'none');
+      const ingForm = document.getElementById('ingestForm');
+      if (ingForm) ingForm.addEventListener('submit', handleIngest);
     }
 
     let isPlaying = false;
@@ -2449,15 +3004,48 @@
         const f0 = frames[idx0];
         const f1 = frames[idx1];
 
-        // 1. Animate Left & Right Articulated Hands (Carpus + 5 Metacarpals + 14 Phalanges + Skin + Skeleton)
-        updateSingleHandRigKinematics(lhHandRig, f0.lh_joints, f1.lh_joints, alpha);
-        updateSingleHandRigKinematics(rhHandRig, f0.rh_joints, f1.rh_joints, alpha);
+        // Helper to check for all-zeros joint array
+        const isZeros = (pts) => (!pts || pts.length === 0 || pts.every(p => p[0] === 0 && p[1] === 0 && p[2] === 0));
 
-        // 1b. Animate HO3D Baseline Ghost Rig if enabled
+        // 1. Animate Praxis Vision Solver Hands (Human Biological OR Live Retargeted Robot Hand)
+        if (rhHandRig) {
+          const hasRH = showSolver3D && f0.rh_joints && !isZeros(f0.rh_joints);
+          if (hasRH) {
+            updateSingleHandRigKinematics(rhHandRig, f0.rh_joints, f1.rh_joints, alpha);
+            if (currentRobot !== 'human') {
+              rhHandRig.skinGroup.visible = false;
+              rhHandRig.boneGroup.visible = false;
+              updateRobotHandRetargeting(rhHandRig);
+            } else {
+              rhHandRig.skinGroup.visible = true;
+              rhHandRig.boneGroup.visible = showSkeleton;
+              if (robotHandGroup) robotHandGroup.visible = false;
+            }
+          } else {
+            rhHandRig.skinGroup.visible = false;
+            rhHandRig.boneGroup.visible = false;
+            if (robotHandGroup) robotHandGroup.visible = false;
+          }
+        }
+        if (lhHandRig) {
+          const hasLH = showSolver3D && f0.lh_joints && !isZeros(f0.lh_joints);
+          if (hasLH) {
+            updateSingleHandRigKinematics(lhHandRig, f0.lh_joints, f1.lh_joints, alpha);
+            lhHandRig.skinGroup.visible = true;
+            lhHandRig.boneGroup.visible = showSkeleton;
+          } else {
+            lhHandRig.skinGroup.visible = false;
+            lhHandRig.boneGroup.visible = false;
+          }
+        }
+
+        // 1b. Animate MoCap Ground Truth Rig (DexYCB / HO3D Baseline, Purple / Lavender)
         if (ho3dGhostRig) {
-          const hasGhost = showHo3dGhost && (f0.ho3d_baseline_joints || f1.ho3d_baseline_joints);
-          if (hasGhost) {
-            updateSingleHandRigKinematics(ho3dGhostRig, f0.ho3d_baseline_joints, f1.ho3d_baseline_joints, alpha);
+          const mocapJoints0 = f0.mocap_rh_joints || f0.ho3d_baseline_joints;
+          const mocapJoints1 = f1.mocap_rh_joints || f1.ho3d_baseline_joints;
+          const hasMoCap = showMocap3D && mocapJoints0 && !isZeros(mocapJoints0);
+          if (hasMoCap) {
+            updateSingleHandRigKinematics(ho3dGhostRig, mocapJoints0, mocapJoints1 || mocapJoints0, alpha);
             ho3dGhostRig.skinGroup.visible = true;
             ho3dGhostRig.boneGroup.visible = true;
           } else {
@@ -2466,6 +3054,14 @@
           }
         }
 
+        // 1c. Update Live Frame-by-Frame Solver vs MoCap Error Readout
+        const f2dEl = document.getElementById('evalFrame2d');
+        const fRelEl = document.getElementById('evalFrameRel');
+        const fAbsEl = document.getElementById('evalFrameAbs');
+        if (f2dEl) f2dEl.textContent = (f0.error_2d_px !== null && f0.error_2d_px !== undefined) ? `${f0.error_2d_px.toFixed(1)} px` : '—';
+        if (fRelEl) fRelEl.textContent = (f0.root_rel_mpjpe_mm !== null && f0.root_rel_mpjpe_mm !== undefined) ? `${f0.root_rel_mpjpe_mm.toFixed(1)} mm` : '—';
+        if (fAbsEl) fAbsEl.textContent = (f0.mpjpe_3d_mm !== null && f0.mpjpe_3d_mm !== undefined) ? `${f0.mpjpe_3d_mm.toFixed(1)} mm` : '—';
+
         // 2. Animate 6-DoF Workpiece Pose (Position & Euler Attitude + Sub-part animations)
         const wpPos0 = f0.workpiece_pos || f0.lock_pos;
         const wpPos1 = f1.workpiece_pos || f1.lock_pos;
@@ -2473,17 +3069,33 @@
           const wx = wpPos0[0] + (wpPos1[0] - wpPos0[0]) * alpha;
           const wy = wpPos0[1] + (wpPos1[1] - wpPos0[1]) * alpha;
           const wz = wpPos0[2] + (wpPos1[2] - wpPos0[2]) * alpha;
-          dynamicWorkpieceGroup.position.set(wx, wz, wy);
-
-          const euler0 = f0.workpiece_euler || f0.lock_euler;
-          const euler1 = f1.workpiece_euler || f1.lock_euler;
-          if (euler0 && euler1) {
-            const pitch = (euler0[0] + (euler1[0] - euler0[0]) * alpha) * (Math.PI / 180.0);
-            const roll  = (euler0[1] + (euler1[1] - euler0[1]) * alpha) * (Math.PI / 180.0);
-            const yaw   = (euler0[2] + (euler1[2] - euler0[2]) * alpha) * (Math.PI / 180.0);
-            dynamicWorkpieceGroup.rotation.set(pitch, yaw, roll);
+          if (currentClip && currentClip.id && currentClip.id.startsWith('dexycb_')) {
+            dynamicWorkpieceGroup.position.set(wx, wy, wz);
           } else {
-            dynamicWorkpieceGroup.rotation.set(0, 0, 0);
+            dynamicWorkpieceGroup.position.set(wx, wz, wy);
+          }
+
+          const quat0 = f0.workpiece_quat || f0.mocap_wp_quat;
+          const quat1 = f1.workpiece_quat || f1.mocap_wp_quat;
+          if (quat0 && quat1) {
+            const q0 = new THREE.Quaternion(quat0[0], quat0[1], quat0[2], quat0[3]);
+            const q1 = new THREE.Quaternion(quat1[0], quat1[1], quat1[2], quat1[3]);
+            dynamicWorkpieceGroup.quaternion.copy(q0).slerp(q1, alpha);
+          } else {
+            const euler0 = f0.workpiece_euler || f0.lock_euler;
+            const euler1 = f1.workpiece_euler || f1.lock_euler;
+            if (euler0 && euler1) {
+              const pitch = (euler0[0] + (euler1[0] - euler0[0]) * alpha) * (Math.PI / 180.0);
+              const roll  = (euler0[1] + (euler1[1] - euler0[1]) * alpha) * (Math.PI / 180.0);
+              const yaw   = (euler0[2] + (euler1[2] - euler0[2]) * alpha) * (Math.PI / 180.0);
+              if (currentClip && currentClip.id && currentClip.id.startsWith('dexycb_')) {
+                dynamicWorkpieceGroup.rotation.set(pitch, roll, yaw);
+              } else {
+                dynamicWorkpieceGroup.rotation.set(pitch, yaw, roll);
+              }
+            } else {
+              dynamicWorkpieceGroup.rotation.set(0, 0, 0);
+            }
           }
 
           // Sub-part animations (American Lock shackle pop, DualSense battery lift, Zodiac gear lift)
@@ -2586,23 +3198,15 @@
         }
       }
 
-      if (videoBackdropTexture && videoBackdropEnabled) {
-        videoBackdropTexture.needsUpdate = true;
-      }
 
       requestRender();
     }
 
-    // ---------------- 1:1 PIXEL-PERFECT VIDEO-3D SUPERPOSITION RENDERER ----------------
+    // ---------------- 1:1 PIXEL-PERFECT VIDEO DUAL-OVERLAY RENDERER ----------------
     function renderVideoCanvasOverlay(f0, f1, alpha) {
       const canvas = document.getElementById('videoOverlayCanvas');
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
-
-      if (!videoOverlayEnabled) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        return;
-      }
 
       const video = document.getElementById('videoPlayer');
       if (!video || !video.clientWidth || !video.clientHeight) return;
@@ -2613,33 +3217,60 @@
       }
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.globalAlpha = videoOverlayOpacity;
 
-      const w = canvas.width;
-      const h = canvas.height;
+      if (!showMocapOverlay && !showSolverOverlay) {
+        return;
+      }
+
+      ctx.globalAlpha = videoOverlayOpacity;
+      const cw = canvas.width;
+      const ch = canvas.height;
+
+      // Compute exact rendered video rectangle inside object-fit:contain (fixes 4:3 inside 16:9 pillarboxing!)
+      const natW = video.videoWidth || 640;
+      const natH = video.videoHeight || 480;
+      const vidAspect = natW / natH;
+      const boxAspect = cw / ch;
+      let vidX = 0, vidY = 0, w = cw, h = ch;
+      if (vidAspect < boxAspect) {
+        // Pillarboxed (black bars on left and right)
+        h = ch;
+        w = ch * vidAspect;
+        vidX = (cw - w) * 0.5;
+        vidY = 0;
+      } else {
+        // Letterboxed (black bars on top and bottom)
+        w = cw;
+        h = cw / vidAspect;
+        vidX = 0;
+        vidY = (ch - h) * 0.5;
+      }
+      const toPxX = (u) => vidX + u * w;
+      const toPxY = (v) => vidY + v * h;
 
       // 21-Joint Bone Linkages (MANO / MediaPipe Anatomical Topological Chains)
       const BONE_LINKS = [
-        [0, 1], [1, 2], [2, 3], [3, 4],       // Index (MCP -> PIP -> DIP -> Tip)
-        [0, 5], [5, 6], [6, 7], [7, 8],       // Middle
-        [0, 9], [9, 10], [10, 11], [11, 12],  // Ring
-        [0, 13], [13, 14], [14, 15], [15, 16],// Pinky
-        [0, 17], [17, 18], [18, 19], [19, 20],// Thumb (Carpus -> CMC -> MCP -> IP -> Tip)
-        [1, 5], [5, 9], [9, 13]               // Transverse Metacarpal Knuckle Arch
+        [0, 1], [1, 2], [2, 3], [3, 4],       // Thumb (CMC -> MCP -> IP -> Tip)
+        [0, 5], [5, 6], [6, 7], [7, 8],       // Index
+        [0, 9], [9, 10], [10, 11], [11, 12],  // Middle
+        [0, 13], [13, 14], [14, 15], [15, 16],// Ring
+        [0, 17], [17, 18], [18, 19], [19, 20],// Pinky
+        [1, 5], [5, 9], [9, 13], [13, 17]     // Transverse Metacarpal Arch
       ];
 
-      function drawHandOverlay(pts0, pts1, boneStroke, jointFill, isLeft) {
+      function drawHandOverlay(pts0, pts1, boneStroke, jointFill, isMoCap = false) {
         if (!pts0 || !pts1) return;
         const pts = [];
         const nPts = Math.min(pts0.length, pts1.length);
         for (let k = 0; k < nPts; k++) {
+          if (!pts0[k] || !pts1[k] || pts0[k][0] < 0 || pts0[k][1] < 0) return;
           const uNorm = pts0[k][0] + (pts1[k][0] - pts0[k][0]) * alpha;
           const vNorm = pts0[k][1] + (pts1[k][1] - pts0[k][1]) * alpha;
-          pts.push([uNorm * w, vNorm * h]);
+          pts.push([toPxX(uNorm), toPxY(vNorm)]);
         }
 
         // Draw Bone Segments
-        ctx.lineWidth = Math.max(2.5, w * 0.005);
+        ctx.lineWidth = isMoCap ? Math.max(3.2, w * 0.006) : Math.max(2.4, w * 0.0045);
         ctx.strokeStyle = boneStroke;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -2657,47 +3288,143 @@
         for (let k = 0; k < pts.length; k++) {
           const isTip = (k === 4 || k === 8 || k === 12 || k === 16 || k === 20);
           const isWrist = (k === 0);
-          const radius = (isTip || isWrist) ? Math.max(4.0, w * 0.007) : Math.max(2.8, w * 0.005);
+          const radius = (isTip || isWrist) ? Math.max(4.2, w * 0.0075) : Math.max(2.8, w * 0.005);
 
           ctx.beginPath();
           ctx.arc(pts[k][0], pts[k][1], radius, 0, Math.PI * 2);
-          ctx.fillStyle = isTip ? '#f59e0b' : jointFill;
+          ctx.fillStyle = isTip ? (isMoCap ? '#fbbf24' : '#38bdf8') : jointFill;
           ctx.fill();
-          ctx.lineWidth = 1.2;
+          ctx.lineWidth = 1.0;
           ctx.strokeStyle = '#050811';
           ctx.stroke();
         }
       }
 
-      // 1. Draw Left Hand (Cyan)
-      if (f0.lh_2d && f1.lh_2d) {
-        drawHandOverlay(f0.lh_2d, f1.lh_2d, 'rgba(6, 182, 212, 0.95)', '#38bdf8', true);
+      // Helper to draw 3D projected Workpiece Bounding Box and Rim contour
+      function drawWorkpieceOverlay(bbox0, bbox1, rim0, rim1, cent0, cent1, colorStroke, colorFill, badgeText) {
+        if (!bbox0 && !rim0 && !cent0) return;
+
+        // 1. Draw 16-point circular Rim contour if available
+        if (rim0 && rim1 && rim0.length === rim1.length) {
+          ctx.beginPath();
+          const nRim = rim0.length;
+          for (let k = 0; k < nRim; k++) {
+            const rx = toPxX(rim0[k][0] + (rim1[k][0] - rim0[k][0]) * alpha);
+            const ry = toPxY(rim0[k][1] + (rim1[k][1] - rim0[k][1]) * alpha);
+            if (k === 0) ctx.moveTo(rx, ry);
+            else ctx.lineTo(rx, ry);
+          }
+          ctx.closePath();
+          ctx.fillStyle = colorFill;
+          ctx.fill();
+          ctx.lineWidth = Math.max(2.2, w * 0.004);
+          ctx.strokeStyle = colorStroke;
+          ctx.stroke();
+        }
+
+        // 2. Draw 8-corner 3D Bounding Box edges if available
+        if (bbox0 && bbox1 && bbox0.length === 8 && bbox1.length === 8) {
+          const corners = [];
+          for (let k = 0; k < 8; k++) {
+            const bx = toPxX(bbox0[k][0] + (bbox1[k][0] - bbox0[k][0]) * alpha);
+            const by = toPxY(bbox0[k][1] + (bbox1[k][1] - bbox0[k][1]) * alpha);
+            corners.push([bx, by]);
+          }
+          const BBOX_EDGES = [
+            [0, 1], [1, 2], [2, 3], [3, 0], // Bottom face
+            [4, 5], [5, 6], [6, 7], [7, 4], // Top face
+            [0, 4], [1, 5], [2, 6], [3, 7]  // Vertical pillars
+          ];
+          ctx.lineWidth = Math.max(1.8, w * 0.003);
+          ctx.strokeStyle = colorStroke;
+          for (const [c1, c2] of BBOX_EDGES) {
+            ctx.beginPath();
+            ctx.moveTo(corners[c1][0], corners[c1][1]);
+            ctx.lineTo(corners[c2][0], corners[c2][1]);
+            ctx.stroke();
+          }
+        }
+
+        // 3. Draw Centroid & Floating Badge
+        if (cent0 && cent1) {
+          const cx = toPxX(cent0[0] + (cent1[0] - cent0[0]) * alpha);
+          const cy = toPxY(cent0[1] + (cent1[1] - cent0[1]) * alpha);
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, Math.max(4.0, w * 0.006), 0, Math.PI * 2);
+          ctx.fillStyle = colorStroke;
+          ctx.fill();
+          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+
+          if (badgeText) {
+            ctx.font = 'bold 9px monospace';
+            const tw = ctx.measureText(badgeText).width;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+            ctx.fillRect(cx - tw / 2 - 4, cy - 24, tw + 8, 16);
+            ctx.strokeStyle = colorStroke;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(cx - tw / 2 - 4, cy - 24, tw + 8, 16);
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillText(badgeText, cx - tw / 2, cy - 12);
+          }
+        }
       }
 
-      // 2. Draw Right Hand (Emerald)
-      if (f0.rh_2d && f1.rh_2d) {
-        drawHandOverlay(f0.rh_2d, f1.rh_2d, 'rgba(16, 185, 129, 0.95)', '#34d399', false);
+      const wpLabel = (currentTrajectory && currentTrajectory.workpiece_name) ? currentTrajectory.workpiece_name : ((currentClip && currentClip.workpiece) ? currentClip.workpiece.split('(')[0].trim() : 'Workpiece');
+
+      // 1. Draw MoCap Ground Truth Overlay (Purple / Amber) if enabled
+      if (showMocapOverlay) {
+        const mocap2d0 = f0.mocap_rh_2d;
+        const mocap2d1 = f1.mocap_rh_2d;
+        if (mocap2d0 && mocap2d1) {
+          drawHandOverlay(mocap2d0, mocap2d1, 'rgba(168, 85, 247, 0.95)', '#c084fc', true);
+        }
+        const elev = (f0.elevation_mm !== undefined) ? f0.elevation_mm : 0;
+        drawWorkpieceOverlay(
+          f0.mocap_wp_bbox_2d || f0.wp_bbox_2d, f1.mocap_wp_bbox_2d || f1.wp_bbox_2d,
+          f0.mocap_wp_rim_2d, f1.mocap_wp_rim_2d,
+          f0.mocap_wp_2d || f0.wp_2d, f1.mocap_wp_2d || f1.wp_2d,
+          '#c084fc', 'rgba(192, 132, 252, 0.22)',
+          `${wpLabel} [Elev: +${elev}mm]`
+        );
       }
 
-      // 3. Draw Workpiece Centroid & Interaction Anchor (Ruby)
-      if (f0.wp_2d && f1.wp_2d) {
-        const wx = (f0.wp_2d[0] + (f1.wp_2d[0] - f0.wp_2d[0]) * alpha) * w;
-        const wy = (f0.wp_2d[1] + (f1.wp_2d[1] - f0.wp_2d[1]) * alpha) * h;
-        ctx.beginPath();
-        ctx.arc(wx, wy, Math.max(4.5, w * 0.008), 0, Math.PI * 2);
-        ctx.fillStyle = '#ef4444';
-        ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = '#ffffff';
-        ctx.stroke();
+      // 2. Draw Praxis Vision Solver Overlay (Emerald / Cyan) if enabled
+      if (showSolverOverlay) {
+        if (f0.rh_2d && f1.rh_2d) {
+          drawHandOverlay(f0.rh_2d, f1.rh_2d, 'rgba(16, 185, 129, 0.95)', '#34d399', false);
+        }
+        if (f0.lh_2d && f1.lh_2d && f0.lh_2d[0] && f0.lh_2d[0][0] >= 0) {
+          drawHandOverlay(f0.lh_2d, f1.lh_2d, 'rgba(6, 182, 212, 0.95)', '#38bdf8', false);
+        }
+        drawWorkpieceOverlay(
+          f0.wp_bbox_2d, f1.wp_bbox_2d,
+          f0.wp_rim_2d, f1.wp_rim_2d,
+          f0.wp_2d, f1.wp_2d,
+          '#34d399', 'rgba(52, 211, 153, 0.18)',
+          `${wpLabel} (Solver)`
+        );
       }
 
-      // 4. On-Screen Superposition Watermark
-      ctx.fillStyle = 'rgba(7, 11, 20, 0.85)';
-      ctx.fillRect(8, 8, 230, 20);
-      ctx.font = '9.5px monospace';
-      ctx.fillStyle = '#34d399';
-      ctx.fillText('1:1 Video-3D Coincidence Overlay', 14, 22);
+      // 3. Dynamic Watermark Badges
+      let badgeX = 8;
+      if (showMocapOverlay && f0.mocap_rh_2d) {
+        ctx.fillStyle = 'rgba(76, 29, 149, 0.88)';
+        ctx.fillRect(badgeX, 8, 140, 19);
+        ctx.font = 'bold 9px monospace';
+        ctx.fillStyle = '#e9d5ff';
+        ctx.fillText('🟣 MoCap Ground Truth', badgeX + 6, 21);
+        badgeX += 148;
+      }
+      if (showSolverOverlay) {
+        ctx.fillStyle = 'rgba(6, 78, 59, 0.88)';
+        ctx.fillRect(badgeX, 8, 140, 19);
+        ctx.font = 'bold 9px monospace';
+        ctx.fillStyle = '#a7f3d0';
+        ctx.fillText('🟢 Praxis Vision Solver', badgeX + 6, 21);
+      }
     }
 
     // ---------------- ROBOT SPECS ----------------
@@ -2765,11 +3492,15 @@
         });
 
         const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || `HTTP ${res.status}`);
+        }
 
-        document.getElementById('telemetryStatus').textContent = data.status.split(':')[0];
+        const statusText = (data.status && typeof data.status === 'string') ? data.status.split(':')[0] : (data.is_dynamically_stable ? 'PASS' : 'FAIL');
+        document.getElementById('telemetryStatus').textContent = statusText;
         document.getElementById('telemetryStatus').style.color = data.is_dynamically_stable ? "#34d399" : "#f87171";
-        document.getElementById('telemetryVel').textContent = `${data.max_velocity_m_s.toFixed(3)} m/s`;
-        document.getElementById('telemetryPen').textContent = `${data.max_contact_penetration_mm.toFixed(2)} mm`;
+        document.getElementById('telemetryVel').textContent = `${(data.max_velocity_m_s ?? 0).toFixed(3)} m/s`;
+        document.getElementById('telemetryPen').textContent = `${(data.max_contact_penetration_mm ?? 0).toFixed(2)} mm`;
         document.getElementById('telemetryExplosion').textContent = data.numerical_explosion_detected ? "DETECTED!" : "0 (Stable)";
 
         if (data.trajectory && data.trajectory.length > 0) {
@@ -2779,7 +3510,11 @@
           playSimTrajectory(0);
         }
       } catch (err) {
-        alert("MuJoCo simulation error: " + err);
+        console.error("MuJoCo simulation error:", err);
+        document.getElementById('telemetryStatus').textContent = "ERROR";
+        document.getElementById('telemetryStatus').style.color = "#f87171";
+        const elHudPhys = document.getElementById('hudPhysicsStatus');
+        if (elHudPhys) elHudPhys.textContent = `Error: ${err.message || err}`;
       } finally {
         btn.textContent = "Execute 3D MuJoCo Physics Stepping";
         btn.disabled = false;
@@ -2792,13 +3527,14 @@
 
       isSimPlaying = true;
       simFrameIdx = startFrame;
-      document.getElementById('hudPhysicsStatus').textContent = "Stepping...";
+      const elHudPhys = document.getElementById('hudPhysicsStatus');
+      if (elHudPhys) elHudPhys.textContent = "Stepping...";
       document.getElementById('btnPauseSimPlayback').textContent = "Pause";
 
       simInterval = setInterval(() => {
         if (simFrameIdx >= simTrajectoryData.length) {
           stopSimPlayback();
-          document.getElementById('hudPhysicsStatus').textContent = "Equilibrium";
+          if (elHudPhys) elHudPhys.textContent = "Equilibrium";
           return;
         }
 
@@ -2811,12 +3547,16 @@
             let target = null;
             if (bName.includes('needle') || bName.includes('tool') || bName.includes('link') || bName.includes('gear')) {
               target = dynamicToolGroup;
-            } else if (bName.includes('padlock') || bName.includes('body') || bName.includes('stem') || bName.includes('plate')) {
+            } else if (bName.includes('workpiece') || bName.includes('padlock') || bName.includes('body') || bName.includes('stem') || bName.includes('plate')) {
               target = dynamicWorkpieceGroup;
             }
 
             if (target && b.pos_mm) {
-              target.position.set(b.pos_mm[0], b.pos_mm[2] * 0.5 + 5, b.pos_mm[1]);
+              if (currentClip && currentClip.id && currentClip.id.startsWith('dexycb_')) {
+                target.position.set(b.pos_mm[0], b.pos_mm[2] - 25.0, b.pos_mm[1]);
+              } else {
+                target.position.set(b.pos_mm[0], b.pos_mm[2] * 0.5 + 5, b.pos_mm[1]);
+              }
               if (b.quat) {
                 target.quaternion.set(b.quat[1], b.quat[3], b.quat[2], b.quat[0]);
               }
@@ -2830,11 +3570,12 @@
           const mat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
           frame.contacts.forEach(c => {
             const m = new THREE.Mesh(geo, mat);
-            m.position.set(c[0], c[2] * 0.5 + 5, c[1]);
+            m.position.set(c[0], c[2] - 25.0, c[1]);
             contactMarkersGroup.add(m);
           });
         }
 
+        requestRender();
         simFrameIdx++;
       }, 33);
     }

@@ -274,9 +274,15 @@ class AutomatedVideoSlicer:
             mp4_path = os.path.join(output_clips_dir, mp4_filename)
             json_path = os.path.join(output_clips_dir, json_filename)
 
-            # Fast direct slice using ffmpeg
+            # Fast direct slice using imageio_ffmpeg (or system ffmpeg)
+            ffmpeg_exe = "ffmpeg"
+            try:
+                import imageio_ffmpeg
+                ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+            except Exception:
+                pass
             cmd = [
-                "ffmpeg", "-y",
+                ffmpeg_exe, "-y",
                 "-ss", str(shot.t_start),
                 "-to", str(shot.t_end),
                 "-i", video_path,
@@ -285,7 +291,14 @@ class AutomatedVideoSlicer:
                 mp4_path
             ]
             try:
-                subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+                subprocess.run(
+                    cmd,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=60,
+                    check=True,
+                )
             except Exception:
                 # Fallback to OpenCV frame copying if ffmpeg is unavailable
                 self._slice_with_opencv(video_path, shot.t_start, shot.t_end, mp4_path)
@@ -317,21 +330,87 @@ class AutomatedVideoSlicer:
         return extracted_paths
 
     def _slice_with_opencv(self, video_path: str, t_start: float, t_end: float, out_path: str):
-        """OpenCV fallback video writer."""
+        """Browser-compatible H.264 fallback writer via imageio (avoids unplayable mp4v)."""
+        import imageio
+
         cap = cv2.VideoCapture(video_path)
         fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-        writer = cv2.VideoWriter(out_path, fourcc, fps, (w, h))
+        writer = imageio.get_writer(out_path, fps=fps, codec="libx264", quality=8, pixelformat="yuv420p")
 
         start_f = int(t_start * fps)
         end_f = int(t_end * fps)
         cap.set(cv2.CAP_PROP_POS_FRAMES, start_f)
-        for cur in range(start_f, end_f):
+        for _ in range(start_f, end_f):
             ret, frame = cap.read()
             if not ret or frame is None:
                 break
-            writer.write(frame)
+            writer.append_data(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
         cap.release()
-        writer.release()
+        writer.close()
+
+
+def download_and_auto_slice_youtube(
+    youtube_url: str,
+    raw_dir: str,
+    clips_dir: str,
+    workpiece: str = "workpiece",
+    tool: str = "none",
+) -> VideoIntakeReport:
+    """
+    Downloads a YouTube demonstration video via yt-dlp and automatically scans & slices
+    all continuous single-shot hand manipulation segments (zero manual timestamps).
+    """
+    import yt_dlp
+
+    os.makedirs(raw_dir, exist_ok=True)
+    os.makedirs(clips_dir, exist_ok=True)
+
+    ffmpeg_loc = None
+    try:
+        import imageio_ffmpeg
+        ffmpeg_loc = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        ffmpeg_loc = None
+
+    ydl_opts = {
+        "format": "best[ext=mp4][height<=720]/best[ext=mp4]/bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best",
+        "outtmpl": os.path.join(raw_dir, "yt_%(id)s.%(ext)s"),
+        "merge_output_format": "mp4",
+        "quiet": True,
+        "no_warnings": True,
+    }
+    if ffmpeg_loc and os.path.isfile(ffmpeg_loc):
+        ydl_opts["ffmpeg_location"] = ffmpeg_loc
+    import re
+    m_id = re.search(r"(?:v=|youtu\.be/)([A-Za-z0-9_-]{6,})", youtube_url)
+    cached_mp4 = os.path.join(raw_dir, f"yt_{m_id.group(1)}.mp4") if m_id else ""
+    if cached_mp4 and os.path.isfile(cached_mp4) and os.path.getsize(cached_mp4) > 100_000:
+        raw_mp4 = cached_mp4
+    else:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(youtube_url, download=True)
+            video_id = info.get("id", "video")
+            raw_mp4 = os.path.join(raw_dir, f"yt_{video_id}.mp4")
+            if not os.path.isfile(raw_mp4):
+                raw_mp4 = ydl.prepare_filename(info)
+
+    slicer = AutomatedVideoSlicer()
+    report = slicer.scan_video(raw_mp4)
+    slicer.slice_candidate_shots(raw_mp4, report, clips_dir)
+
+    # Enrich generated clip metadata with workpiece/tool context
+    for mp4_path in report.extracted_clip_paths:
+        json_path = os.path.splitext(mp4_path)[0] + ".json"
+        if os.path.isfile(json_path):
+            with open(json_path, "r", encoding="utf-8") as f:
+                meta = json.load(f)
+            meta["id"] = meta.get("clip_id")
+            meta["video_url"] = f"/data/clips/{os.path.basename(mp4_path)}"
+            meta["workpiece"] = workpiece
+            meta["tool"] = tool
+            meta["source_url"] = youtube_url
+            meta["has_mocap_groundtruth"] = False
+            with open(json_path, "w", encoding="utf-8") as f:
+                json.dump(meta, f, indent=2)
+
+    return report

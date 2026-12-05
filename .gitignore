@@ -45,15 +45,24 @@ bin/
 *.key
 google-credentials*.json
 
-# Data and large model checkpoints
+# Data and large model checkpoints (local cache only)
 data/raw/*
 !data/raw/.gitkeep
+data/benchmarks/
+data/models/ycb/
+data/models/*.task
 data/clips/*
 !data/clips/.gitkeep
 !data/clips/*.json
+data/clips/dexycb_real_*
 data/processed/*
 !data/processed/.gitkeep
 !data/processed/*.json
+data/processed/dexycb_real_*
+data/processed/lerobot_dexycb_dataset/
+data/processed/dexycb_10x_shards/
+data/clips/yt_*
+data/processed/yt_*
 models/
 _DATA/
 *.pth

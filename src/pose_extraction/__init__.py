@@ -1,41 +1,11 @@
-"""
-Generic 3D Pose, Hand Mesh & Parametric Object Extraction Module for Praxis (`src/pose_extraction/`).
-"""
+"""Pose extraction package: blind monocular 2D-to-3D hand solver and learned 3D lifter."""
 
-from src.pose_extraction.hand_model import (
-    AnatomicalHandModel,
-    DexterousRobotHandModel,
-    create_smooth_capsule,
-    solve_two_bone_ik,
-)
-from src.pose_extraction.cad_primitives import (
-    ParametricCADBuilder,
-    create_box,
-    create_cylinder,
-)
-from src.pose_extraction.extractor import (
-    FrameVisionFeatures,
-    VideoPoseExtractor,
-)
-from src.pose_extraction.metric_anchoring import (
-    MetricScaleEstimator,
-    MetricEstimationResult,
-)
-
-# For backwards compatibility
-create_smooth_segment = create_smooth_capsule
+from src.pose_extraction.monocular_hand_solver import MonocularHandSolver, evaluate_against_mocap
+from src.pose_extraction.learned_3d_lifter import MonocularHandLifterNet, LearnedMonocularLifter
 
 __all__ = [
-    "AnatomicalHandModel",
-    "DexterousRobotHandModel",
-    "create_smooth_capsule",
-    "create_smooth_segment",
-    "solve_two_bone_ik",
-    "ParametricCADBuilder",
-    "create_box",
-    "create_cylinder",
-    "FrameVisionFeatures",
-    "VideoPoseExtractor",
-    "MetricScaleEstimator",
-    "MetricEstimationResult",
+    "MonocularHandSolver",
+    "evaluate_against_mocap",
+    "MonocularHandLifterNet",
+    "LearnedMonocularLifter",
 ]
