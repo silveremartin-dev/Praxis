@@ -527,6 +527,7 @@
           <div class="card-title">Scene Properties</div>
           <div style="display:flex; flex-direction:column; gap:5px; font-size:10.5px;">
             <div class="meta-row"><span>Source File:</span><span id="lblParentVideo" class="meta-val" style="color:#a78bfa; font-weight:600;">—</span></div>
+            <div id="rowSourceUrl" class="meta-row" style="display:none;"><span>YouTube Source:</span><a id="lblSourceUrl" href="#" target="_blank" rel="noopener noreferrer" class="meta-val" style="color:#38bdf8; text-decoration:underline; word-break:break-all;">—</a></div>
             <div class="meta-row"><span>Workpiece:</span><span id="lblWorkpiece" class="meta-val">—</span></div>
             <div class="meta-row"><span>Grasp Taxonomy:</span><span id="lblGraspTaxonomy" class="meta-val" style="color:#38bdf8;">—</span></div>
             <div class="meta-row"><span>Physical Mass:</span><span id="lblPhysicalMass" class="meta-val" style="color:#f59e0b;">—</span></div>
@@ -1748,6 +1749,21 @@
         currentTrajectory = null;
       }
 
+      // Show clickable YouTube Source URL in Scene Info when present
+      const rowSrcUrl = document.getElementById('rowSourceUrl');
+      const lblSrcUrl = document.getElementById('lblSourceUrl');
+      if (rowSrcUrl && lblSrcUrl) {
+        if (currentClip.source_url) {
+          rowSrcUrl.style.display = 'flex';
+          lblSrcUrl.href = currentClip.source_url;
+          lblSrcUrl.textContent = currentClip.source_url;
+        } else {
+          rowSrcUrl.style.display = 'none';
+        }
+      }
+      // Reset unquantized playback clock when switching clips
+      currentPlayTime = 0.0;
+
       // Update Dataset Links safely
       if (currentClip.parquet_url) {
         document.getElementById('linkParquet').href = currentClip.parquet_url;
@@ -2076,6 +2092,26 @@
           updateContactMarkers(null);
           requestRender();
         });
+      } else if (clipId.startsWith('yt_')) {
+        // Generic YouTube in-the-wild workpiece proxy (metric translucent OBB/cylinder matching workpiece_dims_mm — never a fake padlock)
+        const dims = (currentTrajectory && currentTrajectory.workpiece_dims_mm) ? currentTrajectory.workpiece_dims_mm : { width: 40, depth: 35, height: 45 };
+        const wM = dims.width || 40, dM = dims.depth || 35, hM = dims.height || 45;
+        const isCyl = ((currentClip && currentClip.workpiece) || '').toLowerCase().includes('cylinder');
+        const proxyGeo = isCyl
+          ? new THREE.CylinderGeometry(wM * 0.5, wM * 0.5, hM, 24)
+          : new THREE.BoxGeometry(wM, hM, dM);
+        const proxyMat = new THREE.MeshPhongMaterial({
+          color: 0x38bdf8,
+          specular: 0xffffff,
+          shininess: 60,
+          transparent: true,
+          opacity: 0.45,
+          wireframe: isWireframe
+        });
+        const proxyMesh = new THREE.Mesh(proxyGeo, proxyMat);
+        const wireMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, wireframe: true, transparent: true, opacity: 0.7 });
+        const wireMesh = new THREE.Mesh(proxyGeo, wireMat);
+        dynamicWorkpieceGroup.add(proxyMesh, wireMesh);
       } else if (clipId.includes('abus') || clipId === '09_lpl_abus_80ti40') {
         buildAbusPadlockRig(dynamicWorkpieceGroup, dynamicToolGroup);
       } else if (clipId.includes('dropkey') || clipId === '01_lpl_dropkey') {
@@ -2558,7 +2594,10 @@
       timeScrubber.addEventListener('input', (e) => {
         if (isPlaying) pausePlayback();
         const t = parseFloat(e.target.value);
-        const dur = (currentClip && currentClip.duration_sec) ? currentClip.duration_sec : (videoPlayer.duration || 10.0);
+        currentPlayTime = t;
+        const dur = (videoPlayer.duration && !isNaN(videoPlayer.duration) && isFinite(videoPlayer.duration))
+          ? videoPlayer.duration
+          : ((currentClip && currentClip.duration_sec) ? currentClip.duration_sec : 10.0);
         videoPlayer.currentTime = t;
         timeCurrent.textContent = formatTime(t);
         if (dur) updateProgress(t / dur);
@@ -2568,9 +2607,12 @@
       document.getElementById('btnPrevFrame').addEventListener('click', () => {
         if (isPlaying) pausePlayback();
         const fps = (currentClip && currentClip.fps) ? currentClip.fps : 30.0;
-        const dur = (currentClip && currentClip.duration_sec) ? currentClip.duration_sec : (videoPlayer.duration || 10.0);
-        let cur = parseFloat(timeScrubber.value) || videoPlayer.currentTime || 0;
+        const dur = (videoPlayer.duration && !isNaN(videoPlayer.duration) && isFinite(videoPlayer.duration))
+          ? videoPlayer.duration
+          : ((currentClip && currentClip.duration_sec) ? currentClip.duration_sec : 10.0);
+        let cur = currentPlayTime || parseFloat(timeScrubber.value) || videoPlayer.currentTime || 0;
         const nextT = Math.max(0, cur - (1.0 / fps));
+        currentPlayTime = nextT;
         videoPlayer.currentTime = nextT;
         timeScrubber.value = nextT;
         timeCurrent.textContent = formatTime(nextT);
@@ -2581,9 +2623,12 @@
       document.getElementById('btnNextFrame').addEventListener('click', () => {
         if (isPlaying) pausePlayback();
         const fps = (currentClip && currentClip.fps) ? currentClip.fps : 30.0;
-        const dur = (currentClip && currentClip.duration_sec) ? currentClip.duration_sec : (videoPlayer.duration || 10.0);
-        let cur = parseFloat(timeScrubber.value) || videoPlayer.currentTime || 0;
+        const dur = (videoPlayer.duration && !isNaN(videoPlayer.duration) && isFinite(videoPlayer.duration))
+          ? videoPlayer.duration
+          : ((currentClip && currentClip.duration_sec) ? currentClip.duration_sec : 10.0);
+        let cur = currentPlayTime || parseFloat(timeScrubber.value) || videoPlayer.currentTime || 0;
         const nextT = Math.min(dur, cur + (1.0 / fps));
+        currentPlayTime = nextT;
         videoPlayer.currentTime = nextT;
         timeScrubber.value = nextT;
         timeCurrent.textContent = formatTime(nextT);
@@ -2822,6 +2867,8 @@
     let playbackSpeed = 1.0;
     let playAnimFrameId = null;
     let lastClockTime = 0;
+    let currentPlayTime = 0.0;
+    let lastSlowSeekTime = 0.0;
 
     function updatePlayButtonsUI() {
       const slowBtn = document.getElementById('btnPlaySlow');
@@ -2872,31 +2919,42 @@
 
     function togglePlay(targetRate = 1.0) {
       const rate = targetRate || 1.0;
-      const dur = (currentClip && currentClip.duration_sec) ? currentClip.duration_sec : (videoPlayer.duration || 10.0);
+      const dur = (videoPlayer.duration && !isNaN(videoPlayer.duration) && isFinite(videoPlayer.duration))
+        ? videoPlayer.duration
+        : ((currentClip && currentClip.duration_sec) ? currentClip.duration_sec : 10.0);
 
       if (isPlaying && Math.abs(playbackSpeed - rate) < 0.05) {
         pausePlayback();
       } else {
         playbackSpeed = rate;
-        let cur = parseFloat(timeScrubber.value) || 0;
+        let cur = currentPlayTime || parseFloat(timeScrubber.value) || 0;
         if (cur >= dur - 0.05) {
           cur = 0;
+          currentPlayTime = 0;
           timeScrubber.value = 0;
           timeCurrent.textContent = "00:00.00";
           updateProgress(0);
         }
         isPlaying = true;
+        currentPlayTime = cur;
         lastClockTime = performance.now();
+        lastSlowSeekTime = 0;
 
-        // Drive HTML5 video element alongside
-        videoPlayer.playbackRate = rate;
-        if (Math.abs(videoPlayer.currentTime - cur) > 0.12) {
+        if (rate >= 0.5) {
+          // Normal 1.0x: let HTML5 video be the authoritative clock (zero drift, zero seek freezes)
+          videoPlayer.playbackRate = rate;
+          if (Math.abs(videoPlayer.currentTime - cur) > 0.15) {
+            videoPlayer.currentTime = cur;
+          }
+          videoPlayer.play().catch(() => {
+            videoPlayer.muted = true;
+            videoPlayer.play().catch(() => {});
+          });
+        } else {
+          // Slow-mo 0.1x: pause native video decoder and step currentTime cleanly via unquantized software clock
+          videoPlayer.pause();
           videoPlayer.currentTime = cur;
         }
-        videoPlayer.play().catch(() => {
-          videoPlayer.muted = true;
-          videoPlayer.play().catch(() => {});
-        });
 
         updatePlayButtonsUI();
         startPlaybackClockLoop();
@@ -2909,31 +2967,37 @@
 
       function step(now) {
         if (!isPlaying) return;
-        const dt = (now - lastClockTime) / 1000.0;
+        const dt = Math.min(0.1, (now - lastClockTime) / 1000.0);
         lastClockTime = now;
 
-        const dur = (currentClip && currentClip.duration_sec) ? currentClip.duration_sec : (videoPlayer.duration || 10.0);
-        let cur = parseFloat(timeScrubber.value) || 0;
-        cur += dt * playbackSpeed;
+        const dur = (videoPlayer.duration && !isNaN(videoPlayer.duration) && isFinite(videoPlayer.duration))
+          ? videoPlayer.duration
+          : ((currentClip && currentClip.duration_sec) ? currentClip.duration_sec : 10.0);
 
-        if (cur >= dur) {
-          cur = dur;
-          timeScrubber.value = cur;
-          timeCurrent.textContent = formatTime(cur);
+        if (playbackSpeed >= 0.5 && !videoPlayer.paused && videoPlayer.readyState >= 2) {
+          // Lock 1:1 to real HTML5 video clock (eliminates freezes and 2D/3D drift)
+          currentPlayTime = videoPlayer.currentTime;
+        } else {
+          // Unquantized floating-point clock (fixes 0.1x slow-mo getting stuck on scrubber step=0.005)
+          currentPlayTime += dt * playbackSpeed;
+          if (now - lastSlowSeekTime >= 40) {
+            videoPlayer.currentTime = Math.min(dur, currentPlayTime);
+            lastSlowSeekTime = now;
+          }
+        }
+
+        if (currentPlayTime >= dur || (playbackSpeed >= 0.5 && videoPlayer.ended)) {
+          currentPlayTime = dur;
+          timeScrubber.value = dur;
+          timeCurrent.textContent = formatTime(dur);
           updateProgress(1.0);
           pausePlayback();
           return;
         }
 
-        timeScrubber.value = cur;
-        timeCurrent.textContent = formatTime(cur);
-        updateProgress(dur > 0 ? (cur / dur) : 0);
-
-        if (!videoPlayer.paused) {
-          if (Math.abs(videoPlayer.currentTime - cur) > 0.25) {
-            videoPlayer.currentTime = cur;
-          }
-        }
+        timeScrubber.value = currentPlayTime;
+        timeCurrent.textContent = formatTime(currentPlayTime);
+        updateProgress(dur > 0 ? (currentPlayTime / dur) : 0);
 
         if (isPlaying) {
           playAnimFrameId = requestAnimationFrame(step);

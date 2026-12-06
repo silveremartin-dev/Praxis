@@ -172,32 +172,42 @@ def load_active_clips() -> List[Dict]:
                 continue
 
             seen_ids.add(clip_id)
+            dur_sec = float(meta.get("duration_sec", 2.47))
+            fps_val = float(meta.get("fps", 30.0))
+            total_fr = int(meta.get("total_frames") or max(1, round(dur_sec * fps_val)))
+            phases = meta.get("phases") or [
+                {"time_range": f"0.0s - {round(dur_sec * 0.25, 1)}s", "name": "1. Approach & Positioning"},
+                {"time_range": f"{round(dur_sec * 0.25, 1)}s - {round(dur_sec * 0.80, 1)}s", "name": "2. Active Manipulation"},
+                {"time_range": f"{round(dur_sec * 0.80, 1)}s - {round(dur_sec, 1)}s", "name": "3. Completion & Release"},
+            ]
+            is_yt = clip_id.startswith("yt_")
             clips.append({
                 "id": clip_id,
                 "title": meta.get("title", clip_id),
-                "channel": meta.get("channel", "DexYCB Dataset (NVIDIA / UW CVPR 2021)"),
-                "category": meta.get("category", "DexYCB 8-Cam MoCap"),
+                "channel": meta.get("channel", "YouTube In-the-Wild" if is_yt else "DexYCB Dataset (NVIDIA / UW CVPR 2021)"),
+                "category": meta.get("category", "YouTube Auto-Sliced" if is_yt else "DexYCB 8-Cam MoCap"),
                 "parent_video": meta.get("parent_video") or os.path.basename(video_file),
+                "source_url": meta.get("source_url", ""),
                 "video_url": video_url,
                 "obj_url": meta.get("obj_url", ""),
                 "parquet_url": meta.get("parquet_url", ""),
                 "metadata_url": f"/data/clips/{os.path.basename(meta_path)}",
-                "duration_sec": float(meta.get("duration_sec", 2.47)),
-                "fps": float(meta.get("fps", 30.0)),
-                "total_frames": int(meta.get("total_frames", 74)),
-                "action_verb": meta.get("action_verb", ""),
-                "goal_verb": meta.get("goal_verb", "GRASP / LIFT"),
+                "duration_sec": dur_sec,
+                "fps": fps_val,
+                "total_frames": total_fr,
+                "action_verb": meta.get("action_verb", f"Manipulates {meta.get('workpiece', 'workpiece')}."),
+                "goal_verb": meta.get("goal_verb", "MANIPULATE" if is_yt else "GRASP / LIFT"),
                 "workpiece": meta.get("workpiece", "Unknown"),
                 "tool": meta.get("tool", "none"),
-                "grasp_taxonomy": meta.get("grasp_taxonomy", "RH Manipulation"),
+                "grasp_taxonomy": meta.get("grasp_taxonomy", "Bimanual YouTube Manipulation" if is_yt else "RH Manipulation"),
                 "movement_sense": meta.get("movement_sense", meta.get("action_verb", "")),
                 "pre_condition": meta.get("pre_condition", "Object resting on tabletop."),
                 "post_condition": meta.get("post_condition", "Object grasped and manipulated."),
                 "vla_prompt": meta.get("vla_prompt", meta.get("action_verb", "")),
                 "shot_audit": meta.get("shot_audit", "Single continuous shot (0 cuts)"),
                 "has_mocap_groundtruth": bool(meta.get("has_mocap_groundtruth", clip_id.startswith("dexycb_real_"))),
-                "split": "test" if clip_id in _HELD_OUT_TEST_IDS else ("train" if _HELD_OUT_TEST_IDS else "eval"),
-                "phases": meta.get("phases", []),
+                "split": "youtube" if is_yt else ("test" if clip_id in _HELD_OUT_TEST_IDS else ("train" if _HELD_OUT_TEST_IDS else "eval")),
+                "phases": phases,
             })
 
     # Put unseen held-out test clips first so evaluation starts on truly unseen videos
