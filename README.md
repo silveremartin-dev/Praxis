@@ -30,6 +30,8 @@ Praxis's blind monocular 2D→3D hand solver (`MediaPipe HandLandmarker` + MoCap
 ![Praxis 10x Scaling Curve — 7-Frame Temporal Lifter on Unseen DexYCB Test Set](docs/benchmarks/scaling_curve.png)
 
 * **Full 10× scaling report, error histograms, and per-object accuracy tables**: see [`docs/BENCHMARK.md`](docs/BENCHMARK.md).
+* **Optimization, Retraining & V2→V3 GPU Roadmap**: see [`docs/ROADMAP.md`](docs/ROADMAP.md).
+* **Curated YouTube Batch Sources (ready for Colab V2)**: see [`data/youtube_curated_sources.json`](data/youtube_curated_sources.json).
 * **Mass 10× LeRobot Dataset Export**: All **2,936 episodes (`90,393` frames, `70`-dim state, `63`-dim action, `72.52 MB`)** export in `39.57 s` via `scripts/export_lerobot_dataset.py` or the **LeRobot** tab in Praxis Studio.
 
 ---

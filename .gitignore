@@ -67,6 +67,7 @@ models/
 _DATA/
 *.pth
 *.pt
+!data/models/praxis_3d_lifter.pt
 *.onnx
 *.bin
 *.h5
