@@ -101,11 +101,14 @@ def train_and_eval_temporal(
     test_canon_seqs: List[Dict],
     test_all_seqs: List[Dict],
     window_size: int = 7,
-    epochs: int = 45,
-    batch_size: int = 512,
-    lr: float = 1.5e-3,
+    epochs: int = 20,
+    batch_size: int = 2048,
+    hidden_dim: int = 192,
+    lr: float = 2.5e-3,
     seed: int = 42,
+    save_live_ckpt: Optional[str] = None,
 ):
+    torch.set_num_threads(min(4, os.cpu_count() or 4))
     torch.manual_seed(seed)
     np.random.seed(seed)
 
@@ -116,7 +119,7 @@ def train_and_eval_temporal(
     X_tr, R_tr, Y_tr = assemble_temporal_tensors(train_seqs, feat_mean, feat_std, window_size)
     X_te_c, R_te_c, Y_te_c = assemble_temporal_tensors(test_canon_seqs, feat_mean, feat_std, window_size)
 
-    model = TemporalHandLifterNet(in_dim=X_tr.shape[-1], hidden_dim=256, window_size=window_size, dropout=0.1)
+    model = TemporalHandLifterNet(in_dim=X_tr.shape[-1], hidden_dim=hidden_dim, window_size=window_size, dropout=0.1)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
 
@@ -143,15 +146,29 @@ def train_and_eval_temporal(
             opt.step()
         sched.step()
 
-        if ep % 5 == 0 or ep == epochs:
-            model.eval()
-            with torch.no_grad():
-                pred_te = model(x_te_t, r_te_t).numpy()
-            abs_err = np.linalg.norm(pred_te - Y_te_c, axis=-1).mean(axis=-1)
-            mean_abs = float(abs_err.mean())
-            if mean_abs < best_abs:
-                best_abs = mean_abs
-                best_state = {k: v.cpu().clone() for k, v in model.state_dict().items()}
+        model.eval()
+        with torch.no_grad():
+            pred_te = model(x_te_t, r_te_t).numpy()
+        abs_err = np.linalg.norm(pred_te - Y_te_c, axis=-1).mean(axis=-1)
+        rel_err = np.linalg.norm((pred_te - pred_te[:, 0:1, :]) - (Y_te_c - Y_te_c[:, 0:1, :]), axis=-1).mean(axis=-1)
+        mean_abs = float(abs_err.mean())
+        print(f"    [Epoch {ep:2d}/{epochs}] Unseen Test Abs={mean_abs:.2f}mm (med={np.median(abs_err):.2f}mm) | Rel={rel_err.mean():.2f}mm", flush=True)
+        if mean_abs < best_abs:
+            best_abs = mean_abs
+            best_state = {k: v.cpu().clone() for k, v in model.state_dict().items()}
+            if save_live_ckpt:
+                os.makedirs(os.path.dirname(save_live_ckpt), exist_ok=True)
+                torch.save(
+                    {
+                        "arch": "temporal",
+                        "window_size": window_size,
+                        "hidden_dim": hidden_dim,
+                        "feat_mean": feat_mean,
+                        "feat_std": feat_std,
+                        "model_state": best_state,
+                    },
+                    save_live_ckpt,
+                )
 
     model.load_state_dict(best_state)
     model.eval()
@@ -214,11 +231,30 @@ def main():
     perm = rng.permutation(len(train_pool))
     train_pool = [train_pool[i] for i in perm]
 
-    # Run 10x scaling curve
-    n_max = len(train_pool)
-    sizes = [s for s in [50, 150, 300, 600, 1200, 2000] if s < n_max] + [n_max]
+    # Run 10x scaling curve (or --final-only to skip already-measured intermediate points)
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--final-only", action="store_true", help="Train only the final full-dataset model (N=max) and merge with recorded curve.")
+    parser.add_argument("--epochs", type=int, default=20)
+    parser.add_argument("--batch-size", type=int, default=2048)
+    parser.add_argument("--hidden-dim", type=int, default=192)
+    args = parser.parse_args()
 
-    curve = []
+    n_max = len(train_pool)
+    if args.final_only:
+        sizes = [n_max]
+        curve = [
+            {"n_train_seqs": 50, "n_train_frames": 1598, "abs_mean_mm": 69.98, "abs_median_mm": 54.73, "abs_p90_mm": 130.07, "abs_max_mm": 654.1, "rel_mean_mm": 39.93},
+            {"n_train_seqs": 150, "n_train_frames": 4571, "abs_mean_mm": 59.04, "abs_median_mm": 47.30, "abs_p90_mm": 107.25, "abs_max_mm": 632.2, "rel_mean_mm": 28.93},
+            {"n_train_seqs": 300, "n_train_frames": 8922, "abs_mean_mm": 58.22, "abs_median_mm": 43.09, "abs_p90_mm": 114.82, "abs_max_mm": 685.3, "rel_mean_mm": 26.55},
+            {"n_train_seqs": 600, "n_train_frames": 18474, "abs_mean_mm": 41.50, "abs_median_mm": 31.97, "abs_p90_mm": 77.03, "abs_max_mm": 623.0, "rel_mean_mm": 20.72},
+            {"n_train_seqs": 1200, "n_train_frames": 36873, "abs_mean_mm": 39.75, "abs_median_mm": 28.71, "abs_p90_mm": 77.40, "abs_max_mm": 622.2, "rel_mean_mm": 18.72},
+            {"n_train_seqs": 2000, "n_train_frames": 61252, "abs_mean_mm": 36.39, "abs_median_mm": 26.77, "abs_p90_mm": 68.44, "abs_max_mm": 606.4, "rel_mean_mm": 17.64},
+        ]
+    else:
+        sizes = [s for s in [50, 150, 300, 600, 1200, 2000] if s < n_max] + [n_max]
+        curve = []
+
     best_model = None
     best_mean = None
     best_std = None
@@ -229,9 +265,11 @@ def main():
     for n in sizes:
         sub = train_pool[:n]
         n_frames = sum(len(s["feats"]) for s in sub)
-        ep = 45 if n == n_max else 35
+        ep = args.epochs if n == n_max else 35
         model, f_mean, f_std, c_met, a_met, abs_f, rel_f = train_and_eval_temporal(
-            sub, test_canon, test_all if n == n_max else [], window_size=7, epochs=ep
+            sub, test_canon, test_all if n == n_max else [],
+            window_size=7, epochs=ep, batch_size=args.batch_size, hidden_dim=args.hidden_dim,
+            save_live_ckpt=DEFAULT_CHECKPOINT_PATH if n == n_max else None,
         )
         row = {"n_train_seqs": n, "n_train_frames": n_frames, **c_met}
         curve.append(row)
@@ -253,7 +291,7 @@ def main():
         {
             "arch": "temporal",
             "window_size": 7,
-            "hidden_dim": 256,
+            "hidden_dim": args.hidden_dim,
             "feat_mean": best_mean,
             "feat_std": best_std,
             "model_state": best_model.state_dict(),

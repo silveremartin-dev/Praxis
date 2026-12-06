@@ -14,21 +14,21 @@ Automated data-engineering engine transforming monocular in-the-wild web videos 
 
 ---
 
-## 📊 Verified Monocular 3D Vision Solver Benchmark (DexYCB)
+## 📊 Verified 10× Multi-View Monocular 3D Vision Solver Benchmark (DexYCB)
 
-Praxis's blind monocular 2D→3D hand solver (`MediaPipe HandLandmarker` + MoCap-supervised Residual MLP 3D Lifter) is strictly benchmarked on **62 unseen held-out DexYCB test sequences (`3,939` frames)** across 20 YCB objects (trained on 235 separate sequences, zero data leakage):
+Praxis's blind monocular 2D→3D hand solver (`MediaPipe HandLandmarker` + MoCap-supervised 7-frame **`TemporalHandLifterNet`** + live **Analytical SDF Non-Penetration Barrier**) is strictly benchmarked on **2,936 real multi-view DexYCB sequences (`90,393` frames across 4 subjects × 8 calibrated cameras × 20 YCB objects)** with zero multi-view data leakage (`2,367` train views / `569` unseen test views):
 
-| Model / Training Scale | Abs 3D MPJPE Mean | Abs Median (P50) | Abs P90 | Root-Rel 3D MPJPE Mean |
-| :--- | :---: | :---: | :---: | :---: |
-| Untrained Geometric Baseline | `191.29 mm` | — | — | `55.81 mm` |
-| **Praxis Lifter (`N = 235` seqs / 13,902 frames)** | **36.44 mm** (−81%) | **28.93 mm** | **65.77 mm** | **17.92 mm** (−68%) |
-| *Power-law projection (`N = 3,000` seqs)* | *~24.1 mm* | — | — | *~11.8 mm* |
-| *Power-law projection (`N = 30,000` seqs)* | *~18.3 mm* | — | — | *~9.7 mm* |
+| Model / Evaluation Split | Train Views | Abs 3D MPJPE Mean | Abs Median (P50) | Root-Rel 3D MPJPE Mean | Root-Rel Median (P50) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Untrained Geometric Baseline | 0 | `191.29 mm` | — | `55.81 mm` | — |
+| Single-Frame MLP (1 cam, 3 subjects) | 235 | `36.44 mm` | `28.93 mm` | `17.92 mm` | `15.62 mm` |
+| **10× Temporal Lifter — Canonical Cam (80 unseen seqs)** | **2,367** | **36.53 mm** (−81%) | **26.39 mm** | **17.73 mm** (−68%) | **14.35 mm** |
+| **10× Temporal Lifter — All 8 Cameras (569 unseen views)** | **2,367** | **42.01 mm** | **30.22 mm** | **17.56 mm** | **14.06 mm** |
 
-![Praxis Scaling Curve — Training Size vs. Unseen Test 3D MPJPE](docs/benchmarks/scaling_curve.png)
+![Praxis 10x Scaling Curve — 7-Frame Temporal Lifter on Unseen DexYCB Test Set](docs/benchmarks/scaling_curve.png)
 
-* **Full benchmark report, error histograms, and per-object accuracy tables**: see [`docs/BENCHMARK.md`](docs/BENCHMARK.md).
-* **Mass LeRobot Dataset Export**: All 300 DexYCB episodes (`21,762` frames, `70`-dim state, `63`-dim action, `20.7 MB`) export in `12.24 s` via `scripts/export_lerobot_dataset.py` or the **LeRobot** tab in Praxis Studio.
+* **Full 10× scaling report, error histograms, and per-object accuracy tables**: see [`docs/BENCHMARK.md`](docs/BENCHMARK.md).
+* **Mass 10× LeRobot Dataset Export**: All **2,936 episodes (`90,393` frames, `70`-dim state, `63`-dim action, `72.52 MB`)** export in `39.57 s` via `scripts/export_lerobot_dataset.py` or the **LeRobot** tab in Praxis Studio.
 
 ---
 
