@@ -40,6 +40,7 @@ def run_youtube_e2e(
     workpiece_dims_mm: list = None,
     workpiece_mass_g: float = 195.0,
     max_clips: int = 1,
+    use_sam2: bool = False,
 ) -> list:
     dims = workpiece_dims_mm or [40.0, 22.0, 50.0]
     half_extents = [d * 0.5 for d in dims]
@@ -80,14 +81,34 @@ def run_youtube_e2e(
             mp4_path, fx=fx, fy=fy, cx=cx, cy=cy, origin_wp_cam_mm=origin_cam, num_hands=2
         )
 
-        # Pass 2: 6-DoF workpiece tracking anchored to grasp manifold
-        wp_poses = track_youtube_workpiece_6dof(
-            raw_out["rh_joints_3d"],
-            raw_out["lh_joints_3d"],
-            dims,
-            fx, fy, cx, cy, w, h,
-            origin_cam_mm=origin_cam,
-        )
+        # Pass 2: Visual 6-DoF workpiece tracking (SAM 2 + Depth-Anything-V2 on GPU, or grasp-anchored fallback)
+        obj_url_out = ""
+        wp_poses = None
+        if use_sam2:
+            try:
+                from src.pose_extraction.sam2_object_reconstructor import track_and_reconstruct_object_sam2
+                out_obj = os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece.obj")
+                wp_poses, _ = track_and_reconstruct_object_sam2(
+                    mp4_path,
+                    raw_out["rh_joints_3d"], raw_out["lh_joints_3d"],
+                    raw_out["rh_joints_2d"], raw_out["lh_joints_2d"],
+                    dims, fx, fy, cx, cy,
+                    out_obj_path=out_obj,
+                    origin_cam_mm=origin_cam,
+                )
+                obj_url_out = f"/data/models/{clip_id}_workpiece.obj"
+            except Exception as e:
+                print(f"  [!] SAM 2 visual tracker fallback ({e}), using grasp-anchored 6-DoF.", flush=True)
+                wp_poses = None
+
+        if wp_poses is None:
+            wp_poses = track_youtube_workpiece_6dof(
+                raw_out["rh_joints_3d"],
+                raw_out["lh_joints_3d"],
+                dims,
+                fx, fy, cx, cy, w, h,
+                origin_cam_mm=origin_cam,
+            )
 
         # Pass 3: Enforce live SDF Non-Penetration Contact Barrier against tracked workpiece
         clean_out = solver.solve_video(
@@ -142,13 +163,23 @@ def run_youtube_e2e(
         with open(out_traj_path, "w", encoding="utf-8") as f:
             json.dump(traj, f)
 
+        # Update clip metadata JSON with reconstructed .obj URL if created
+        if obj_url_out:
+            meta_path = os.path.join(CLIPS_DIR, f"{clip_id}.json")
+            if os.path.isfile(meta_path):
+                with open(meta_path, "r", encoding="utf-8") as mf:
+                    c_meta = json.load(mf)
+                c_meta["obj_url"] = obj_url_out
+                with open(meta_path, "w", encoding="utf-8") as mf:
+                    json.dump(c_meta, mf, indent=2)
+
         print(
             f"  [OK] {clip_id}: frames={n_frames}, RH={clean_out['tracked_frames']}, "
             f"LH={clean_out['lh_tracked_frames']}, SDF_after={clean_out['sdf_audit']['max_penetration_after_mm']}mm, "
             f"Yield={yield_audit['status']} (score={yield_audit['filter_score']})",
             flush=True,
         )
-        results.append({"clip_id": clip_id, "trajectory_path": out_traj_path, "yield_audit": yield_audit})
+        results.append({"clip_id": clip_id, "trajectory_path": out_traj_path, "obj_url": obj_url_out, "yield_audit": yield_audit})
 
     return results
 

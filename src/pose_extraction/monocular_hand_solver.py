@@ -223,7 +223,7 @@ class MonocularHandSolver:
                 if raw_2d_px[idx] is not None:
                     raw_3d_cam[idx] = self._lift_to_camera_3d_mm(raw_2d_px[idx], raw_world_m[idx], K)
 
-        # 1. Interpolate internal detection gaps (<= 10 frames)
+        # 1. Interpolate internal occlusion gaps (<= 25 frames, ~0.8s)
         valid_indices = [i for i, pts in enumerate(raw_3d_cam) if pts is not None]
         interp_3d = list(raw_3d_cam)
         interp_2d = list(raw_2d_norm)
@@ -232,7 +232,7 @@ class MonocularHandSolver:
             a = valid_indices[idx_k]
             b = valid_indices[idx_k + 1]
             gap = b - a
-            if 1 < gap <= 10:
+            if 1 < gap <= 25:
                 for t in range(a + 1, b):
                     alpha = (t - a) / float(gap)
                     interp_3d[t] = (1.0 - alpha) * raw_3d_cam[a] + alpha * raw_3d_cam[b]
@@ -309,9 +309,18 @@ class MonocularHandSolver:
             base_options=base_options,
             running_mode=mp_vision.RunningMode.VIDEO,
             num_hands=max(1, min(2, int(num_hands))),
-            min_hand_detection_confidence=min(self.min_detection_confidence, 0.15),
-            min_hand_presence_confidence=min(self.min_detection_confidence, 0.15),
-            min_tracking_confidence=min(self.min_tracking_confidence, 0.15),
+            min_hand_detection_confidence=min(self.min_detection_confidence, 0.12),
+            min_hand_presence_confidence=min(self.min_detection_confidence, 0.12),
+            min_tracking_confidence=min(self.min_tracking_confidence, 0.12),
+        )
+        # Secondary 180-deg overhead fallback detector for tabletop videos where hands enter upside-down
+        options_rot = mp_vision.HandLandmarkerOptions(
+            base_options=mp_python.BaseOptions(model_asset_path=self.model_path),
+            running_mode=mp_vision.RunningMode.IMAGE,
+            num_hands=max(1, min(2, int(num_hands))),
+            min_hand_detection_confidence=0.15,
+            min_hand_presence_confidence=0.15,
+            min_tracking_confidence=0.15,
         )
 
         rh_2d_px: List[Optional[np.ndarray]] = []
@@ -324,7 +333,10 @@ class MonocularHandSolver:
 
         fps_vid = float(cap.get(cv2.CAP_PROP_FPS)) or 30.0
         frame_idx_mp = 0
-        with mp_vision.HandLandmarker.create_from_options(options) as detector:
+        with (
+            mp_vision.HandLandmarker.create_from_options(options) as detector,
+            mp_vision.HandLandmarker.create_from_options(options_rot) as detector_rot,
+        ):
             while True:
                 ret, bgr = cap.read()
                 if not ret or bgr is None:
@@ -337,19 +349,25 @@ class MonocularHandSolver:
 
                 cur_rh = None
                 cur_lh = None
-                if res.hand_landmarks and res.hand_world_landmarks:
-                    n_det = len(res.hand_landmarks)
-                    for h_idx in range(n_det):
-                        lm2 = res.hand_landmarks[h_idx]
-                        lm3 = res.hand_world_landmarks[h_idx]
-                        pts_2d_norm = np.array([[p.x, p.y] for p in lm2], dtype=np.float64)
+
+                def _ingest_detection(det_res, rotated_180: bool = False):
+                    nonlocal cur_rh, cur_lh
+                    if not (det_res.hand_landmarks and det_res.hand_world_landmarks):
+                        return
+                    for h_idx in range(len(det_res.hand_landmarks)):
+                        lm2 = det_res.hand_landmarks[h_idx]
+                        lm3 = det_res.hand_world_landmarks[h_idx]
+                        if rotated_180:
+                            pts_2d_norm = np.array([[1.0 - p.x, 1.0 - p.y] for p in lm2], dtype=np.float64)
+                            pts_world_m = np.array([[-p.x, -p.y, p.z] for p in lm3], dtype=np.float64)
+                        else:
+                            pts_2d_norm = np.array([[p.x, p.y] for p in lm2], dtype=np.float64)
+                            pts_world_m = np.array([[p.x, p.y, p.z] for p in lm3], dtype=np.float64)
                         pts_2d_px = np.column_stack([pts_2d_norm[:, 0] * w, pts_2d_norm[:, 1] * h])
-                        pts_world_m = np.array([[p.x, p.y, p.z] for p in lm3], dtype=np.float64)
 
                         label = "Right"
-                        if res.handedness and h_idx < len(res.handedness) and res.handedness[h_idx]:
-                            # MediaPipe assumes mirrored selfie input, so swap Left/Right for external cameras
-                            raw_lbl = res.handedness[h_idx][0].category_name
+                        if det_res.handedness and h_idx < len(det_res.handedness) and det_res.handedness[h_idx]:
+                            raw_lbl = det_res.handedness[h_idx][0].category_name
                             label = "Left" if raw_lbl == "Right" else "Right"
 
                         if num_hands == 1:
@@ -364,6 +382,14 @@ class MonocularHandSolver:
                                 cur_rh = (pts_2d_px, pts_world_m, pts_2d_norm)
                             elif cur_lh is None:
                                 cur_lh = (pts_2d_px, pts_world_m, pts_2d_norm)
+
+                _ingest_detection(res, rotated_180=False)
+
+                # If bimanual mode missed one or both hands, run 180-deg overhead fallback
+                if num_hands == 2 and (cur_rh is None or cur_lh is None):
+                    rgb_180 = np.ascontiguousarray(cv2.rotate(rgb, cv2.ROTATE_180))
+                    res_180 = detector_rot.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_180))
+                    _ingest_detection(res_180, rotated_180=True)
 
                 if cur_rh is not None:
                     rh_2d_px.append(cur_rh[0])
