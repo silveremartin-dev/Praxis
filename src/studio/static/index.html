@@ -2978,10 +2978,12 @@
           // Lock 1:1 to real HTML5 video clock (eliminates freezes and 2D/3D drift)
           currentPlayTime = videoPlayer.currentTime;
         } else {
-          // Unquantized floating-point clock (fixes 0.1x slow-mo getting stuck on scrubber step=0.005)
+          // Unquantized floating-point clock for 0.1x slow-mo:
+          // Never interrupt an active H.264 seek (`!videoPlayer.seeking`), and step only once per real video frame (~33ms)
           currentPlayTime += dt * playbackSpeed;
-          if (now - lastSlowSeekTime >= 40) {
-            videoPlayer.currentTime = Math.min(dur, currentPlayTime);
+          const targetT = Math.min(dur, currentPlayTime);
+          if (!videoPlayer.seeking && Math.abs(videoPlayer.currentTime - targetT) >= 0.032) {
+            videoPlayer.currentTime = targetT;
             lastSlowSeekTime = now;
           }
         }
