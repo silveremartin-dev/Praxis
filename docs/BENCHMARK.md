@@ -67,7 +67,7 @@ All **2,936 multi-view DexYCB episodes (`90,393` frames)** are batch-exported in
 
 * `frames.parquet`: `90,393` rows × `70`-dim observation state (`63` hand 3D joint coords + `7` object 6-DoF pose) + `63`-dim next-frame action targets.
 * `episodes.parquet`: `2,936` rows (`2,367 train` / `569 test`) with per-episode object class, split, and `AutomatedYieldFilter` certification score.
-* `info.json`: Standard Hugging Face LeRobot v2 schema manifest (`praxis_dexycb_10x_v2`).
+* `info.json`: Standard Hugging Face LeRobot schema manifest (`praxis_dexycb_10x`).
 
 ### In-the-Wild YouTube End-to-End Verification (`scripts/run_youtube_e2e_pipeline.py`)
 * Tested end-to-end on real uncalibrated YouTube footage (`RRunwAI7N5Q`, *Drop Key Rim Cylinder*): automated download & 0-cut slicing (`1,100` frames @ 30 fps), simultaneous bimanual tracking (`RH = 432` frames, `LH = 297` frames), 6-DoF workpiece estimation, live **SDF Contact Barrier (`0.00 mm` post-projection penetration)**, and honest `AutomatedYieldFilter` gating (`REJECTED, score = 0.34` on the intro segment due to 39% hand visibility).

@@ -1,10 +1,10 @@
-# Praxis Roadmap — Optimization, Retraining & V2→V3 Production Scaling
+# Praxis Roadmap — Optimization, Retraining & GPU Scaling
 
-This document outlines the technical roadmap to evolve **Praxis** from its verified **V1 CPU Baseline** (10× multi-view DexYCB + YouTube E2E proof-of-concept) into a high-yield **V2/V3 GPU Production Engine** capable of converting thousands of uncalibrated YouTube videos into sub-15 mm, contact-certified Hugging Face LeRobot datasets.
+This document outlines the technical roadmap to evolve **Praxis** from its verified local CPU pipeline into a high-yield GPU production engine capable of converting thousands of uncalibrated YouTube videos into sub-15 mm, contact-certified Hugging Face LeRobot datasets.
 
 ---
 
-## Phase 1 — V1 Core Engine & 10× Multi-View Baseline (✅ Completed)
+## Stage 1 — Core Engine & 10× Multi-View Baseline (✅ Completed)
 
 * **10× Multi-View DexYCB Ingestion**: 2,936 real monocular sequences (4 subjects × 8 calibrated cameras × 20 YCB objects, 90,393 frames).
 * **7-Frame Temporal Bimanual 3D Lifter (`TemporalHandLifterNet`)**: Achieves **17.56 mm Root-Relative MPJPE Mean (14.06 mm Median)** across all 8 unseen camera viewpoints and **26.39 mm Absolute Median** on canonical test sequences.
@@ -15,9 +15,9 @@ This document outlines the technical roadmap to evolve **Praxis** from its verif
 
 ---
 
-## Phase 2 — V2 GPU Pipeline on Google Colab (🚧 Active)
+## Stage 2 — GPU Pipeline on Google Colab (🚧 Active)
 
-All V2 GPU workflows are packaged in [`notebooks/praxis_v2_colab_gpu.ipynb`](../notebooks/praxis_v2_colab_gpu.ipynb) and driven by the curated tabletop manifest [`data/youtube_curated_sources.json`](../data/youtube_curated_sources.json):
+All GPU workflows are packaged in [`notebooks/praxis_colab_gpu.ipynb`](../notebooks/praxis_colab_gpu.ipynb) and driven by the curated tabletop manifest [`data/youtube_curated_sources.json`](../data/youtube_curated_sources.json):
 
 1. **Curated Batch YouTube Ingestion**:
    * Process curated fixed-camera, bare-hand tabletop manipulation videos (padlocks, cylinders, precision tools, rigid containers) automatically in batch mode without manual URL entry.
@@ -31,7 +31,7 @@ All V2 GPU workflows are packaged in [`notebooks/praxis_v2_colab_gpu.ipynb`](../
 
 ---
 
-## Phase 3 — Retraining Flywheel & Multi-Dataset Scaling (Planned)
+## Stage 3 — Retraining Flywheel & Multi-Dataset Scaling (Planned)
 
 To generalize reliably across arbitrary YouTube focal lengths, hand morphologies, and bimanual tool use, the `TemporalHandLifterNet` requires a structured retraining schedule:
 
@@ -40,16 +40,16 @@ To generalize reliably across arbitrary YouTube focal lengths, hand morphologies
 2. **Synthetic Focal-Length & Camera-Intrinsics Augmentation**:
    * During training, randomly perturb virtual focal length (`fx, fy ∈ [0.6×, 1.8×]`) and principal point offsets so the lifter becomes invariant to arbitrary YouTube smartphone/DSLR zoom levels.
 3. **Pseudo-Labeled YouTube Self-Training Loop**:
-   * Feed high-confidence, Yield-Filter-certified (`score ≥ 0.85`, `SDF = 0.0 mm`, MuJoCo-stable) YouTube clips reconstructed by the V2 GPU pipeline (WiLoR + FoundationPose) back into the training set as pseudo-labeled bimanual demonstrations.
+   * Feed high-confidence, Yield-Filter-certified (`score ≥ 0.85`, `SDF = 0.0 mm`, MuJoCo-stable) YouTube clips reconstructed by the GPU pipeline (WiLoR + FoundationPose) back into the training set as pseudo-labeled bimanual demonstrations.
 4. **Architecture Upgrades for Retraining**:
    * Upgrade `TemporalHandLifterNet` from 7-frame TCN to a **15-frame Spatio-Temporal Transformer** with explicit **object-contact conditioning** (distance to workpiece surface) and **joint-angle physiological bounds** (zero hyperextension).
    * Add **bimanual cross-attention** between Left Hand (LH) and Right Hand (RH) tokens to enforce inter-hand non-collision (`LH ∩ RH = ∅`).
 
 ---
 
-## Phase 4 — Cloud Production Scaling & Policy Evaluation (Planned)
+## Stage 4 — Cloud Production Scaling & Policy Evaluation (Planned)
 
 1. **Spot GPU Batch Workers (GCP L4 / A10G)**:
-   * Scale the Colab V2 notebook into containerized batch workers targeting **45–65 certified episodes/hour** at **$0.15–$0.30 per certified demonstration** (see [`docs/THROUGHPUT_AND_UNIT_ECONOMICS.md`](THROUGHPUT_AND_UNIT_ECONOMICS.md)).
+   * Scale the Colab GPU notebook into containerized batch workers targeting **45–65 certified episodes/hour** at **$0.15–$0.30 per certified demonstration** (see [`docs/THROUGHPUT_AND_UNIT_ECONOMICS.md`](THROUGHPUT_AND_UNIT_ECONOMICS.md)).
 2. **Downstream Robot Policy Validation**:
    * Train **ACT** / **Diffusion Policy** / **Pi-0** directly on exported Praxis LeRobot Parquet datasets (`frames.parquet`) and benchmark zero-shot manipulation success rates in MuJoCo simulation for **Unitree H1** and **ALOHA**.

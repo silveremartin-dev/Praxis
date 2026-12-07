@@ -1,5 +1,5 @@
 {
-  "description": "Curated fixed-camera, bare-hand tabletop manipulation YouTube sources for automated Praxis V2 GPU batch ingestion and retraining.",
+  "description": "Curated fixed-camera, bare-hand tabletop manipulation YouTube sources for automated Praxis GPU batch ingestion and retraining.",
   "schema_version": "1.0",
   "videos": [
     {
