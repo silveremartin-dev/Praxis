@@ -60,9 +60,11 @@ data/processed/*
 !data/processed/*.json
 data/processed/dexycb_real_*
 data/processed/lerobot_dexycb_dataset/
+data/processed/lerobot_youtube_dataset/
 data/processed/dexycb_10x_shards/
 data/clips/yt_*
 data/processed/yt_*
+data/models/yt_*
 models/
 _DATA/
 *.pth

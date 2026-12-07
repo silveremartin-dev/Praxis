@@ -307,11 +307,11 @@ class MonocularHandSolver:
         base_options = mp_python.BaseOptions(model_asset_path=self.model_path)
         options = mp_vision.HandLandmarkerOptions(
             base_options=base_options,
-            running_mode=mp_vision.RunningMode.IMAGE,
+            running_mode=mp_vision.RunningMode.VIDEO,
             num_hands=max(1, min(2, int(num_hands))),
-            min_hand_detection_confidence=self.min_detection_confidence,
-            min_hand_presence_confidence=self.min_detection_confidence,
-            min_tracking_confidence=self.min_tracking_confidence,
+            min_hand_detection_confidence=min(self.min_detection_confidence, 0.15),
+            min_hand_presence_confidence=min(self.min_detection_confidence, 0.15),
+            min_tracking_confidence=min(self.min_tracking_confidence, 0.15),
         )
 
         rh_2d_px: List[Optional[np.ndarray]] = []
@@ -322,6 +322,8 @@ class MonocularHandSolver:
         lh_world_m: List[Optional[np.ndarray]] = []
         lh_2d_norm: List[Optional[np.ndarray]] = []
 
+        fps_vid = float(cap.get(cv2.CAP_PROP_FPS)) or 30.0
+        frame_idx_mp = 0
         with mp_vision.HandLandmarker.create_from_options(options) as detector:
             while True:
                 ret, bgr = cap.read()
@@ -329,7 +331,9 @@ class MonocularHandSolver:
                     break
                 rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
                 mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-                res = detector.detect(mp_img)
+                ts_ms = int(round(frame_idx_mp * 1000.0 / fps_vid))
+                frame_idx_mp += 1
+                res = detector.detect_for_video(mp_img, ts_ms)
 
                 cur_rh = None
                 cur_lh = None

@@ -165,11 +165,15 @@ def load_active_clips() -> List[Dict]:
             if not clip_id or clip_id in seen_ids:
                 continue
 
-            # Ensure paired video exists
+            # Ensure paired video exists (and for yt_* clips, ensure a solved trajectory exists)
             video_url = meta.get("video_url") or f"/data/clips/{clip_id}.mp4"
             video_file = os.path.join(REPO_ROOT, video_url.lstrip("/"))
             if not os.path.isfile(video_file):
                 continue
+            if clip_id.startswith("yt_"):
+                traj_file = os.path.join(DATA_PROCESSED_DIR, f"{clip_id}_trajectory.json")
+                if not os.path.isfile(traj_file):
+                    continue
 
             seen_ids.add(clip_id)
             dur_sec = float(meta.get("duration_sec", 2.47))

@@ -402,6 +402,7 @@
         <select id="clipSelect">
           <option value="">Loading sequences...</option>
         </select>
+        <a id="headerYoutubeLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none; background:#7f1d1d; border:1px solid #ef4444; color:#fecaca; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:700; text-decoration:none; white-space:nowrap;" title="Open original YouTube video">▶ YouTube</a>
       </div>
     </div>
 
@@ -1515,7 +1516,7 @@
         const x = p0[0] + (p1[0] - p0[0]) * effAlpha;
         const y = p0[1] + (p1[1] - p0[1]) * effAlpha;
         const z = p0[2] + (p1[2] - p0[2]) * effAlpha;
-        if (currentClip && currentClip.id && currentClip.id.startsWith('dexycb_')) {
+        if (currentClip && currentClip.id && (currentClip.id.startsWith('dexycb_') || currentClip.id.startsWith('yt_'))) {
           nodes[i].set(x, y, z);
         } else {
           // CAD (x, y, z) -> Three.js (x, z, y)
@@ -1749,9 +1750,10 @@
         currentTrajectory = null;
       }
 
-      // Show clickable YouTube Source URL in Scene Info when present
+      // Show clickable YouTube Source URL in Scene Info AND top header when present
       const rowSrcUrl = document.getElementById('rowSourceUrl');
       const lblSrcUrl = document.getElementById('lblSourceUrl');
+      const hdrYt = document.getElementById('headerYoutubeLink');
       if (rowSrcUrl && lblSrcUrl) {
         if (currentClip.source_url) {
           rowSrcUrl.style.display = 'flex';
@@ -1759,6 +1761,14 @@
           lblSrcUrl.textContent = currentClip.source_url;
         } else {
           rowSrcUrl.style.display = 'none';
+        }
+      }
+      if (hdrYt) {
+        if (currentClip.source_url) {
+          hdrYt.style.display = 'inline-block';
+          hdrYt.href = currentClip.source_url;
+        } else {
+          hdrYt.style.display = 'none';
         }
       }
       // Reset unquantized playback clock when switching clips
@@ -1992,7 +2002,7 @@
                   const ox = pos.getX(k);
                   const oy = pos.getY(k);
                   const oz = pos.getZ(k);
-                  if (clipId.startsWith('dexycb_')) {
+                  if (clipId.startsWith('dexycb_') || clipId.startsWith('yt_')) {
                     pos.setXYZ(k, ox, oy, oz);
                   } else {
                     // CAD (x, y, z) with Z-up -> Three.js (x, z, y) with Y-up
@@ -2057,7 +2067,7 @@
                   const ox = pos.getX(k) * scaleMtoMM;
                   const oy = pos.getY(k) * scaleMtoMM;
                   const oz = pos.getZ(k) * scaleMtoMM;
-                  if (clipId.startsWith('dexycb_')) {
+                  if (clipId.startsWith('dexycb_') || clipId.startsWith('yt_')) {
                     pos.setXYZ(k, ox, oy, oz);
                   } else {
                     // CAD (x, y, z) with Z-up -> Three.js (x, z, y) with Y-up
@@ -2122,13 +2132,29 @@
 
       // Dynamic Workpiece Scaling from Automated Inter-Hand Gap Detection (Never Oversized)
       if (currentTrajectory && currentTrajectory.workpiece_dims_mm) {
-        if (clipId.startsWith('sim_') || clipId.startsWith('ho3d_') || clipId.startsWith('dexycb_') || clipId.startsWith('oakink_') || clipId.startsWith('grab_') || clipId.startsWith('arctic_')) {
+        if (clipId.startsWith('sim_') || clipId.startsWith('ho3d_') || clipId.startsWith('dexycb_') || clipId.startsWith('yt_') || clipId.startsWith('oakink_') || clipId.startsWith('grab_') || clipId.startsWith('arctic_')) {
           dynamicWorkpieceGroup.scale.set(1.0, 1.0, 1.0);
         } else {
           const dims = currentTrajectory.workpiece_dims_mm;
           const s = Math.min(1.0, Math.max(0.65, (dims.width || 28.0) / 38.0));
           dynamicWorkpieceGroup.scale.set(s, s, s);
         }
+      }
+
+      // Frame 3D camera cleanly on YouTube clips using their active hand/workpiece centroid
+      if (clipId.startsWith('yt_') && currentTrajectory && currentTrajectory.frames && currentTrajectory.frames.length > 0) {
+        let sx = 0, sy = 0, sz = 0, cnt = 0;
+        for (const f of currentTrajectory.frames) {
+          const wp = f.workpiece_pos;
+          if (wp && (wp[0] !== 0 || wp[1] !== 0 || wp[2] !== 0)) {
+            sx += wp[0]; sy += wp[1]; sz += wp[2]; cnt++;
+          }
+        }
+        const tx = cnt > 0 ? sx / cnt : 0;
+        const ty = cnt > 0 ? sy / cnt : 0;
+        const tz = cnt > 0 ? sz / cnt : 0;
+        controls.target.set(tx, ty, tz);
+        camera.position.set(tx, ty + 80, tz + 680);
       }
 
       controls.update();
@@ -3135,7 +3161,7 @@
           const wx = wpPos0[0] + (wpPos1[0] - wpPos0[0]) * alpha;
           const wy = wpPos0[1] + (wpPos1[1] - wpPos0[1]) * alpha;
           const wz = wpPos0[2] + (wpPos1[2] - wpPos0[2]) * alpha;
-          if (currentClip && currentClip.id && currentClip.id.startsWith('dexycb_')) {
+          if (currentClip && currentClip.id && (currentClip.id.startsWith('dexycb_') || currentClip.id.startsWith('yt_'))) {
             dynamicWorkpieceGroup.position.set(wx, wy, wz);
           } else {
             dynamicWorkpieceGroup.position.set(wx, wz, wy);
