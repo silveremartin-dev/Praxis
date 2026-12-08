@@ -153,6 +153,10 @@ def load_active_clips() -> List[Dict]:
     ]
     seen_ids = set()
 
+    # Pre-compute deterministic 80/20 split across all DexYCB clips (matches TemporalHandLifterNet split)
+    dex_meta_files = sorted(glob.glob(os.path.join(DATA_CLIPS_DIR, "dexycb_real_*.json")))
+    dex_test_files = {p for i, p in enumerate(dex_meta_files) if i % 5 == 0}
+
     for pat in patterns:
         for meta_path in sorted(glob.glob(pat)):
             try:
@@ -185,9 +189,23 @@ def load_active_clips() -> List[Dict]:
                 {"time_range": f"{round(dur_sec * 0.80, 1)}s - {round(dur_sec, 1)}s", "name": "3. Completion & Release"},
             ]
             is_yt = clip_id.startswith("yt_")
+            if is_yt:
+                wp_clean = meta.get("workpiece", "YouTube Object")
+                t0 = int(round(float(meta.get("t_start", 0))))
+                t1 = int(round(float(meta.get("t_end", dur_sec))))
+                shot_lbl = clip_id.split("_shot")[-1].split("_")[0] if "_shot" in clip_id else "1"
+                display_title = f"{wp_clean} — Shot {shot_lbl} ({t0}s-{t1}s)"
+                split_val = "youtube"
+            else:
+                display_title = meta.get("title", clip_id)
+                if _HELD_OUT_TEST_IDS:
+                    split_val = "test" if clip_id in _HELD_OUT_TEST_IDS else "train"
+                else:
+                    split_val = "test" if meta_path in dex_test_files else "train"
+
             clips.append({
                 "id": clip_id,
-                "title": meta.get("title", clip_id),
+                "title": display_title,
                 "channel": meta.get("channel", "YouTube In-the-Wild" if is_yt else "DexYCB Dataset (NVIDIA / UW CVPR 2021)"),
                 "category": meta.get("category", "YouTube Auto-Sliced" if is_yt else "DexYCB 8-Cam MoCap"),
                 "parent_video": meta.get("parent_video") or os.path.basename(video_file),
@@ -210,12 +228,13 @@ def load_active_clips() -> List[Dict]:
                 "vla_prompt": meta.get("vla_prompt", meta.get("action_verb", "")),
                 "shot_audit": meta.get("shot_audit", "Single continuous shot (0 cuts)"),
                 "has_mocap_groundtruth": bool(meta.get("has_mocap_groundtruth", clip_id.startswith("dexycb_real_"))),
-                "split": "youtube" if is_yt else ("test" if clip_id in _HELD_OUT_TEST_IDS else ("train" if _HELD_OUT_TEST_IDS else "eval")),
+                "split": split_val,
                 "phases": phases,
             })
 
-    # Put unseen held-out test clips first so evaluation starts on truly unseen videos
-    clips.sort(key=lambda c: (0 if c.get("split") == "test" else 1, c["id"]))
+    # Order: 1. Unseen Test, 2. YouTube (Colab GPU), 3. DexYCB Train
+    order_map = {"test": 0, "youtube": 1, "train": 2}
+    clips.sort(key=lambda c: (order_map.get(c.get("split"), 3), c["id"]))
     return clips
 
 

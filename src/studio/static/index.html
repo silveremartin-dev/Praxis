@@ -1569,8 +1569,8 @@
         clipSelect.innerHTML = '';
         const groupOrder = [
           'DexYCB — Unseen Held-Out Test Sequences (Evaluation)',
-          'DexYCB — Training Sequences',
-          'Auto-Sliced YouTube Clips'
+          'YouTube In-the-Wild Clips (Colab GPU)',
+          'DexYCB — Training Sequences'
         ];
         const groups = {};
         groupOrder.forEach(gName => {
@@ -1581,7 +1581,7 @@
         });
 
         clipsCatalog.forEach(c => {
-          let gName = 'Auto-Sliced YouTube Clips';
+          let gName = 'YouTube In-the-Wild Clips (Colab GPU)';
           if (c.id && c.id.startsWith('dexycb_real_')) {
             gName = (c.split === 'test') ? 'DexYCB — Unseen Held-Out Test Sequences (Evaluation)' : 'DexYCB — Training Sequences';
           }
@@ -1593,7 +1593,7 @@
           }
           const opt = document.createElement('option');
           opt.value = c.id;
-          const tag = (c.split === 'test') ? '[UNSEEN TEST] ' : ((c.split === 'train') ? '[TRAIN] ' : '');
+          const tag = (c.split === 'test') ? '[UNSEEN TEST] ' : ((c.split === 'youtube') ? '[YOUTUBE] ' : '[TRAIN] ');
           opt.textContent = tag + c.title;
           groups[gName].appendChild(opt);
         });
@@ -1660,6 +1660,10 @@
           elDataset.textContent = 'UNSEEN TEST (DexYCB)';
           elDataset.style.color = '#fbbf24';
           elDataset.style.borderColor = '#f59e0b';
+        } else if (currentClip.split === 'youtube') {
+          elDataset.textContent = 'YOUTUBE (COLAB GPU)';
+          elDataset.style.color = '#38bdf8';
+          elDataset.style.borderColor = '#0284c7';
         } else if (currentClip.split === 'train') {
           elDataset.textContent = 'TRAIN SPLIT (DexYCB)';
           elDataset.style.color = '#94a3b8';
