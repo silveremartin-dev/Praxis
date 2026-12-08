@@ -1,0 +1,33 @@
+{
+  "description": "Pre-sliced YouTube MP4 staging inbox synced via GitHub for 1-click Google Colab GPU processing (avoids YouTube datacenter bot-checks).",
+  "clips": [
+    {
+      "file": "yt_RRunwAI7N5Q_shot1_0s_36s.mp4",
+      "workpiece": "Drop Key Rim Cylinder",
+      "dims_mm": [35.0, 35.0, 42.0],
+      "mass_g": 47.0,
+      "source_url": "https://www.youtube.com/watch?v=RRunwAI7N5Q"
+    },
+    {
+      "file": "yt_RRunwAI7N5Q_shot2_36s_73s.mp4",
+      "workpiece": "Drop Key Rim Cylinder",
+      "dims_mm": [35.0, 35.0, 42.0],
+      "mass_g": 47.0,
+      "source_url": "https://www.youtube.com/watch?v=RRunwAI7N5Q"
+    },
+    {
+      "file": "yt_uOO8yA2eU7M_shot2_37s_74s.mp4",
+      "workpiece": "Master Lock No. 3 Padlock",
+      "dims_mm": [40.0, 22.0, 50.0],
+      "mass_g": 195.0,
+      "source_url": "https://www.youtube.com/watch?v=uOO8yA2eU7M"
+    },
+    {
+      "file": "yt_ayh9W1xz8EE_shot2_54s_61s.mp4",
+      "workpiece": "Abus 80TI/40 Titalium Padlock",
+      "dims_mm": [40.0, 20.0, 48.0],
+      "mass_g": 175.0,
+      "source_url": "https://www.youtube.com/watch?v=ayh9W1xz8EE"
+    }
+  ]
+}
