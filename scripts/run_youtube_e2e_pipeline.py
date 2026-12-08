@@ -34,6 +34,156 @@ CLIPS_DIR = os.path.join(REPO_ROOT, "data", "clips")
 PROCESSED_DIR = os.path.join(REPO_ROOT, "data", "processed")
 
 
+def process_sliced_mp4(
+    mp4_path: str,
+    workpiece_name: str = "Manipulated Object",
+    workpiece_dims_mm: list = None,
+    workpiece_mass_g: float = 195.0,
+    source_url: str = "",
+    use_sam2: bool = False,
+    solver=None,
+    yfilter=None,
+) -> dict:
+    """
+    Runs the full Praxis GPU/CPU pipeline on an already-sliced local MP4 clip
+    (no YouTube download required — ideal when Colab datacenter IPs hit YouTube bot checks).
+    """
+    dims = workpiece_dims_mm or [40.0, 22.0, 50.0]
+    half_extents = [d * 0.5 for d in dims]
+    if solver is None:
+        solver = MonocularHandSolver(use_learned_lifter=True)
+    if yfilter is None:
+        yfilter = AutomatedYieldFilter()
+
+    clip_id = os.path.splitext(os.path.basename(mp4_path))[0]
+    print(f"[*] Running Bimanual VIDEO+180deg Temporal Solver on {clip_id}...", flush=True)
+
+    import cv2
+    cap = cv2.VideoCapture(mp4_path)
+    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 1280
+    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 720
+    fps = float(cap.get(cv2.CAP_PROP_FPS)) or 30.0
+    cap.release()
+
+    fx, fy, cx, cy = estimate_youtube_camera_intrinsics(w, h)
+    origin_cam = np.array([0.0, 0.0, 750.0], dtype=np.float64)
+
+    # Pass 1: Bimanual 3D hand reconstruction
+    raw_out = solver.solve_video(
+        mp4_path, fx=fx, fy=fy, cx=cx, cy=cy, origin_wp_cam_mm=origin_cam, num_hands=2
+    )
+
+    # Pass 2: Visual 6-DoF workpiece tracking (SAM 2 + Depth-Anything-V2 on GPU, or grasp-anchored fallback)
+    obj_url_out = ""
+    wp_poses = None
+    if use_sam2:
+        try:
+            from src.pose_extraction.sam2_object_reconstructor import track_and_reconstruct_object_sam2
+            out_obj = os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece.obj")
+            wp_poses, _ = track_and_reconstruct_object_sam2(
+                mp4_path,
+                raw_out["rh_joints_3d"], raw_out["lh_joints_3d"],
+                raw_out["rh_joints_2d"], raw_out["lh_joints_2d"],
+                dims, fx, fy, cx, cy,
+                out_obj_path=out_obj,
+                origin_cam_mm=origin_cam,
+            )
+            obj_url_out = f"/data/models/{clip_id}_workpiece.obj"
+        except Exception as e:
+            print(f"  [!] SAM 2 visual tracker fallback ({e}), using grasp-anchored 6-DoF.", flush=True)
+            wp_poses = None
+
+    if wp_poses is None:
+        wp_poses = track_youtube_workpiece_6dof(
+            raw_out["rh_joints_3d"],
+            raw_out["lh_joints_3d"],
+            dims,
+            fx, fy, cx, cy, w, h,
+            origin_cam_mm=origin_cam,
+        )
+
+    # Pass 3: Enforce live SDF Non-Penetration Contact Barrier against tracked workpiece
+    clean_out = solver.solve_video(
+        mp4_path,
+        fx=fx, fy=fy, cx=cx, cy=cy,
+        origin_wp_cam_mm=origin_cam,
+        num_hands=2,
+        workpiece_poses=wp_poses,
+        workpiece_half_extents_mm=half_extents,
+        sdf_clearance_mm=0.5,
+    )
+
+    n_frames = clean_out["n_frames"]
+    frames = []
+    for i in range(n_frames):
+        wp_f = wp_poses[i] if i < len(wp_poses) else {}
+        frames.append({
+            "t": round(i / fps, 4),
+            "rh_joints": clean_out["rh_joints_3d"][i],
+            "rh_2d": clean_out["rh_joints_2d"][i],
+            "lh_joints": clean_out["lh_joints_3d"][i],
+            "lh_2d": clean_out["lh_joints_2d"][i],
+            "workpiece_pos": wp_f.get("workpiece_pos", [0.0, 0.0, 0.0]),
+            "workpiece_quat": wp_f.get("workpiece_quat", [0.0, 0.0, 0.0, 1.0]),
+            "wp_2d": wp_f.get("wp_2d", [0.5, 0.5]),
+            "wp_bbox_2d": wp_f.get("wp_bbox_2d", []),
+        })
+
+    traj = {
+        "clip_id": clip_id,
+        "source_type": "youtube_in_the_wild",
+        "youtube_url": source_url,
+        "fps": fps,
+        "workpiece_name": workpiece_name,
+        "workpiece_dims_mm": {"width": dims[0], "depth": dims[1], "height": dims[2]},
+        "workpiece_physics": {
+            "estimated_mass_g": workpiece_mass_g,
+            "density_g_cm3": 2.5,
+            "min_grip_force_n": round(workpiece_mass_g * 0.00981 * 2.5, 2),
+        },
+        "camera_intrinsics": {"fx": round(fx, 2), "fy": round(fy, 2), "cx": round(cx, 2), "cy": round(cy, 2)},
+        "camera_three": {"position": [0.0, 0.0, 750.0], "target": [0.0, 0.0, 0.0], "fov_y_deg": 42.0},
+        "sdf_audit": clean_out["sdf_audit"],
+        "frames": frames,
+    }
+
+    yield_audit = yfilter.audit_trajectory(traj)
+    traj["yield_audit"] = yield_audit
+
+    os.makedirs(PROCESSED_DIR, exist_ok=True)
+    out_traj_path = os.path.join(PROCESSED_DIR, f"{clip_id}_trajectory.json")
+    with open(out_traj_path, "w", encoding="utf-8") as f:
+        json.dump(traj, f)
+
+    # Create or update clip metadata JSON so Praxis Studio discovers it immediately
+    meta_path = os.path.join(CLIPS_DIR, f"{clip_id}.json")
+    c_meta = {}
+    if os.path.isfile(meta_path):
+        with open(meta_path, "r", encoding="utf-8") as mf:
+            c_meta = json.load(mf)
+    c_meta.setdefault("id", clip_id)
+    c_meta.setdefault("clip_id", clip_id)
+    c_meta.setdefault("video_url", f"/data/clips/{os.path.basename(mp4_path)}")
+    c_meta["duration_sec"] = round(n_frames / max(fps, 1.0), 2)
+    c_meta["fps"] = round(fps, 2)
+    c_meta["total_frames"] = n_frames
+    c_meta["workpiece"] = workpiece_name
+    if source_url:
+        c_meta["source_url"] = source_url
+    if obj_url_out:
+        c_meta["obj_url"] = obj_url_out
+    with open(meta_path, "w", encoding="utf-8") as mf:
+        json.dump(c_meta, mf, indent=2)
+
+    print(
+        f"  [OK] {clip_id}: frames={n_frames}, RH={clean_out['tracked_frames']}, "
+        f"LH={clean_out['lh_tracked_frames']}, SDF_after={clean_out['sdf_audit']['max_penetration_after_mm']}mm, "
+        f"Yield={yield_audit['status']} (score={yield_audit['filter_score']})",
+        flush=True,
+    )
+    return {"clip_id": clip_id, "trajectory_path": out_traj_path, "obj_url": obj_url_out, "yield_audit": yield_audit}
+
+
 def run_youtube_e2e(
     url: str,
     workpiece_name: str = "Manipulated Object",
@@ -42,9 +192,6 @@ def run_youtube_e2e(
     max_clips: int = 1,
     use_sam2: bool = False,
 ) -> list:
-    dims = workpiece_dims_mm or [40.0, 22.0, 50.0]
-    half_extents = [d * 0.5 for d in dims]
-
     raw_dir = os.path.join(REPO_ROOT, "data", "raw")
     print(f"[*] Step 1: Downloading & auto-slicing YouTube video: {url}", flush=True)
     report = download_and_auto_slice_youtube(
@@ -59,129 +206,19 @@ def run_youtube_e2e(
 
     solver = MonocularHandSolver(use_learned_lifter=True)
     yfilter = AutomatedYieldFilter()
-    results = []
-
-    for mp4_path in clip_paths:
-        clip_id = os.path.splitext(os.path.basename(mp4_path))[0]
-        print(f"[*] Step 2: Running Bimanual 2D->3D Temporal Solver on {clip_id}...", flush=True)
-
-        # Probe video resolution for camera intrinsics estimation
-        import cv2
-        cap = cv2.VideoCapture(mp4_path)
-        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 1280
-        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 720
-        fps = float(cap.get(cv2.CAP_PROP_FPS)) or 30.0
-        cap.release()
-
-        fx, fy, cx, cy = estimate_youtube_camera_intrinsics(w, h)
-        origin_cam = np.array([0.0, 0.0, 750.0], dtype=np.float64)
-
-        # Pass 1: Bimanual 3D hand reconstruction
-        raw_out = solver.solve_video(
-            mp4_path, fx=fx, fy=fy, cx=cx, cy=cy, origin_wp_cam_mm=origin_cam, num_hands=2
+    return [
+        process_sliced_mp4(
+            mp4_path=p,
+            workpiece_name=workpiece_name,
+            workpiece_dims_mm=workpiece_dims_mm,
+            workpiece_mass_g=workpiece_mass_g,
+            source_url=url,
+            use_sam2=use_sam2,
+            solver=solver,
+            yfilter=yfilter,
         )
-
-        # Pass 2: Visual 6-DoF workpiece tracking (SAM 2 + Depth-Anything-V2 on GPU, or grasp-anchored fallback)
-        obj_url_out = ""
-        wp_poses = None
-        if use_sam2:
-            try:
-                from src.pose_extraction.sam2_object_reconstructor import track_and_reconstruct_object_sam2
-                out_obj = os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece.obj")
-                wp_poses, _ = track_and_reconstruct_object_sam2(
-                    mp4_path,
-                    raw_out["rh_joints_3d"], raw_out["lh_joints_3d"],
-                    raw_out["rh_joints_2d"], raw_out["lh_joints_2d"],
-                    dims, fx, fy, cx, cy,
-                    out_obj_path=out_obj,
-                    origin_cam_mm=origin_cam,
-                )
-                obj_url_out = f"/data/models/{clip_id}_workpiece.obj"
-            except Exception as e:
-                print(f"  [!] SAM 2 visual tracker fallback ({e}), using grasp-anchored 6-DoF.", flush=True)
-                wp_poses = None
-
-        if wp_poses is None:
-            wp_poses = track_youtube_workpiece_6dof(
-                raw_out["rh_joints_3d"],
-                raw_out["lh_joints_3d"],
-                dims,
-                fx, fy, cx, cy, w, h,
-                origin_cam_mm=origin_cam,
-            )
-
-        # Pass 3: Enforce live SDF Non-Penetration Contact Barrier against tracked workpiece
-        clean_out = solver.solve_video(
-            mp4_path,
-            fx=fx, fy=fy, cx=cx, cy=cy,
-            origin_wp_cam_mm=origin_cam,
-            num_hands=2,
-            workpiece_poses=wp_poses,
-            workpiece_half_extents_mm=half_extents,
-            sdf_clearance_mm=0.5,
-        )
-
-        n_frames = clean_out["n_frames"]
-        frames = []
-        for i in range(n_frames):
-            wp_f = wp_poses[i] if i < len(wp_poses) else {}
-            frames.append({
-                "t": round(i / fps, 4),
-                "rh_joints": clean_out["rh_joints_3d"][i],
-                "rh_2d": clean_out["rh_joints_2d"][i],
-                "lh_joints": clean_out["lh_joints_3d"][i],
-                "lh_2d": clean_out["lh_joints_2d"][i],
-                "workpiece_pos": wp_f.get("workpiece_pos", [0.0, 0.0, 0.0]),
-                "workpiece_quat": wp_f.get("workpiece_quat", [0.0, 0.0, 0.0, 1.0]),
-                "wp_2d": wp_f.get("wp_2d", [0.5, 0.5]),
-                "wp_bbox_2d": wp_f.get("wp_bbox_2d", []),
-            })
-
-        traj = {
-            "clip_id": clip_id,
-            "source_type": "youtube_in_the_wild",
-            "youtube_url": url,
-            "fps": fps,
-            "workpiece_name": workpiece_name,
-            "workpiece_dims_mm": {"width": dims[0], "depth": dims[1], "height": dims[2]},
-            "workpiece_physics": {
-                "estimated_mass_g": workpiece_mass_g,
-                "density_g_cm3": 2.5,
-                "min_grip_force_n": round(workpiece_mass_g * 0.00981 * 2.5, 2),
-            },
-            "camera_intrinsics": {"fx": round(fx, 2), "fy": round(fy, 2), "cx": round(cx, 2), "cy": round(cy, 2)},
-            "camera_three": {"position": [0.0, 0.0, 750.0], "target": [0.0, 0.0, 0.0], "fov_y_deg": 42.0},
-            "sdf_audit": clean_out["sdf_audit"],
-            "frames": frames,
-        }
-
-        # Step 4: Automated Yield Filter Gate
-        yield_audit = yfilter.audit_trajectory(traj)
-        traj["yield_audit"] = yield_audit
-
-        out_traj_path = os.path.join(PROCESSED_DIR, f"{clip_id}_trajectory.json")
-        with open(out_traj_path, "w", encoding="utf-8") as f:
-            json.dump(traj, f)
-
-        # Update clip metadata JSON with reconstructed .obj URL if created
-        if obj_url_out:
-            meta_path = os.path.join(CLIPS_DIR, f"{clip_id}.json")
-            if os.path.isfile(meta_path):
-                with open(meta_path, "r", encoding="utf-8") as mf:
-                    c_meta = json.load(mf)
-                c_meta["obj_url"] = obj_url_out
-                with open(meta_path, "w", encoding="utf-8") as mf:
-                    json.dump(c_meta, mf, indent=2)
-
-        print(
-            f"  [OK] {clip_id}: frames={n_frames}, RH={clean_out['tracked_frames']}, "
-            f"LH={clean_out['lh_tracked_frames']}, SDF_after={clean_out['sdf_audit']['max_penetration_after_mm']}mm, "
-            f"Yield={yield_audit['status']} (score={yield_audit['filter_score']})",
-            flush=True,
-        )
-        results.append({"clip_id": clip_id, "trajectory_path": out_traj_path, "obj_url": obj_url_out, "yield_audit": yield_audit})
-
-    return results
+        for p in clip_paths
+    ]
 
 
 def main():
