@@ -198,6 +198,21 @@ class MonocularHandSolver:
         fx, fy = float(K[0, 0]), float(K[1, 1])
         cx, cy = float(K[0, 2]), float(K[1, 2])
 
+        # 0. Fixed-camera scale filter: reject microscopic corner false positives (< 40% of median 2D palm span)
+        spans_2d = []
+        for p2 in raw_2d_norm:
+            if p2 is not None:
+                spans_2d.append(float(np.linalg.norm(p2[9] - p2[0])))
+        if len(spans_2d) >= 10:
+            med_span = float(np.median(spans_2d))
+            for idx in range(n_frames):
+                if raw_2d_norm[idx] is not None:
+                    sp = float(np.linalg.norm(raw_2d_norm[idx][9] - raw_2d_norm[idx][0]))
+                    if sp < 0.40 * med_span:
+                        raw_2d_px[idx] = None
+                        raw_world_m[idx] = None
+                        raw_2d_norm[idx] = None
+
         raw_3d_cam: List[Optional[np.ndarray]] = [None] * n_frames
 
         if self.learned_lifter is not None:
@@ -222,6 +237,37 @@ class MonocularHandSolver:
             for idx in range(n_frames):
                 if raw_2d_px[idx] is not None:
                     raw_3d_cam[idx] = self._lift_to_camera_3d_mm(raw_2d_px[idx], raw_world_m[idx], K)
+
+        # 0b. Fixed-camera depth band + constant anthropometric hand size invariants
+        valid_3d_all = [pts for pts in raw_3d_cam if pts is not None]
+        if len(valid_3d_all) >= 5:
+            z_med_clip = float(np.median([pts[0, 2] for pts in valid_3d_all]))
+            palm_lens = [float(np.linalg.norm(pts[9] - pts[0])) for pts in valid_3d_all]
+            palm_med = float(np.clip(np.median(palm_lens), 65.0, 110.0))
+
+            for idx in range(n_frames):
+                pts = raw_3d_cam[idx]
+                if pts is None:
+                    continue
+                # Clamp wrist depth to fixed-camera tabletop band [Z_med - 160, Z_med + 160] mm
+                z0_raw = float(pts[0, 2])
+                z0_clamped = float(np.clip(z0_raw, z_med_clip - 160.0, z_med_clip + 160.0))
+                if abs(z0_clamped - z0_raw) > 1e-3 and z0_raw > 50.0:
+                    ratio = z0_clamped / z0_raw
+                    pts = pts.copy()
+                    pts[:, 2] += (z0_clamped - z0_raw)
+                    pts[:, 0] *= ratio
+                    pts[:, 1] *= ratio
+
+                # Keep local hand size invariant within +-8% of clip median palm length
+                cur_palm = float(np.linalg.norm(pts[9] - pts[0]))
+                if cur_palm > 5.0:
+                    scale_ratio = float(np.clip(palm_med / cur_palm, 0.92, 1.08))
+                    if abs(scale_ratio - 1.0) > 1e-3:
+                        pts = pts.copy()
+                        wrist = pts[0:1].copy()
+                        pts = wrist + (pts - wrist) * scale_ratio
+                raw_3d_cam[idx] = pts
 
         # 1. Interpolate internal occlusion gaps (<= 25 frames, ~0.8s)
         valid_indices = [i for i, pts in enumerate(raw_3d_cam) if pts is not None]
@@ -333,6 +379,9 @@ class MonocularHandSolver:
 
         fps_vid = float(cap.get(cv2.CAP_PROP_FPS)) or 30.0
         frame_idx_mp = 0
+        last_rh_center: Optional[np.ndarray] = None
+        last_lh_center: Optional[np.ndarray] = None
+
         with (
             mp_vision.HandLandmarker.create_from_options(options) as detector,
             mp_vision.HandLandmarker.create_from_options(options_rot) as detector_rot,
@@ -347,11 +396,10 @@ class MonocularHandSolver:
                 frame_idx_mp += 1
                 res = detector.detect_for_video(mp_img, ts_ms)
 
-                cur_rh = None
-                cur_lh = None
+                # Collect deduplicated candidates from normal + 180-deg overhead fallback
+                candidates: List[tuple] = []
 
-                def _ingest_detection(det_res, rotated_180: bool = False):
-                    nonlocal cur_rh, cur_lh
+                def _collect_candidates(det_res, rotated_180: bool = False):
                     if not (det_res.hand_landmarks and det_res.hand_world_landmarks):
                         return
                     for h_idx in range(len(det_res.hand_landmarks)):
@@ -363,33 +411,67 @@ class MonocularHandSolver:
                         else:
                             pts_2d_norm = np.array([[p.x, p.y] for p in lm2], dtype=np.float64)
                             pts_world_m = np.array([[p.x, p.y, p.z] for p in lm3], dtype=np.float64)
-                        pts_2d_px = np.column_stack([pts_2d_norm[:, 0] * w, pts_2d_norm[:, 1] * h])
 
+                        center_2d = pts_2d_norm.mean(axis=0)
+                        # Strict deduplication: never stack a duplicate detection on top of an existing hand
+                        if any(float(np.linalg.norm(center_2d - c[3])) < 0.12 for c in candidates):
+                            continue
+
+                        pts_2d_px = np.column_stack([pts_2d_norm[:, 0] * w, pts_2d_norm[:, 1] * h])
                         label = "Right"
                         if det_res.handedness and h_idx < len(det_res.handedness) and det_res.handedness[h_idx]:
                             raw_lbl = det_res.handedness[h_idx][0].category_name
                             label = "Left" if raw_lbl == "Right" else "Right"
+                        candidates.append((pts_2d_px, pts_world_m, pts_2d_norm, center_2d, label))
 
-                        if num_hands == 1:
-                            if cur_rh is None:
-                                cur_rh = (pts_2d_px, pts_world_m, pts_2d_norm)
-                        else:
-                            if label == "Right" and cur_rh is None:
-                                cur_rh = (pts_2d_px, pts_world_m, pts_2d_norm)
-                            elif label == "Left" and cur_lh is None:
-                                cur_lh = (pts_2d_px, pts_world_m, pts_2d_norm)
-                            elif cur_rh is None:
-                                cur_rh = (pts_2d_px, pts_world_m, pts_2d_norm)
-                            elif cur_lh is None:
-                                cur_lh = (pts_2d_px, pts_world_m, pts_2d_norm)
-
-                _ingest_detection(res, rotated_180=False)
-
-                # If bimanual mode missed one or both hands, run 180-deg overhead fallback
-                if num_hands == 2 and (cur_rh is None or cur_lh is None):
+                _collect_candidates(res, rotated_180=False)
+                if num_hands == 2 and len(candidates) < 2:
                     rgb_180 = np.ascontiguousarray(cv2.rotate(rgb, cv2.ROTATE_180))
                     res_180 = detector_rot.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_180))
-                    _ingest_detection(res_180, rotated_180=True)
+                    _collect_candidates(res_180, rotated_180=True)
+
+                # Persistent temporal chirality assignment (RH stays RH, LH stays LH)
+                cur_rh = None
+                cur_lh = None
+                if num_hands == 1:
+                    if candidates:
+                        cur_rh = candidates[0][:3]
+                elif len(candidates) >= 2:
+                    c0, c1 = candidates[0], candidates[1]
+                    if last_rh_center is not None and last_lh_center is not None:
+                        cost_01 = float(np.linalg.norm(c0[3] - last_rh_center) + np.linalg.norm(c1[3] - last_lh_center))
+                        cost_10 = float(np.linalg.norm(c1[3] - last_rh_center) + np.linalg.norm(c0[3] - last_lh_center))
+                        if cost_01 <= cost_10:
+                            cur_rh, cur_lh = c0[:3], c1[:3]
+                            last_rh_center, last_lh_center = c0[3], c1[3]
+                        else:
+                            cur_rh, cur_lh = c1[:3], c0[:3]
+                            last_rh_center, last_lh_center = c1[3], c0[3]
+                    else:
+                        # Tabletop anatomical side prior: left hand enters from left (smaller X), right hand from right
+                        if c0[3][0] >= c1[3][0]:
+                            cur_rh, cur_lh = c0[:3], c1[:3]
+                            last_rh_center, last_lh_center = c0[3], c1[3]
+                        else:
+                            cur_rh, cur_lh = c1[:3], c0[:3]
+                            last_rh_center, last_lh_center = c1[3], c0[3]
+                elif len(candidates) == 1:
+                    c0 = candidates[0]
+                    if last_rh_center is not None and last_lh_center is not None:
+                        d_rh = float(np.linalg.norm(c0[3] - last_rh_center))
+                        d_lh = float(np.linalg.norm(c0[3] - last_lh_center))
+                        if d_rh <= d_lh:
+                            cur_rh = c0[:3]
+                            last_rh_center = c0[3]
+                        else:
+                            cur_lh = c0[:3]
+                            last_lh_center = c0[3]
+                    elif c0[4] == "Right" or c0[3][0] >= 0.5:
+                        cur_rh = c0[:3]
+                        last_rh_center = c0[3]
+                    else:
+                        cur_lh = c0[:3]
+                        last_lh_center = c0[3]
 
                 if cur_rh is not None:
                     rh_2d_px.append(cur_rh[0])
@@ -418,6 +500,24 @@ class MonocularHandSolver:
         lh_smooth_3d, lh_smooth_2d, lh_det_count = self._lift_hand_track(
             lh_2d_px, lh_world_m, lh_2d_norm, K, is_left=True
         )
+
+        # Inter-Hand Non-Penetration Invariant (LH ∩ RH = empty, >= 12 mm minimum separation)
+        min_interhand_mm = 12.0
+        for idx in range(n_frames):
+            rh_p = rh_smooth_3d[idx]
+            lh_p = lh_smooth_3d[idx]
+            if rh_p is None or lh_p is None:
+                continue
+            diff_mat = rh_p[:, None, :] - lh_p[None, :, :]
+            dists = np.linalg.norm(diff_mat, axis=-1)
+            min_d = float(np.min(dists))
+            if min_d < min_interhand_mm:
+                palm_vec = rh_p[9] - lh_p[9]
+                v_norm = float(np.linalg.norm(palm_vec))
+                sep_dir = (palm_vec / v_norm) if v_norm > 1e-3 else np.array([1.0, 0.0, 0.0], dtype=np.float64)
+                push = 0.5 * (min_interhand_mm - min_d + 1.0)
+                rh_smooth_3d[idx] = rh_p + sep_dir[None, :] * push
+                lh_smooth_3d[idx] = lh_p - sep_dir[None, :] * push
 
         origin = np.zeros(3, dtype=np.float64) if origin_wp_cam_mm is None else np.asarray(origin_wp_cam_mm, dtype=np.float64)
         zeros_3d = [[0.0, 0.0, 0.0] for _ in range(21)]
