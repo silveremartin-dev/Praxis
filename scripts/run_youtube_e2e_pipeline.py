@@ -41,6 +41,7 @@ def process_sliced_mp4(
     workpiece_mass_g: float = 195.0,
     source_url: str = "",
     use_sam2: bool = False,
+    use_wilor: bool = False,
     solver=None,
     yfilter=None,
 ) -> dict:
@@ -51,7 +52,16 @@ def process_sliced_mp4(
     dims = workpiece_dims_mm or [40.0, 22.0, 50.0]
     half_extents = [d * 0.5 for d in dims]
     if solver is None:
-        solver = MonocularHandSolver(use_learned_lifter=True)
+        if use_wilor:
+            try:
+                from src.pose_extraction.wilor_hand_solver import WiLoRHandSolver
+                solver = WiLoRHandSolver(device="cuda")
+                print("[OK] Using WiLoR GPU RGB-to-3D Hand Mesh Solver!", flush=True)
+            except Exception as e:
+                print(f"[!] WiLoR unavailable ({e}), falling back to MediaPipe Temporal Solver.", flush=True)
+                solver = MonocularHandSolver(use_learned_lifter=True)
+        else:
+            solver = MonocularHandSolver(use_learned_lifter=True)
     if yfilter is None:
         yfilter = AutomatedYieldFilter()
 
@@ -198,6 +208,7 @@ def run_youtube_e2e(
     workpiece_mass_g: float = 195.0,
     max_clips: int = 1,
     use_sam2: bool = False,
+    use_wilor: bool = False,
 ) -> list:
     raw_dir = os.path.join(REPO_ROOT, "data", "raw")
     print(f"[*] Step 1: Downloading & auto-slicing YouTube video: {url}", flush=True)
@@ -211,7 +222,17 @@ def run_youtube_e2e(
     if not clip_paths:
         raise RuntimeError("No continuous manipulation clips extracted from YouTube URL.")
 
-    solver = MonocularHandSolver(use_learned_lifter=True)
+    solver = None
+    if use_wilor:
+        try:
+            from src.pose_extraction.wilor_hand_solver import WiLoRHandSolver
+            solver = WiLoRHandSolver(device="cuda")
+            print("[OK] Using WiLoR GPU RGB-to-3D Hand Mesh Solver!", flush=True)
+        except Exception as e:
+            print(f"[!] WiLoR unavailable ({e}), falling back to MediaPipe Temporal Solver.", flush=True)
+            solver = MonocularHandSolver(use_learned_lifter=True)
+    else:
+        solver = MonocularHandSolver(use_learned_lifter=True)
     yfilter = AutomatedYieldFilter()
     return [
         process_sliced_mp4(
@@ -221,6 +242,7 @@ def run_youtube_e2e(
             workpiece_mass_g=workpiece_mass_g,
             source_url=url,
             use_sam2=use_sam2,
+            use_wilor=use_wilor,
             solver=solver,
             yfilter=yfilter,
         )
