@@ -501,6 +501,16 @@ class MonocularHandSolver:
             lh_2d_px, lh_world_m, lh_2d_norm, K, is_left=True
         )
 
+        # Laws 3 & 4: Rigid bone lengths + anatomical joint limits + wrist angular velocity limit (<= 10 rad/s)
+        from src.physics_sanitizer.kinematic_physics_constraints import (
+            enforce_rigid_bone_lengths_and_joint_limits,
+            enforce_wrist_angular_velocity_limit,
+        )
+        rh_smooth_3d = enforce_rigid_bone_lengths_and_joint_limits(rh_smooth_3d)
+        rh_smooth_3d = enforce_wrist_angular_velocity_limit(rh_smooth_3d, fps=fps_vid, max_omega_rad_s=10.0)
+        lh_smooth_3d = enforce_rigid_bone_lengths_and_joint_limits(lh_smooth_3d)
+        lh_smooth_3d = enforce_wrist_angular_velocity_limit(lh_smooth_3d, fps=fps_vid, max_omega_rad_s=10.0)
+
         # Inter-Hand Non-Penetration Invariant (LH ∩ RH = empty, >= 12 mm minimum separation)
         min_interhand_mm = 12.0
         for idx in range(n_frames):

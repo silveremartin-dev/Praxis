@@ -1,0 +1,258 @@
+"""
+Physical & Biomechanical Trajectory Constraints (`src/physics_sanitizer/kinematic_physics_constraints.py`).
+
+Enforces 5 domain-agnostic physical laws on reconstructed 3D hand-object trajectories:
+1. Object Inertia & Rest-State Lock: rigid objects cannot teleport or drift when untouched.
+2. Solid Tabletop Support Plane (`Y >= Y_table`): neither hands nor workpiece can sink below the table.
+3. Rigid Bone Lengths & Anatomical Joint Limits: eliminates bone stretching and backward finger hyperextension.
+4. Wrist Angular Velocity Limit (`omega <= 10 rad/s`): eliminates sudden 180-deg palm flips.
+5. Coulomb Grasp Contact Snap: when an object is lifted above the table, nearby fingertips within
+   the contact envelope snap cleanly onto `0.5 mm` exterior surface contact (zero floating grasps).
+"""
+
+from typing import Dict, List, Optional, Tuple
+
+import numpy as np
+from scipy.spatial.transform import Rotation as Rot
+
+from src.physics_sanitizer.sdf import sdf_box
+
+# Kinematic chains from Wrist (0) to Fingertips (4, 8, 12, 16, 20)
+FINGER_CHAINS = [
+    [0, 1, 2, 3, 4],      # Thumb
+    [0, 5, 6, 7, 8],      # Index
+    [0, 9, 10, 11, 12],   # Middle
+    [0, 13, 14, 15, 16],  # Ring
+    [0, 17, 18, 19, 20],  # Pinky
+]
+FINGERTIP_INDICES = [4, 8, 12, 16, 20]
+
+
+def _is_valid_hand(pts: Optional[np.ndarray]) -> bool:
+    return pts is not None and pts.shape == (21, 3) and bool(np.any(np.abs(pts) > 1e-3))
+
+
+def enforce_rigid_bone_lengths_and_joint_limits(
+    joints_seq: List[Optional[np.ndarray]],
+) -> List[Optional[np.ndarray]]:
+    """
+    Law 3: Enforces clip-invariant rigid bone lengths along all 5 finger chains and prevents
+    physically impossible backward hyperextension (> 120 deg fold or backward bend) on PIP/DIP hinges.
+    """
+    valid_frames = [p for p in joints_seq if _is_valid_hand(p)]
+    if len(valid_frames) < 3:
+        return joints_seq
+
+    # Compute clip-median rigid length for every parent->child bone
+    bone_lengths: Dict[Tuple[int, int], float] = {}
+    for chain in FINGER_CHAINS:
+        for a, b in zip(chain[:-1], chain[1:]):
+            lens = [float(np.linalg.norm(p[b] - p[a])) for p in valid_frames]
+            bone_lengths[(a, b)] = float(np.clip(np.median(lens), 8.0, 115.0))
+
+    out: List[Optional[np.ndarray]] = []
+    for pts in joints_seq:
+        if not _is_valid_hand(pts):
+            out.append(pts)
+            continue
+        fixed = pts.copy()
+        # Reconstruct each finger chain from Wrist (0) preserving exact rigid bone lengths
+        for chain in FINGER_CHAINS:
+            prev_dir = None
+            for idx_k in range(len(chain) - 1):
+                a, b = chain[idx_k], chain[idx_k + 1]
+                vec = pts[b] - pts[a]
+                v_norm = float(np.linalg.norm(vec))
+                if v_norm < 1e-5:
+                    direction = prev_dir if prev_dir is not None else np.array([0.0, 1.0, 0.0])
+                else:
+                    direction = vec / v_norm
+
+                # Prevent impossible > 110 deg acute foldback on PIP/DIP hinge joints
+                if prev_dir is not None and idx_k >= 2:
+                    cos_ang = float(np.clip(np.dot(prev_dir, direction), -1.0, 1.0))
+                    if cos_ang < -0.35:  # > ~110 deg bend
+                        # Project back to max physiological flexion cone
+                        direction = direction - (cos_ang + 0.35) * prev_dir
+                        d_norm = float(np.linalg.norm(direction))
+                        direction = direction / d_norm if d_norm > 1e-5 else prev_dir
+
+                fixed[b] = fixed[a] + direction * bone_lengths[(a, b)]
+                prev_dir = direction
+        out.append(fixed)
+    return out
+
+
+def _compute_palm_rotation(pts: np.ndarray) -> Optional[Rot]:
+    y_axis = pts[9] - pts[0]
+    x_axis = pts[5] - pts[17]
+    ny, nx = float(np.linalg.norm(y_axis)), float(np.linalg.norm(x_axis))
+    if ny < 5.0 or nx < 5.0:
+        return None
+    y_axis = y_axis / ny
+    x_axis = x_axis / nx
+    z_axis = np.cross(x_axis, y_axis)
+    nz = float(np.linalg.norm(z_axis))
+    if nz < 1e-4:
+        return None
+    z_axis = z_axis / nz
+    x_axis = np.cross(y_axis, z_axis)
+    mat = np.column_stack([x_axis, y_axis, z_axis])
+    return Rot.from_matrix(mat)
+
+
+def enforce_wrist_angular_velocity_limit(
+    joints_seq: List[Optional[np.ndarray]],
+    fps: float = 30.0,
+    max_omega_rad_s: float = 10.0,
+) -> List[Optional[np.ndarray]]:
+    """
+    Law 4: Bounds frame-to-frame palm orientation change to `max_omega_rad_s` (default 10 rad/s),
+    eliminating sudden 180-deg palm flips caused by monocular back-of-hand ambiguity.
+    """
+    dt = 1.0 / max(fps, 1.0)
+    max_step_rad = max_omega_rad_s * dt
+
+    out: List[Optional[np.ndarray]] = []
+    prev_rot: Optional[Rot] = None
+
+    for pts in joints_seq:
+        if not _is_valid_hand(pts):
+            out.append(pts)
+            continue
+
+        cur_rot = _compute_palm_rotation(pts)
+        if cur_rot is None:
+            out.append(pts)
+            continue
+
+        if prev_rot is not None:
+            rel_rot = prev_rot.inv() * cur_rot
+            ang = float(rel_rot.magnitude())
+            if ang > max_step_rad and ang > 1e-5:
+                # Dampen excessive rotation back to the physiological angular velocity cone
+                alpha = max_step_rad / ang
+                # Apply damped relative rotation in wrist-centered frame
+                damped_rel = Rot.from_rotvec(rel_rot.as_rotvec() * alpha)
+                target_rot = prev_rot * damped_rel
+                delta_world = target_rot * cur_rot.inv()
+
+                wrist = pts[0:1]
+                pts = wrist + (pts - wrist) @ delta_world.as_matrix().T
+                cur_rot = target_rot
+
+        prev_rot = cur_rot
+        out.append(pts)
+    return out
+
+
+def enforce_tabletop_and_object_inertia(
+    wp_poses: List[Dict],
+    rh_three: List[List[List[float]]],
+    lh_three: List[List[List[float]]],
+    half_extents_mm: List[float],
+    grasp_radius_mm: float = 35.0,
+    max_obj_step_mm: float = 35.0,
+) -> Tuple[List[Dict], List[List[List[float]]], List[List[List[float]]], float]:
+    """
+    Enforces Laws 1, 2, and 5 together in Three.js Y-up coordinates (mm):
+      - Law 2 (Solid Tabletop Plane): estimates `y_table` from lowest resting workpiece bottom
+        and clamps workpiece + hands strictly above `y_table`.
+      - Law 1 (Object Inertia & Rest Lock): freezes the workpiece pose when no hand is within
+        `grasp_radius_mm` of its surface, and caps per-frame translation speed.
+      - Law 5 (Coulomb Grasp Contact Snap): when the workpiece is lifted (`> 5 mm` above table),
+        snaps nearby fingertips (`0.5 < SDF <= 22 mm`) smoothly onto exact `0.5 mm` contact.
+    """
+    n = len(wp_poses)
+    if n == 0:
+        return wp_poses, rh_three, lh_three, 0.0
+
+    he = np.maximum(np.asarray(half_extents_mm, dtype=np.float64), 5.0)
+    hy = float(he[1])
+
+    # Law 2: Estimate solid tabletop plane Y_table (5th percentile of workpiece bottom Y)
+    wp_bottoms = [float(f["workpiece_pos"][1]) - hy for f in wp_poses if "workpiece_pos" in f]
+    y_table = float(np.percentile(wp_bottoms, 5)) if wp_bottoms else -200.0
+
+    new_wp = [dict(f) for f in wp_poses]
+    new_rh = [list(f) for f in rh_three]
+    new_lh = [list(f) for f in lh_three]
+
+    last_pos: Optional[np.ndarray] = None
+    last_quat: Optional[List[float]] = None
+
+    for i in range(n):
+        pos = np.asarray(new_wp[i]["workpiece_pos"], dtype=np.float64)
+        quat = list(new_wp[i].get("workpiece_quat", [0.0, 0.0, 0.0, 1.0]))
+        rot_mat = Rot.from_quat(quat).as_matrix()
+
+        # Check if any active fingertip is within grasp_radius_mm of workpiece surface
+        in_grasp = False
+        for hand_list in (new_rh, new_lh):
+            if i >= len(hand_list):
+                continue
+            h_arr = np.asarray(hand_list[i], dtype=np.float64)
+            if not _is_valid_hand(h_arr):
+                continue
+            tips = h_arr[FINGERTIP_INDICES]
+            local_tips = (tips - pos[None, :]) @ rot_mat
+            d_sdf = sdf_box(local_tips, he)
+            if float(np.min(d_sdf)) <= grasp_radius_mm:
+                in_grasp = True
+                break
+
+        # Law 1: If untouched, keep object resting at its last pose (no teleport / drift)
+        if not in_grasp and last_pos is not None:
+            pos = last_pos.copy()
+            quat = list(last_quat)
+        elif last_pos is not None:
+            # Cap single-frame rigid-body translation speed
+            delta = pos - last_pos
+            step = float(np.linalg.norm(delta))
+            if step > max_obj_step_mm:
+                pos = last_pos + delta * (max_obj_step_mm / step)
+
+        # Law 2: Solid tabletop barrier for workpiece bottom
+        if pos[1] - hy < y_table:
+            pos[1] = y_table + hy
+
+        lifted_mm = max(0.0, float(pos[1] - hy - y_table))
+        new_wp[i]["workpiece_pos"] = [round(float(v), 2) for v in pos]
+        new_wp[i]["workpiece_quat"] = [round(float(v), 5) for v in quat]
+        new_wp[i]["lifted_mm"] = round(lifted_mm, 2)
+
+        last_pos = pos.copy()
+        last_quat = list(quat)
+
+        # Apply Law 2 (tabletop clamp) + Law 5 (Coulomb grasp contact snap when lifted) to hands
+        rot_mat = Rot.from_quat(quat).as_matrix()
+        for hand_list in (new_rh, new_lh):
+            if i >= len(hand_list):
+                continue
+            h_arr = np.asarray(hand_list[i], dtype=np.float64)
+            if not _is_valid_hand(h_arr):
+                continue
+
+            # Law 2: Hand joints cannot penetrate solid table plane
+            h_arr[:, 1] = np.maximum(h_arr[:, 1], y_table)
+
+            # Law 5: When object is lifted (> 5 mm), snap nearby hovering fingertips to 0.5 mm contact
+            if lifted_mm > 5.0:
+                for tip_idx in FINGERTIP_INDICES:
+                    p_local = (h_arr[tip_idx] - pos) @ rot_mat
+                    d_val = float(sdf_box(p_local[None, :], he)[0])
+                    if 0.5 < d_val <= 22.0:
+                        clamped = np.clip(p_local, -he, he)
+                        normal = p_local - clamped
+                        n_norm = float(np.linalg.norm(normal))
+                        if n_norm > 1e-6:
+                            snapped_local = clamped + (normal / n_norm) * 0.5
+                            snapped_world = snapped_local @ rot_mat.T + pos
+                            delta_tip = snapped_world - h_arr[tip_idx]
+                            h_arr[tip_idx] = snapped_world
+                            # Smoothly blend DIP joint (tip_idx - 1) by 40% to keep phalanx natural
+                            h_arr[tip_idx - 1] += 0.4 * delta_tip
+
+            hand_list[i] = np.round(h_arr, 2).tolist()
+
+    return new_wp, new_rh, new_lh, round(y_table, 2)

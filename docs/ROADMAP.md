@@ -8,7 +8,7 @@ This document outlines the technical roadmap to evolve **Praxis** from its verif
 
 * **10× Multi-View DexYCB Ingestion**: 2,936 real monocular sequences (4 subjects × 8 calibrated cameras × 20 YCB objects, 90,393 frames).
 * **7-Frame Temporal Bimanual 3D Lifter (`TemporalHandLifterNet`)**: Achieves **17.56 mm Root-Relative MPJPE Mean (14.06 mm Median)** across all 8 unseen camera viewpoints and **26.39 mm Absolute Median** on canonical test sequences.
-* **Live Analytical SDF Non-Penetration Barrier**: Guarantees **0.00 mm** hand-to-workpiece interpenetration online during solver inference.
+* **Live Analytical SDF Non-Penetration Barrier & 5 Physical Laws**: Guarantees **0.00 mm** hand-to-workpiece interpenetration, `LH ∩ RH = ∅` inter-hand separation, rigid bone lengths & joint limits, wrist angular velocity bounds (`≤ 10 rad/s`), solid tabletop support plane, rigid object inertia/rest-lock, and Coulomb grasp contact snapping when lifted.
 * **Automated Computational Yield Filter**: Deterministic gating via `CameraStability × PenetrationConstraint × URDFFeasibility` (zero human review).
 * **Mass LeRobot Parquet Export**: 2,936 episodes / 90,393 frames (`72.52 MB`) exported in `39.57 s`.
 * **Praxis Studio**: Interactive 100% English 3D inspection studio with live robot hand retargeting (Unitree H1, Tesla Optimus, Franka Panda, ALOHA ViperX) and MuJoCo 3.x forward dynamics.

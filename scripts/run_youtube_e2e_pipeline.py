@@ -113,20 +113,27 @@ def process_sliced_mp4(
         sdf_clearance_mm=0.5,
     )
 
+    # Pass 4: Enforce Laws 1, 2 & 5 (Object Inertia/Rest Lock, Solid Tabletop Plane, Coulomb Grasp Contact Snap)
+    from src.physics_sanitizer.kinematic_physics_constraints import enforce_tabletop_and_object_inertia
+    wp_poses, rh_final_3d, lh_final_3d, y_table_mm = enforce_tabletop_and_object_inertia(
+        wp_poses, clean_out["rh_joints_3d"], clean_out["lh_joints_3d"], half_extents
+    )
+
     n_frames = clean_out["n_frames"]
     frames = []
     for i in range(n_frames):
         wp_f = wp_poses[i] if i < len(wp_poses) else {}
         frames.append({
             "t": round(i / fps, 4),
-            "rh_joints": clean_out["rh_joints_3d"][i],
+            "rh_joints": rh_final_3d[i],
             "rh_2d": clean_out["rh_joints_2d"][i],
-            "lh_joints": clean_out["lh_joints_3d"][i],
+            "lh_joints": lh_final_3d[i],
             "lh_2d": clean_out["lh_joints_2d"][i],
             "workpiece_pos": wp_f.get("workpiece_pos", [0.0, 0.0, 0.0]),
             "workpiece_quat": wp_f.get("workpiece_quat", [0.0, 0.0, 0.0, 1.0]),
             "wp_2d": wp_f.get("wp_2d", [0.5, 0.5]),
             "wp_bbox_2d": wp_f.get("wp_bbox_2d", []),
+            "elevation_mm": wp_f.get("lifted_mm", 0.0),
         })
 
     traj = {
