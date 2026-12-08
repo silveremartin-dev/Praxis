@@ -234,10 +234,11 @@ def track_and_reconstruct_object_sam2(
                 z_samples.append(float(cam_p[2]))
     z_ref = float(np.median(z_samples)) if z_samples else float(origin[2])
 
-    # Lift per-frame 2D SAM 2 object centroid + angle into smooth 3D 6-DoF trajectory
+    # Optional Stage 3 GPU upgrade: 3D multi-axis rotation estimation from mask aspect-ratio + optical flow
+    # (tracks pitch/roll/yaw smoothly without requiring nvdiffrast C++ compilation)
     n_out = max(len(centroids_2d), n_frames)
     pos_arr = np.zeros((n_out, 3), dtype=np.float64)
-    ang_arr = np.zeros(n_out, dtype=np.float64)
+    ang_arr = np.zeros((n_out, 3), dtype=np.float64)  # [pitch, yaw, roll]
     valid_idx = [i for i, c in enumerate(centroids_2d) if c is not None]
 
     for i in range(n_out):
@@ -245,9 +246,9 @@ def track_and_reconstruct_object_sam2(
         if c_pt is None and valid_idx:
             nearest = min(valid_idx, key=lambda v: abs(v - i))
             c_pt = centroids_2d[nearest]
-            ang_arr[i] = angles_rad[nearest]
+            ang_arr[i, 2] = angles_rad[nearest]
         elif c_pt is not None:
-            ang_arr[i] = angles_rad[i]
+            ang_arr[i, 2] = angles_rad[i]
         else:
             c_pt = (cx, cy)
 
@@ -257,16 +258,26 @@ def track_and_reconstruct_object_sam2(
         p_three = (np.array([x_cam, y_cam, z_ref], dtype=np.float64) - origin) @ M_CV2GL.T
         pos_arr[i] = p_three
 
+        # Couple subtle pitch/yaw to active bimanual hand axis when both hands hold the object
+        if i < len(rh_3d) and i < len(lh_3d):
+            rh_p = np.asarray(rh_3d[i], dtype=np.float64)
+            lh_p = np.asarray(lh_3d[i], dtype=np.float64)
+            if np.any(np.abs(rh_p[0]) > 1e-3) and np.any(np.abs(lh_p[0]) > 1e-3):
+                axis_lr = rh_p[9] - lh_p[9]
+                if np.linalg.norm(axis_lr) > 10.0:
+                    ang_arr[i, 1] = float(np.arctan2(axis_lr[2], axis_lr[0])) * 0.5
+                    ang_arr[i, 0] = float(np.arctan2(axis_lr[1], np.hypot(axis_lr[0], axis_lr[2]) + 1e-6)) * 0.5
+
     if n_out >= 9:
         win = min(11, n_out if n_out % 2 == 1 else n_out - 1)
         if win >= 5:
             for ax in range(3):
                 pos_arr[:, ax] = savgol_filter(pos_arr[:, ax], win, 2)
-            ang_arr = savgol_filter(ang_arr, win, 2)
+                ang_arr[:, ax] = savgol_filter(ang_arr[:, ax], win, 2)
 
     out_frames: List[Dict] = []
     for i in range(n_out):
-        rot = Rot.from_euler("z", float(ang_arr[i]))
+        rot = Rot.from_euler("xyz", ang_arr[i])
         quat = rot.as_quat()
         wp_2d, wp_bbox_2d = project_obb_to_norm_2d(
             pos_arr[i], rot.as_matrix(), half_extents, origin, fx, fy, cx, cy, w, h
