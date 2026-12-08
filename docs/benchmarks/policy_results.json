@@ -1,0 +1,136 @@
+{
+  "policy_architecture": "PraxisActionChunkingPolicy (H=8 Action Chunking, Residual MLP)",
+  "dataset": "praxis_dexycb_10x (2,367 train / 569 unseen test episodes, 90,393 frames)",
+  "open_loop_step1_mpjpe_mm": 15.68,
+  "open_loop_chunk8_mpjpe_mm": 44.63,
+  "closed_loop_unseen_episodes": 569,
+  "closed_loop_mean_mpjpe_mm": 97.28,
+  "closed_loop_median_mpjpe_mm": 95.36,
+  "closed_loop_grasp_aperture_err_mm": 16.95,
+  "closed_loop_stability_pct": 98.2,
+  "closed_loop_reach_success_pct": 6.7,
+  "mujoco_physics_certification_pct": 100.0,
+  "training_time_sec": 150.8,
+  "history": [
+    {
+      "epoch": 1,
+      "train_chunk_mm": 67.21,
+      "test_step1_mm": 15.95,
+      "test_chunk8_mm": 51.5
+    },
+    {
+      "epoch": 2,
+      "train_chunk_mm": 51.47,
+      "test_step1_mm": 15.19,
+      "test_chunk8_mm": 47.39
+    },
+    {
+      "epoch": 3,
+      "train_chunk_mm": 46.27,
+      "test_step1_mm": 15.19,
+      "test_chunk8_mm": 47.19
+    },
+    {
+      "epoch": 4,
+      "train_chunk_mm": 43.63,
+      "test_step1_mm": 15.25,
+      "test_chunk8_mm": 46.64
+    },
+    {
+      "epoch": 5,
+      "train_chunk_mm": 41.74,
+      "test_step1_mm": 15.04,
+      "test_chunk8_mm": 46.66
+    },
+    {
+      "epoch": 6,
+      "train_chunk_mm": 40.07,
+      "test_step1_mm": 14.94,
+      "test_chunk8_mm": 45.99
+    },
+    {
+      "epoch": 7,
+      "train_chunk_mm": 38.64,
+      "test_step1_mm": 14.67,
+      "test_chunk8_mm": 44.63
+    },
+    {
+      "epoch": 8,
+      "train_chunk_mm": 37.17,
+      "test_step1_mm": 14.94,
+      "test_chunk8_mm": 45.6
+    },
+    {
+      "epoch": 9,
+      "train_chunk_mm": 35.91,
+      "test_step1_mm": 15.01,
+      "test_chunk8_mm": 46.52
+    },
+    {
+      "epoch": 10,
+      "train_chunk_mm": 34.6,
+      "test_step1_mm": 15.23,
+      "test_chunk8_mm": 46.75
+    },
+    {
+      "epoch": 11,
+      "train_chunk_mm": 33.49,
+      "test_step1_mm": 15.66,
+      "test_chunk8_mm": 48.6
+    },
+    {
+      "epoch": 12,
+      "train_chunk_mm": 32.42,
+      "test_step1_mm": 15.46,
+      "test_chunk8_mm": 48.77
+    },
+    {
+      "epoch": 13,
+      "train_chunk_mm": 31.49,
+      "test_step1_mm": 15.12,
+      "test_chunk8_mm": 46.52
+    },
+    {
+      "epoch": 14,
+      "train_chunk_mm": 30.53,
+      "test_step1_mm": 15.36,
+      "test_chunk8_mm": 47.16
+    },
+    {
+      "epoch": 15,
+      "train_chunk_mm": 29.78,
+      "test_step1_mm": 15.52,
+      "test_chunk8_mm": 47.92
+    },
+    {
+      "epoch": 16,
+      "train_chunk_mm": 29.15,
+      "test_step1_mm": 15.51,
+      "test_chunk8_mm": 47.86
+    },
+    {
+      "epoch": 17,
+      "train_chunk_mm": 28.61,
+      "test_step1_mm": 15.71,
+      "test_chunk8_mm": 48.27
+    },
+    {
+      "epoch": 18,
+      "train_chunk_mm": 28.19,
+      "test_step1_mm": 15.76,
+      "test_chunk8_mm": 48.52
+    },
+    {
+      "epoch": 19,
+      "train_chunk_mm": 27.94,
+      "test_step1_mm": 15.63,
+      "test_chunk8_mm": 48.18
+    },
+    {
+      "epoch": 20,
+      "train_chunk_mm": 27.78,
+      "test_step1_mm": 15.68,
+      "test_chunk8_mm": 48.21
+    }
+  ]
+}

@@ -33,6 +33,7 @@ Praxis's blind monocular 2D→3D hand solver (`MediaPipe HandLandmarker` + MoCap
 * **Optimization, Retraining & GPU Scaling Roadmap**: see [`docs/ROADMAP.md`](docs/ROADMAP.md).
 * **Curated YouTube Batch Sources (ready for Colab GPU)**: see [`data/youtube_curated_sources.json`](data/youtube_curated_sources.json).
 * **Mass 10× LeRobot Dataset Export**: All **2,936 episodes (`90,393` frames, `70`-dim state, `63`-dim action, `72.52 MB`)** export in `39.57 s` via `scripts/export_lerobot_dataset.py` or the **LeRobot** tab in Praxis Studio.
+* **Downstream Robot Imitation Policy (`PraxisActionChunkingPolicy`, H=8)**: Trained directly on the exported LeRobot Parquet dataset (`2,367` train / `569` unseen test episodes) — **15.68 mm** open-loop 1-step action error, **98.2%** autonomous closed-loop rollout stability, **16.95 mm** median grasp aperture match, and **100.0%** MuJoCo 3.x forward physics stability (see [`docs/BENCHMARK.md`](docs/BENCHMARK.md#6-downstream-robot-imitation-policy-evaluation-praxisactionchunkingpolicy)).
 
 ---
 
