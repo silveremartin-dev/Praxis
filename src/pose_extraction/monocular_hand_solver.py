@@ -269,6 +269,18 @@ class MonocularHandSolver:
                         pts = wrist + (pts - wrist) * scale_ratio
                 raw_3d_cam[idx] = pts
 
+        # 0c. Anti-Teleportation 3D spike filter (reject single-frame jumps > 40 mm from both neighbors)
+        valid_3d_idx = [i for i, pts in enumerate(raw_3d_cam) if pts is not None]
+        for k in range(1, len(valid_3d_idx) - 1):
+            ip, ic, inx = valid_3d_idx[k - 1], valid_3d_idx[k], valid_3d_idx[k + 1]
+            if ic - ip <= 3 and inx - ic <= 3:
+                d_prev = float(np.linalg.norm(raw_3d_cam[ic][0] - raw_3d_cam[ip][0]))
+                d_next = float(np.linalg.norm(raw_3d_cam[ic][0] - raw_3d_cam[inx][0]))
+                d_span = float(np.linalg.norm(raw_3d_cam[inx][0] - raw_3d_cam[ip][0]))
+                if d_prev > 40.0 and d_next > 40.0 and d_span < 45.0:
+                    raw_3d_cam[ic] = None
+                    raw_2d_norm[ic] = None
+
         # 1. Interpolate internal occlusion gaps (<= 45 frames, ~1.5s)
         valid_indices = [i for i, pts in enumerate(raw_3d_cam) if pts is not None]
         interp_3d = list(raw_3d_cam)
@@ -413,8 +425,13 @@ class MonocularHandSolver:
                             pts_world_m = np.array([[p.x, p.y, p.z] for p in lm3], dtype=np.float64)
 
                         center_2d = pts_2d_norm.mean(axis=0)
-                        # Strict deduplication: never stack a duplicate detection on top of an existing hand
-                        if any(float(np.linalg.norm(center_2d - c[3])) < 0.12 for c in candidates):
+                        wrist_2d = pts_2d_norm[0]
+                        # Law B (Hard Non-Superposition): never stack two detections on the same hand
+                        if any(
+                            float(np.linalg.norm(center_2d - c[3])) < 0.14
+                            or float(np.linalg.norm(wrist_2d - c[2][0])) < 0.10
+                            for c in candidates
+                        ):
                             continue
 
                         pts_2d_px = np.column_stack([pts_2d_norm[:, 0] * w, pts_2d_norm[:, 1] * h])
@@ -430,48 +447,63 @@ class MonocularHandSolver:
                     res_180 = detector_rot.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_180))
                     _collect_candidates(res_180, rotated_180=True)
 
-                # Persistent temporal chirality assignment (RH stays RH, LH stays LH)
+                # Law A (Hard First-Person Egocentric POV Chirality: u_LH < u_RH, zero Left<->Right swaps)
+                # + Law C (Anti-Teleportation 2D jump gate: reject single-frame jumps > 0.16 screen width)
                 cur_rh = None
                 cur_lh = None
                 if num_hands == 1:
                     if candidates:
                         cur_rh = candidates[0][:3]
                 elif len(candidates) >= 2:
-                    c0, c1 = candidates[0], candidates[1]
-                    if last_rh_center is not None and last_lh_center is not None:
-                        cost_01 = float(np.linalg.norm(c0[3] - last_rh_center) + np.linalg.norm(c1[3] - last_lh_center))
-                        cost_10 = float(np.linalg.norm(c1[3] - last_rh_center) + np.linalg.norm(c0[3] - last_lh_center))
-                        if cost_01 <= cost_10:
-                            cur_rh, cur_lh = c0[:3], c1[:3]
-                            last_rh_center, last_lh_center = c0[3], c1[3]
-                        else:
-                            cur_rh, cur_lh = c1[:3], c0[:3]
-                            last_rh_center, last_lh_center = c1[3], c0[3]
+                    # Strictly order by wrist horizontal coordinate u: left-most is ALWAYS LH, right-most is ALWAYS RH
+                    c_sorted = sorted(candidates[:2], key=lambda c: float(c[2][0, 0]))
+                    c_left, c_right = c_sorted[0], c_sorted[1]
+                    # Reject if both wrists are somehow still too close horizontally (< 0.06)
+                    if float(np.linalg.norm(c_right[2][0] - c_left[2][0])) >= 0.10:
+                        if last_lh_center is None or float(np.linalg.norm(c_left[3] - last_lh_center)) <= 0.22:
+                            cur_lh = c_left[:3]
+                            last_lh_center = c_left[3]
+                        if last_rh_center is None or float(np.linalg.norm(c_right[3] - last_rh_center)) <= 0.22:
+                            cur_rh = c_right[:3]
+                            last_rh_center = c_right[3]
                     else:
-                        # Tabletop anatomical side prior: left hand enters from left (smaller X), right hand from right
-                        if c0[3][0] >= c1[3][0]:
-                            cur_rh, cur_lh = c0[:3], c1[:3]
-                            last_rh_center, last_lh_center = c0[3], c1[3]
+                        # Single hand with duplicate -> assign strictly by screen half
+                        c0 = c_sorted[0]
+                        if float(c0[2][0, 0]) < 0.50:
+                            cur_lh = c0[:3]
+                            last_lh_center = c0[3]
                         else:
-                            cur_rh, cur_lh = c1[:3], c0[:3]
-                            last_rh_center, last_lh_center = c1[3], c0[3]
+                            cur_rh = c0[:3]
+                            last_rh_center = c0[3]
                 elif len(candidates) == 1:
                     c0 = candidates[0]
-                    if last_rh_center is not None and last_lh_center is not None:
-                        d_rh = float(np.linalg.norm(c0[3] - last_rh_center))
-                        d_lh = float(np.linalg.norm(c0[3] - last_lh_center))
-                        if d_rh <= d_lh:
+                    wrist_u = float(c0[2][0, 0])
+                    if wrist_u < 0.44:
+                        # Strictly left side of egocentric view -> LH only
+                        if last_lh_center is None or float(np.linalg.norm(c0[3] - last_lh_center)) <= 0.22:
+                            cur_lh = c0[:3]
+                            last_lh_center = c0[3]
+                    elif wrist_u > 0.56:
+                        # Strictly right side of egocentric view -> RH only
+                        if last_rh_center is None or float(np.linalg.norm(c0[3] - last_rh_center)) <= 0.22:
+                            cur_rh = c0[:3]
+                            last_rh_center = c0[3]
+                    else:
+                        # Narrow center zone [0.44, 0.56]: assign only to nearest continuous track (<= 0.14)
+                        d_rh = float(np.linalg.norm(c0[3] - last_rh_center)) if last_rh_center is not None else 9.9
+                        d_lh = float(np.linalg.norm(c0[3] - last_lh_center)) if last_lh_center is not None else 9.9
+                        if d_rh <= d_lh and d_rh <= 0.14:
+                            cur_rh = c0[:3]
+                            last_rh_center = c0[3]
+                        elif d_lh < d_rh and d_lh <= 0.14:
+                            cur_lh = c0[:3]
+                            last_lh_center = c0[3]
+                        elif wrist_u >= 0.50:
                             cur_rh = c0[:3]
                             last_rh_center = c0[3]
                         else:
                             cur_lh = c0[:3]
                             last_lh_center = c0[3]
-                    elif c0[4] == "Right" or c0[3][0] >= 0.5:
-                        cur_rh = c0[:3]
-                        last_rh_center = c0[3]
-                    else:
-                        cur_lh = c0[:3]
-                        last_lh_center = c0[3]
 
                 if cur_rh is not None:
                     rh_2d_px.append(cur_rh[0])

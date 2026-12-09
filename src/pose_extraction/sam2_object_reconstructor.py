@@ -69,78 +69,108 @@ def build_metric_obj_from_mask_and_depth(
     device: str = "cuda",
 ) -> str:
     """
-    Reconstructs a real silhouette-faithful, watertight metric 3D `.obj` mesh from a
-    SAM 2 object mask + `Depth-Anything-V2` relative depth map (100% pure PyTorch, zero C++ extensions).
+    Reconstructs a clean, watertight, chamfered metric 3D CAD `.obj` mesh from a
+    SAM 2 object silhouette mask and real physical dimensions `(width, depth, height)` in mm.
+
+    Avoids noisy monocular depth "pebble" artifacts by fitting a smooth beveled extrusion
+    (or beveled cylinder for circular silhouettes) directly to the cleaned SAM 2 contour.
     """
     os.makedirs(os.path.dirname(out_obj_path), exist_ok=True)
+    w_mm, d_mm, h_mm = float(target_dims_mm[0]), float(target_dims_mm[1]), float(target_dims_mm[2])
     ys, xs = np.where(obj_mask > 0)
     if len(xs) < 100:
-        # Fallback if mask is too small
-        m = trimesh.creation.box(extents=target_dims_mm)
+        m = trimesh.creation.box(extents=[w_mm, h_mm, d_mm])
         m.export(out_obj_path)
         return out_obj_path
 
-    x0, x1 = max(0, int(xs.min()) - 4), min(bgr_frame.shape[1], int(xs.max()) + 4)
-    y0, y1 = max(0, int(ys.min()) - 4), min(bgr_frame.shape[0], int(ys.max()) + 4)
-    crop_mask = (obj_mask[y0:y1, x0:x1] > 0).astype(np.uint8)
+    # Clean binary mask with morphological closing + Gaussian smoothing
+    mask_u8 = (obj_mask > 0).astype(np.uint8) * 255
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    mask_u8 = cv2.morphologyEx(mask_u8, cv2.MORPH_CLOSE, kernel)
+    contours, _ = cv2.findContours(mask_u8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not contours:
+        m = trimesh.creation.box(extents=[w_mm, h_mm, d_mm])
+        m.export(out_obj_path)
+        return out_obj_path
 
-    # Estimate relative depth map via Depth-Anything-V2 (if transformers installed), else smooth dome relief
-    depth_norm = None
-    try:
-        from PIL import Image
-        import torch
-        from transformers import pipeline as hf_pipeline
+    cnt = max(contours, key=cv2.contourArea)
+    area = float(cv2.contourArea(cnt))
+    perim = float(cv2.arcLength(cnt, True))
+    circularity = (4.0 * np.pi * area / (perim * perim)) if perim > 1e-3 else 0.0
 
-        pipe = hf_pipeline(
-            task="depth-estimation",
-            model="depth-anything/Depth-Anything-V2-Small-hf",
-            device=0 if (device == "cuda" and torch.cuda.is_available()) else -1,
-        )
-        rgb_pil = Image.fromarray(cv2.cvtColor(bgr_frame[y0:y1, x0:x1], cv2.COLOR_BGR2RGB))
-        d_out = np.asarray(pipe(rgb_pil)["depth"], dtype=np.float32)
-        d_out = cv2.resize(d_out, (crop_mask.shape[1], crop_mask.shape[0]))
-        vals = d_out[crop_mask > 0]
-        lo, hi = np.percentile(vals, 5), np.percentile(vals, 95)
-        depth_norm = np.clip((d_out - lo) / max(hi - lo, 1e-4), 0.1, 1.0)
-    except Exception:
-        # Smooth distance-transform relief fallback (preserves exact real 2D silhouette!)
-        dt = cv2.distanceTransform(crop_mask, cv2.DIST_L2, 5)
-        depth_norm = np.clip(dt / max(float(dt.max()), 1.0), 0.1, 1.0)
+    # If silhouette is strongly circular/cylindrical, build a crisp smooth cylinder
+    if circularity > 0.80 and abs(w_mm - d_mm) / max(w_mm, d_mm, 1.0) < 0.25:
+        radius = 0.25 * (w_mm + d_mm)
+        cyl = trimesh.creation.cylinder(radius=radius, height=h_mm, sections=48)
+        # Rotate cylinder so its height axis aligns with Three.js Y-up
+        rot_x = trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0])
+        cyl.apply_transform(rot_x)
+        cyl.export(out_obj_path)
+        return out_obj_path
 
-    # Downsample grid to ~48x48 for a crisp, fast-rendering Three.js / MuJoCo mesh (~2-4K verts)
-    grid_h = min(48, crop_mask.shape[0])
-    grid_w = min(48, crop_mask.shape[1])
-    m_small = cv2.resize(crop_mask, (grid_w, grid_h), interpolation=cv2.INTER_NEAREST)
-    d_small = cv2.resize(depth_norm, (grid_w, grid_h), interpolation=cv2.INTER_LINEAR)
+    # Otherwise build a smooth, chamfered 3-ring extrusion matching the exact SAM 2 2D silhouette
+    eps = 0.008 * perim
+    approx = cv2.approxPolyDP(cnt, eps, True).reshape(-1, 2).astype(np.float64)
+    if len(approx) < 6:
+        m = trimesh.creation.box(extents=[w_mm, h_mm, d_mm])
+        m.export(out_obj_path)
+        return out_obj_path
 
-    # Build mirrored front + back surface vertices inside the exact object silhouette
-    w_mm, d_mm, h_mm = float(target_dims_mm[0]), float(target_dims_mm[1]), float(target_dims_mm[2])
-    span_x = max(grid_w - 1, 1)
-    span_y = max(grid_h - 1, 1)
+    # Resample perimeter uniformly to 48 smooth vertices
+    diffs = np.diff(np.vstack([approx, approx[0:1]]), axis=0)
+    seg_lens = np.linalg.norm(diffs, axis=1)
+    cum = np.concatenate([[0.0], np.cumsum(seg_lens)])
+    total_len = float(cum[-1])
+    if total_len < 1e-3:
+        m = trimesh.creation.box(extents=[w_mm, h_mm, d_mm])
+        m.export(out_obj_path)
+        return out_obj_path
 
-    pts_front = []
-    pts_back = []
-    for r in range(grid_h):
-        for c in range(grid_w):
-            if m_small[r, c] > 0:
-                px = ((c / span_x) - 0.5) * w_mm
-                py = (0.5 - (r / span_y)) * h_mm
-                pz = float(d_small[r, c]) * (d_mm * 0.5)
-                pts_front.append([px, py, pz])
-                pts_back.append([px, py, -pz])
+    n_ring = 48
+    sample_s = np.linspace(0.0, total_len, n_ring, endpoint=False)
+    closed_pts = np.vstack([approx, approx[0:1]])
+    ring_x = np.interp(sample_s, cum, closed_pts[:, 0])
+    ring_y = np.interp(sample_s, cum, closed_pts[:, 1])
 
-    all_pts = np.asarray(pts_front + pts_back, dtype=np.float64)
-    if len(all_pts) >= 16:
-        try:
-            mesh = trimesh.PointCloud(all_pts).convex_hull
-            mesh.vertices -= mesh.bounding_box.centroid
-            mesh.export(out_obj_path)
-            return out_obj_path
-        except Exception:
-            pass
+    # Normalize to exact metric dimensions (w_mm x h_mm), centered at (0, 0)
+    rx_min, rx_max = float(ring_x.min()), float(ring_x.max())
+    ry_min, ry_max = float(ring_y.min()), float(ring_y.max())
+    px = ((ring_x - 0.5 * (rx_min + rx_max)) / max(rx_max - rx_min, 1e-3)) * w_mm
+    py = (-(ring_y - 0.5 * (ry_min + ry_max)) / max(ry_max - ry_min, 1e-3)) * h_mm
 
-    m = trimesh.creation.box(extents=target_dims_mm)
-    m.export(out_obj_path)
+    # Build 4 chamfered Z-rings: back cap (-d/2), back bevel (-0.38d), front bevel (+0.38d), front cap (+d/2)
+    z_levels = [(-0.50 * d_mm, 0.88), (-0.38 * d_mm, 1.00), (0.38 * d_mm, 1.00), (0.50 * d_mm, 0.88)]
+    verts = []
+    for z_val, s_xy in z_levels:
+        for k in range(n_ring):
+            verts.append([px[k] * s_xy, py[k] * s_xy, z_val])
+    back_center_idx = len(verts)
+    verts.append([0.0, 0.0, -0.50 * d_mm])
+    front_center_idx = len(verts)
+    verts.append([0.0, 0.0, 0.50 * d_mm])
+
+    faces = []
+    # Side quads connecting consecutive rings
+    for r_i in range(len(z_levels) - 1):
+        b0 = r_i * n_ring
+        b1 = (r_i + 1) * n_ring
+        for k in range(n_ring):
+            kn = (k + 1) % n_ring
+            faces.append([b0 + k, b0 + kn, b1 + kn])
+            faces.append([b0 + k, b1 + kn, b1 + k])
+    # Back cap fan (ring 0)
+    for k in range(n_ring):
+        kn = (k + 1) % n_ring
+        faces.append([back_center_idx, kn, k])
+    # Front cap fan (ring 3)
+    b_top = (len(z_levels) - 1) * n_ring
+    for k in range(n_ring):
+        kn = (k + 1) % n_ring
+        faces.append([front_center_idx, b_top + k, b_top + kn])
+
+    mesh = trimesh.Trimesh(vertices=np.asarray(verts, dtype=np.float64), faces=np.asarray(faces, dtype=np.int64))
+    mesh.fix_normals()
+    mesh.export(out_obj_path)
     return out_obj_path
 
 

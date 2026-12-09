@@ -70,6 +70,17 @@ class WiLoRHandSolver:
                 pts[:, 1] *= r
             clamped_3d[i] = pts
 
+        # 1b. Anti-Teleportation 3D spike filter (reject single-frame jumps > 40 mm from both neighbors)
+        for k in range(1, len(valid_idx) - 1):
+            ip, ic, inx = valid_idx[k - 1], valid_idx[k], valid_idx[k + 1]
+            if ic - ip <= 3 and inx - ic <= 3:
+                d_prev = float(np.linalg.norm(clamped_3d[ic][0] - clamped_3d[ip][0]))
+                d_next = float(np.linalg.norm(clamped_3d[ic][0] - clamped_3d[inx][0]))
+                d_span = float(np.linalg.norm(clamped_3d[inx][0] - clamped_3d[ip][0]))
+                if d_prev > 40.0 and d_next > 40.0 and d_span < 45.0:
+                    clamped_3d[ic] = None
+        valid_idx = [i for i, p in enumerate(clamped_3d) if p is not None]
+
         # 2. Interpolate short occlusion gaps (<= 45 frames = 1.5s at 30 fps)
         interp_3d = list(clamped_3d)
         interp_2d = list(raw_2d)
@@ -140,6 +151,9 @@ class WiLoRHandSolver:
         lh_raw_3d: List[Optional[np.ndarray]] = []
         lh_raw_2d: List[Optional[np.ndarray]] = []
 
+        last_rh_c: Optional[np.ndarray] = None
+        last_lh_c: Optional[np.ndarray] = None
+
         while True:
             ret, bgr = cap.read()
             if not ret or bgr is None:
@@ -147,10 +161,8 @@ class WiLoRHandSolver:
             rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
             outputs = self.pipe.predict(rgb)
 
-            cur_rh = None
-            cur_lh = None
+            cands = []
             for hand_data in outputs or []:
-                is_right = bool(hand_data.get("is_right", 1))
                 preds = hand_data.get("wilor_preds", hand_data)
                 kp3 = preds.get("pred_keypoints_3d")
                 cam_t = hand_data.get("pred_cam_t_full")
@@ -167,7 +179,6 @@ class WiLoRHandSolver:
                     pts_cam_m = pts_local_m + np.array([0.0, 0.0, 0.75])
 
                 pts_cam_mm = pts_cam_m * 1000.0
-                # Project exact 3D camera points to normalized 2D (or use pred_keypoints_2d if available)
                 kp2 = preds.get("pred_keypoints_2d")
                 if kp2 is not None:
                     p2_arr = np.asarray(kp2, dtype=np.float64).reshape(-1, 2)[:21]
@@ -181,10 +192,38 @@ class WiLoRHandSolver:
                     v_n = (fy * (pts_cam_mm[:, 1] / z_safe) + cy) / float(h)
                     p2_norm = np.column_stack([u_n, v_n])
 
-                if is_right and cur_rh is None:
-                    cur_rh = (pts_cam_mm, p2_norm)
-                elif (not is_right) and cur_lh is None:
-                    cur_lh = (pts_cam_mm, p2_norm)
+                c2 = p2_norm.mean(axis=0)
+                w2 = p2_norm[0]
+                # Hard Non-Superposition: never stack two detections on the same hand
+                if any(
+                    float(np.linalg.norm(c2 - existing[2])) < 0.14
+                    or float(np.linalg.norm(w2 - existing[1][0])) < 0.10
+                    for existing in cands
+                ):
+                    continue
+                cands.append((pts_cam_mm, p2_norm, c2))
+
+            # Hard First-Person POV Chirality: left-most wrist -> LH, right-most wrist -> RH
+            cur_rh = None
+            cur_lh = None
+            if len(cands) >= 2:
+                c_sorted = sorted(cands[:2], key=lambda c: float(c[1][0, 0]))
+                cur_lh, cur_rh = (c_sorted[0][0], c_sorted[0][1]), (c_sorted[1][0], c_sorted[1][1])
+                last_lh_c, last_rh_c = c_sorted[0][2], c_sorted[1][2]
+            elif len(cands) == 1:
+                c0 = cands[0]
+                wu = float(c0[1][0, 0])
+                if wu < 0.44:
+                    cur_lh, last_lh_c = (c0[0], c0[1]), c0[2]
+                elif wu > 0.56:
+                    cur_rh, last_rh_c = (c0[0], c0[1]), c0[2]
+                else:
+                    d_rh = float(np.linalg.norm(c0[2] - last_rh_c)) if last_rh_c is not None else 9.9
+                    d_lh = float(np.linalg.norm(c0[2] - last_lh_c)) if last_lh_c is not None else 9.9
+                    if d_rh <= d_lh:
+                        cur_rh, last_rh_c = (c0[0], c0[1]), c0[2]
+                    else:
+                        cur_lh, last_lh_c = (c0[0], c0[1]), c0[2]
 
             rh_raw_3d.append(cur_rh[0] if cur_rh else None)
             rh_raw_2d.append(cur_rh[1] if cur_rh else None)
