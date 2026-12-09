@@ -2040,7 +2040,7 @@
         objLoader.load('/data/models/masterlock_bumper.obj', o => processLockPart(o, 0xb71c1c, 0xef5350, 35));
         objLoader.load('/data/models/masterlock_body.obj', o => processLockPart(o, 0x90a4ae, 0xcfd8dc, 65));
         objLoader.load('/data/models/masterlock_shackle.obj', o => processLockPart(o, 0xf1f5f9, 0xffffff, 95));
-      } else if (clipId.startsWith('ho3d_') || clipId.startsWith('dexycb_') || clipId.startsWith('oakink_') || clipId.startsWith('grab_') || clipId.startsWith('arctic_')) {
+      } else if (clipId.startsWith('ho3d_') || clipId.startsWith('dexycb_') || clipId.startsWith('oakink_') || clipId.startsWith('grab_') || clipId.startsWith('arctic_') || (clipId.startsWith('yt_') && currentClip && currentClip.obj_url)) {
         const objLoader = new THREE.OBJLoader();
         const objPath = currentClip.obj_url || '/data/models/ycb/006_mustard_bottle.obj';
         let objColor = 0x38bdf8;
@@ -2056,6 +2056,7 @@
         else if (clipId.includes('mug')) { objColor = 0xb91c1c; shininess = 65; }
         else if (clipId.includes('cylinder')) { objColor = 0x94a3b8; shininess = 85; }
         else if (clipId.includes('arctic')) { objColor = 0x64748b; shininess = 50; }
+        else if (clipId.startsWith('yt_')) { objColor = 0x94a3b8; shininess = 85; } // Reconstructed SAM2+Depth 3D Mesh
 
         objLoader.load(objPath, function (obj) {
           obj.traverse(child => {

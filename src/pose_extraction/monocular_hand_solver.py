@@ -243,7 +243,7 @@ class MonocularHandSolver:
         if len(valid_3d_all) >= 5:
             z_med_clip = float(np.median([pts[0, 2] for pts in valid_3d_all]))
             palm_lens = [float(np.linalg.norm(pts[9] - pts[0])) for pts in valid_3d_all]
-            palm_med = float(np.clip(np.median(palm_lens), 65.0, 110.0))
+            palm_med = float(np.clip(np.median(palm_lens), 75.0, 100.0))
 
             for idx in range(n_frames):
                 pts = raw_3d_cam[idx]
@@ -259,17 +259,17 @@ class MonocularHandSolver:
                     pts[:, 0] *= ratio
                     pts[:, 1] *= ratio
 
-                # Keep local hand size invariant within +-8% of clip median palm length
+                # Anchor local hand size to true adult anthropometric palm length (75-100 mm)
                 cur_palm = float(np.linalg.norm(pts[9] - pts[0]))
                 if cur_palm > 5.0:
-                    scale_ratio = float(np.clip(palm_med / cur_palm, 0.92, 1.08))
+                    scale_ratio = float(np.clip(palm_med / cur_palm, 0.75, 1.45))
                     if abs(scale_ratio - 1.0) > 1e-3:
                         pts = pts.copy()
                         wrist = pts[0:1].copy()
                         pts = wrist + (pts - wrist) * scale_ratio
                 raw_3d_cam[idx] = pts
 
-        # 1. Interpolate internal occlusion gaps (<= 25 frames, ~0.8s)
+        # 1. Interpolate internal occlusion gaps (<= 45 frames, ~1.5s)
         valid_indices = [i for i, pts in enumerate(raw_3d_cam) if pts is not None]
         interp_3d = list(raw_3d_cam)
         interp_2d = list(raw_2d_norm)
@@ -278,7 +278,7 @@ class MonocularHandSolver:
             a = valid_indices[idx_k]
             b = valid_indices[idx_k + 1]
             gap = b - a
-            if 1 < gap <= 25:
+            if 1 < gap <= 45:
                 for t in range(a + 1, b):
                     alpha = (t - a) / float(gap)
                     interp_3d[t] = (1.0 - alpha) * raw_3d_cam[a] + alpha * raw_3d_cam[b]

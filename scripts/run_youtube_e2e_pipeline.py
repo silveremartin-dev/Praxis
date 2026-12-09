@@ -49,7 +49,20 @@ def process_sliced_mp4(
     Runs the full Praxis GPU/CPU pipeline on an already-sliced local MP4 clip
     (no YouTube download required — ideal when Colab datacenter IPs hit YouTube bot checks).
     """
-    dims = workpiece_dims_mm or [40.0, 22.0, 50.0]
+    clip_id = os.path.splitext(os.path.basename(mp4_path))[0]
+
+    # Automated Physical Spec Grounding (Stage 4): resolve true metric dims, mass, density & friction
+    from src.dynamics.web_physical_grounding import PhysicalSpecResolver
+    spec_resolver = PhysicalSpecResolver(allow_web_lookup=False)
+    resolved_spec = spec_resolver.resolve(
+        workpiece_name if workpiece_name != "Manipulated Object" else clip_id,
+        visual_dims_mm=workpiece_dims_mm,
+    )
+    if workpiece_name == "Manipulated Object":
+        workpiece_name = resolved_spec.name
+    dims = workpiece_dims_mm or list(resolved_spec.dims_mm)
+    if workpiece_mass_g == 195.0 and resolved_spec.mass_g != 195.0:
+        workpiece_mass_g = resolved_spec.mass_g
     half_extents = [d * 0.5 for d in dims]
     if solver is None:
         if use_wilor:
@@ -65,8 +78,11 @@ def process_sliced_mp4(
     if yfilter is None:
         yfilter = AutomatedYieldFilter()
 
-    clip_id = os.path.splitext(os.path.basename(mp4_path))[0]
-    print(f"[*] Running Bimanual VIDEO+180deg Temporal Solver on {clip_id}...", flush=True)
+    print(
+        f"[*] Running Bimanual Solver on {clip_id} ({workpiece_name}, "
+        f"{dims[0]:.0f}x{dims[1]:.0f}x{dims[2]:.0f}mm, {workpiece_mass_g:.0f}g, {resolved_spec.material})...",
+        flush=True,
+    )
 
     import cv2
     cap = cv2.VideoCapture(mp4_path)
@@ -160,6 +176,8 @@ def process_sliced_mp4(
         },
         "camera_intrinsics": {"fx": round(fx, 2), "fy": round(fy, 2), "cx": round(cx, 2), "cy": round(cy, 2)},
         "camera_three": {"position": [0.0, 0.0, 750.0], "target": [0.0, 0.0, 0.0], "fov_y_deg": 42.0},
+        "physical_spec": resolved_spec.to_dict(),
+        "obj_url": obj_url_out or None,
         "sdf_audit": clean_out["sdf_audit"],
         "frames": frames,
     }

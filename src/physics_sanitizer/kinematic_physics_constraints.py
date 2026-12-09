@@ -170,9 +170,18 @@ def enforce_tabletop_and_object_inertia(
     he = np.maximum(np.asarray(half_extents_mm, dtype=np.float64), 5.0)
     hy = float(he[1])
 
-    # Law 2: Estimate solid tabletop plane Y_table (5th percentile of workpiece bottom Y)
+    # Law 2: Estimate solid tabletop plane Y_table from lowest resting workpiece & hand points
+    # (never cuts through the middle of the operator's wrists on tilted tabletop cameras)
     wp_bottoms = [float(f["workpiece_pos"][1]) - hy for f in wp_poses if "workpiece_pos" in f]
-    y_table = float(np.percentile(wp_bottoms, 5)) if wp_bottoms else -200.0
+    hand_bottoms = []
+    for hand_list in (rh_three, lh_three):
+        for pts in hand_list:
+            h_arr = np.asarray(pts, dtype=np.float64)
+            if _is_valid_hand(h_arr):
+                hand_bottoms.append(float(np.min(h_arr[:, 1])))
+    y_wp = float(np.percentile(wp_bottoms, 5)) if wp_bottoms else -200.0
+    y_hand = float(np.percentile(hand_bottoms, 2)) if hand_bottoms else y_wp
+    y_table = min(y_wp, y_hand)
 
     new_wp = [dict(f) for f in wp_poses]
     new_rh = [list(f) for f in rh_three]
@@ -224,7 +233,7 @@ def enforce_tabletop_and_object_inertia(
         last_pos = pos.copy()
         last_quat = list(quat)
 
-        # Apply Law 2 (tabletop clamp) + Law 5 (Coulomb grasp contact snap when lifted) to hands
+        # Apply Law 2 (rigid tabletop shift) + Law 5 (bounded Coulomb contact snap) to hands
         rot_mat = Rot.from_quat(quat).as_matrix()
         for hand_list in (new_rh, new_lh):
             if i >= len(hand_list):
@@ -233,15 +242,18 @@ def enforce_tabletop_and_object_inertia(
             if not _is_valid_hand(h_arr):
                 continue
 
-            # Law 2: Hand joints cannot penetrate solid table plane
-            h_arr[:, 1] = np.maximum(h_arr[:, 1], y_table)
+            # Law 2: Translate the ENTIRE hand rigidly upward if any joint dips below y_table
+            # (preserves 100% of rigid bone lengths and anatomical finger posture — zero squashing)
+            min_hand_y = float(np.min(h_arr[:, 1]))
+            if min_hand_y < y_table:
+                h_arr[:, 1] += (y_table - min_hand_y)
 
-            # Law 5: When object is lifted (> 5 mm), snap nearby hovering fingertips to 0.5 mm contact
+            # Law 5: When object is lifted (> 5 mm), gently snap near-contact fingertips (<= 8 mm shift)
             if lifted_mm > 5.0:
                 for tip_idx in FINGERTIP_INDICES:
                     p_local = (h_arr[tip_idx] - pos) @ rot_mat
                     d_val = float(sdf_box(p_local[None, :], he)[0])
-                    if 0.5 < d_val <= 22.0:
+                    if 0.5 < d_val <= 12.0:
                         clamped = np.clip(p_local, -he, he)
                         normal = p_local - clamped
                         n_norm = float(np.linalg.norm(normal))
@@ -249,9 +261,13 @@ def enforce_tabletop_and_object_inertia(
                             snapped_local = clamped + (normal / n_norm) * 0.5
                             snapped_world = snapped_local @ rot_mat.T + pos
                             delta_tip = snapped_world - h_arr[tip_idx]
-                            h_arr[tip_idx] = snapped_world
-                            # Smoothly blend DIP joint (tip_idx - 1) by 40% to keep phalanx natural
-                            h_arr[tip_idx - 1] += 0.4 * delta_tip
+                            d_norm = float(np.linalg.norm(delta_tip))
+                            if d_norm > 12.0:
+                                delta_tip = delta_tip * (12.0 / d_norm)
+                            h_arr[tip_idx] += delta_tip
+                            # Smoothly blend DIP and PIP joints to keep phalanx chain natural
+                            h_arr[tip_idx - 1] += 0.5 * delta_tip
+                            h_arr[tip_idx - 2] += 0.25 * delta_tip
 
             hand_list[i] = np.round(h_arr, 2).tolist()
 

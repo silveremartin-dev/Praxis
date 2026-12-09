@@ -70,13 +70,13 @@ class WiLoRHandSolver:
                 pts[:, 1] *= r
             clamped_3d[i] = pts
 
-        # 2. Interpolate short occlusion gaps (<= 25 frames)
+        # 2. Interpolate short occlusion gaps (<= 45 frames = 1.5s at 30 fps)
         interp_3d = list(clamped_3d)
         interp_2d = list(raw_2d)
         for k in range(len(valid_idx) - 1):
             a, b = valid_idx[k], valid_idx[k + 1]
             gap = b - a
-            if 1 < gap <= 25:
+            if 1 < gap <= 45:
                 for t in range(a + 1, b):
                     alpha = (t - a) / float(gap)
                     interp_3d[t] = (1.0 - alpha) * clamped_3d[a] + alpha * clamped_3d[b]
