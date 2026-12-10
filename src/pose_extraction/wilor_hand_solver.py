@@ -36,11 +36,14 @@ def _install_chumpy_shim() -> None:
     import sys
     import types
 
-    if "chumpy" in sys.modules:
+    # Only skip if a real on-disk `chumpy` package is installed; always refresh our in-memory shim
+    existing = sys.modules.get("chumpy")
+    if existing is not None and getattr(existing, "__file__", None):
         return
     try:
-        import chumpy  # noqa: F401
-        return
+        if existing is None:
+            import chumpy  # noqa: F401
+            return
     except ImportError:
         pass
 
