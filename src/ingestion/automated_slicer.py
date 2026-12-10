@@ -174,6 +174,16 @@ class AutomatedVideoSlicer:
             if not shot_samples:
                 continue
 
+            # Trim dead leading and trailing segments where NO hands are visible on screen
+            hand_indices = [idx for idx, r in enumerate(shot_samples) if r["has_hand"]]
+            if hand_indices:
+                first_h = max(0, hand_indices[0] - 1)
+                last_h = min(len(shot_samples) - 1, hand_indices[-1] + 1)
+                shot_samples = shot_samples[first_h : last_h + 1]
+                s_start = round(float(shot_samples[0]["t"]), 2)
+                s_end = round(float(shot_samples[-1]["t"]), 2)
+                shot_dur = round(max(0.0, s_end - s_start), 2)
+
             hand_count = sum(1 for r in shot_samples if r["has_hand"])
             hand_ratio = round(hand_count / len(shot_samples), 3)
             avg_motion = round(float(np.mean([r["motion"] for r in shot_samples])), 2)
@@ -199,13 +209,27 @@ class AutomatedVideoSlicer:
                 grade = "F"
                 rejection_str = " | ".join(rejection_reasons)
 
-            # Split over-length continuous shots into modular demonstration sub-clips (e.g. 30s)
+            # Split over-length continuous shots ONLY at natural low-motion pause boundaries (never mid-action)
             if is_accepted and shot_dur > self.max_shot_duration_sec:
                 n_sub = int(np.ceil(shot_dur / 40.0))
                 sub_len = shot_dur / n_sub
-                for sub_i in range(n_sub):
-                    sub_start = round(s_start + sub_i * sub_len, 2)
-                    sub_end = round(min(s_end, sub_start + sub_len), 2)
+                split_points = [s_start]
+                for sub_i in range(1, n_sub):
+                    target_t = s_start + sub_i * sub_len
+                    # Search +-6s around target_t for the lowest-motion pause or brief hand exit
+                    window = [r for r in shot_samples if (target_t - 6.0) <= r["t"] <= (target_t + 6.0)]
+                    if window:
+                        best_r = min(window, key=lambda r: (0.0 if not r["has_hand"] else 1.0, r["motion"]))
+                        split_points.append(round(float(best_r["t"]), 2))
+                    else:
+                        split_points.append(round(target_t, 2))
+                split_points.append(s_end)
+
+                for sub_i in range(len(split_points) - 1):
+                    sub_start = split_points[sub_i]
+                    sub_end = split_points[sub_i + 1]
+                    if sub_end - sub_start < self.min_shot_duration_sec:
+                        continue
                     candidate_shots.append(CandidateShot(
                         shot_index=shot_counter,
                         t_start=sub_start,

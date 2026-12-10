@@ -191,10 +191,24 @@ def load_active_clips() -> List[Dict]:
             is_yt = clip_id.startswith("yt_")
             if is_yt:
                 wp_clean = meta.get("workpiece", "YouTube Object")
-                t0 = int(round(float(meta.get("t_start", 0))))
-                t1 = int(round(float(meta.get("t_end", dur_sec))))
                 shot_lbl = clip_id.split("_shot")[-1].split("_")[0] if "_shot" in clip_id else "1"
-                display_title = f"{wp_clean} — Shot {shot_lbl} ({t0}s-{t1}s)"
+                # Read yield status & trajectory update timestamp so user immediately sees what was updated
+                traj_file = os.path.join(DATA_PROCESSED_DIR, f"{clip_id}_trajectory.json")
+                y_tag = ""
+                upd_tag = ""
+                try:
+                    import datetime as _dt
+                    mtime = os.path.getmtime(traj_file)
+                    upd_tag = _dt.datetime.fromtimestamp(mtime).strftime("%d/%m %H:%M")
+                    with open(traj_file, "r", encoding="utf-8") as tf:
+                        tdata = json.load(tf)
+                    y_st = (tdata.get("yield_audit") or {}).get("status", "")
+                    if y_st:
+                        y_tag = f" · {y_st}"
+                except Exception:
+                    pass
+                dur_lbl = f"{int(round(dur_sec))}s"
+                display_title = f"{wp_clean} — Shot {shot_lbl} ({dur_lbl}{y_tag}" + (f" · {upd_tag})" if upd_tag else ")")
                 split_val = "youtube"
             else:
                 display_title = meta.get("title", clip_id)
@@ -232,8 +246,8 @@ def load_active_clips() -> List[Dict]:
                 "phases": phases,
             })
 
-    # Order: 1. Unseen Test, 2. YouTube (Colab GPU), 3. DexYCB Train
-    order_map = {"test": 0, "youtube": 1, "train": 2}
+    # Order: 1. YouTube (Colab GPU), 2. Unseen Test (DexYCB), 3. Training Split (DexYCB)
+    order_map = {"youtube": 0, "test": 1, "train": 2}
     clips.sort(key=lambda c: (order_map.get(c.get("split"), 3), c["id"]))
     return clips
 

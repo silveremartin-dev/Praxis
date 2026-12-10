@@ -399,9 +399,11 @@
     <div style="display: flex; align-items: center; gap: 10px;">
       <div class="select-wrap">
         <label for="clipSelect" class="select-label">Clip:</label>
+        <button id="btnPrevClip" class="btn btn-secondary" style="padding:3px 7px; font-size:11px; line-height:1;" title="Previous clip">◀</button>
         <select id="clipSelect">
           <option value="">Loading sequences...</option>
         </select>
+        <button id="btnNextClip" class="btn btn-secondary" style="padding:3px 7px; font-size:11px; line-height:1;" title="Next clip">▶</button>
         <a id="headerYoutubeLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none; background:#7f1d1d; border:1px solid #ef4444; color:#fecaca; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:700; text-decoration:none; white-space:nowrap;" title="Open original YouTube video">▶ YouTube</a>
       </div>
     </div>
@@ -1568,8 +1570,8 @@
 
         clipSelect.innerHTML = '';
         const groupOrder = [
-          'DexYCB — Unseen Held-Out Test Sequences (Evaluation)',
           'YouTube In-the-Wild Clips (Colab GPU)',
+          'DexYCB — Unseen Held-Out Test Sequences (Evaluation)',
           'DexYCB — Training Sequences'
         ];
         const groups = {};
@@ -1606,7 +1608,31 @@
         });
 
         if (clipsCatalog.length > 0) {
-          await selectClip(clipsCatalog[0].id);
+          const firstOpt = clipSelect.options[0];
+          await selectClip(firstOpt ? firstOpt.value : clipsCatalog[0].id);
+        }
+
+        const btnPrevClip = document.getElementById('btnPrevClip');
+        const btnNextClip = document.getElementById('btnNextClip');
+        if (btnPrevClip && !btnPrevClip.dataset.bound) {
+          btnPrevClip.dataset.bound = '1';
+          btnPrevClip.addEventListener('click', () => {
+            const idx = clipSelect.selectedIndex;
+            if (idx > 0) {
+              clipSelect.selectedIndex = idx - 1;
+              selectClip(clipSelect.value);
+            }
+          });
+        }
+        if (btnNextClip && !btnNextClip.dataset.bound) {
+          btnNextClip.dataset.bound = '1';
+          btnNextClip.addEventListener('click', () => {
+            const idx = clipSelect.selectedIndex;
+            if (idx >= 0 && idx < clipSelect.options.length - 1) {
+              clipSelect.selectedIndex = idx + 1;
+              selectClip(clipSelect.value);
+            }
+          });
         }
       } catch (err) {
         console.error('Error fetching clips:', err);
