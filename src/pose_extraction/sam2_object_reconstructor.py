@@ -182,90 +182,17 @@ def build_metric_obj_from_mask_and_depth(
         m = trimesh.creation.box(extents=[w_mm, h_mm, d_mm])
         return _export_textured_obj(m, bgr_frame, obj_mask, out_obj_path)
 
-    # Clean binary mask with morphological closing + Gaussian smoothing
-    mask_u8 = (obj_mask > 0).astype(np.uint8) * 255
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
-    mask_u8 = cv2.morphologyEx(mask_u8, cv2.MORPH_CLOSE, kernel)
-    contours, _ = cv2.findContours(mask_u8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    if not contours:
-        m = trimesh.creation.box(extents=[w_mm, h_mm, d_mm])
-        return _export_textured_obj(m, bgr_frame, obj_mask, out_obj_path)
+    # Delegate to the decoupled sculpted/generative 3D object mesh generator
+    from src.pose_extraction.object_mesh_3d_gen import build_sculpted_textured_obj
 
-    cnt = max(contours, key=cv2.contourArea)
-    area = float(cv2.contourArea(cnt))
-    perim = float(cv2.arcLength(cnt, True))
-    circularity = (4.0 * np.pi * area / (perim * perim)) if perim > 1e-3 else 0.0
-
-    # If silhouette is strongly circular/cylindrical, build a crisp smooth cylinder
-    if circularity > 0.80 and abs(w_mm - d_mm) / max(w_mm, d_mm, 1.0) < 0.25:
-        radius = 0.25 * (w_mm + d_mm)
-        cyl = trimesh.creation.cylinder(radius=radius, height=h_mm, sections=48)
-        # Rotate cylinder so its height axis aligns with Three.js Y-up
-        rot_x = trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0])
-        cyl.apply_transform(rot_x)
-        return _export_textured_obj(cyl, bgr_frame, obj_mask, out_obj_path)
-
-    # Otherwise build a smooth, chamfered 3-ring extrusion matching the exact SAM 2 2D silhouette
-    eps = 0.008 * perim
-    approx = cv2.approxPolyDP(cnt, eps, True).reshape(-1, 2).astype(np.float64)
-    if len(approx) < 6:
-        m = trimesh.creation.box(extents=[w_mm, h_mm, d_mm])
-        return _export_textured_obj(m, bgr_frame, obj_mask, out_obj_path)
-
-    # Resample perimeter uniformly to 48 smooth vertices
-    diffs = np.diff(np.vstack([approx, approx[0:1]]), axis=0)
-    seg_lens = np.linalg.norm(diffs, axis=1)
-    cum = np.concatenate([[0.0], np.cumsum(seg_lens)])
-    total_len = float(cum[-1])
-    if total_len < 1e-3:
-        m = trimesh.creation.box(extents=[w_mm, h_mm, d_mm])
-        return _export_textured_obj(m, bgr_frame, obj_mask, out_obj_path)
-
-    n_ring = 48
-    sample_s = np.linspace(0.0, total_len, n_ring, endpoint=False)
-    closed_pts = np.vstack([approx, approx[0:1]])
-    ring_x = np.interp(sample_s, cum, closed_pts[:, 0])
-    ring_y = np.interp(sample_s, cum, closed_pts[:, 1])
-
-    # Normalize to exact metric dimensions (w_mm x h_mm), centered at (0, 0)
-    rx_min, rx_max = float(ring_x.min()), float(ring_x.max())
-    ry_min, ry_max = float(ring_y.min()), float(ring_y.max())
-    px = ((ring_x - 0.5 * (rx_min + rx_max)) / max(rx_max - rx_min, 1e-3)) * w_mm
-    py = (-(ring_y - 0.5 * (ry_min + ry_max)) / max(ry_max - ry_min, 1e-3)) * h_mm
-
-    # Build 4 chamfered Z-rings: back cap (-d/2), back bevel (-0.38d), front bevel (+0.38d), front cap (+d/2)
-    z_levels = [(-0.50 * d_mm, 0.88), (-0.38 * d_mm, 1.00), (0.38 * d_mm, 1.00), (0.50 * d_mm, 0.88)]
-    verts = []
-    for z_val, s_xy in z_levels:
-        for k in range(n_ring):
-            verts.append([px[k] * s_xy, py[k] * s_xy, z_val])
-    back_center_idx = len(verts)
-    verts.append([0.0, 0.0, -0.50 * d_mm])
-    front_center_idx = len(verts)
-    verts.append([0.0, 0.0, 0.50 * d_mm])
-
-    faces = []
-    # Side quads connecting consecutive rings
-    for r_i in range(len(z_levels) - 1):
-        b0 = r_i * n_ring
-        b1 = (r_i + 1) * n_ring
-        for k in range(n_ring):
-            kn = (k + 1) % n_ring
-            faces.append([b0 + k, b0 + kn, b1 + kn])
-            faces.append([b0 + k, b1 + kn, b1 + k])
-    # Back cap fan (ring 0)
-    for k in range(n_ring):
-        kn = (k + 1) % n_ring
-        faces.append([back_center_idx, kn, k])
-    # Front cap fan (ring 3)
-    b_top = (len(z_levels) - 1) * n_ring
-    for k in range(n_ring):
-        kn = (k + 1) % n_ring
-        faces.append([front_center_idx, b_top + k, b_top + kn])
-
-    mesh = trimesh.Trimesh(vertices=np.asarray(verts, dtype=np.float64), faces=np.asarray(faces, dtype=np.int64))
-    mesh.fix_normals()
-    return _export_textured_obj(mesh, bgr_frame, obj_mask, out_obj_path)
+    return build_sculpted_textured_obj(
+        bgr_frame=bgr_frame,
+        obj_mask=obj_mask,
+        target_dims_mm=target_dims_mm,
+        out_obj_path=out_obj_path,
+        grid_res=72,
+        use_generative_3d=(device == "cuda"),
+    )
 
 
 def track_and_reconstruct_object_sam2(
