@@ -61,6 +61,34 @@ def find_initial_grasp_prompt(
     return best_frame, best_pt
 
 
+def collect_negative_hand_points(
+    rh_2d: List[List[List[float]]],
+    lh_2d: List[List[List[float]]],
+    frame_idx: int,
+    img_w: int,
+    img_h: int,
+    pos_pt: Tuple[int, int],
+) -> List[List[int]]:
+    """
+    Collects 2D negative prompt points (`label = 0`) on the operator's wrists and palms
+    so SAM 2 strictly excludes human hands and segments ONLY the manipulated workpiece.
+    """
+    neg_pts: List[List[int]] = []
+    px, py = pos_pt
+    for track in (rh_2d, lh_2d):
+        if frame_idx < len(track):
+            pts = track[frame_idx]
+            if pts and len(pts) == 21 and pts[0][0] >= 0.0 and pts[0][1] >= 0.0:
+                for j_idx in (0, 9):  # Wrist and middle-MCP palm center
+                    nx = int(round(float(pts[j_idx][0]) * img_w))
+                    ny = int(round(float(pts[j_idx][1]) * img_h))
+                    if 0 <= nx < img_w and 0 <= ny < img_h:
+                        # Only add negative point if clearly separated (> 24 px) from positive object prompt
+                        if (nx - px) ** 2 + (ny - py) ** 2 > 24 * 24:
+                            neg_pts.append([nx, ny])
+    return neg_pts
+
+
 def _export_textured_obj(
     mesh: "trimesh.Trimesh",
     bgr_frame: np.ndarray,
@@ -271,7 +299,13 @@ def track_and_reconstruct_object_sam2(
     half_extents = np.maximum(np.asarray(dims_mm, dtype=np.float64) * 0.5, 5.0)
 
     prompt_f, (px, py) = find_initial_grasp_prompt(rh_2d, lh_2d, w, h)
-    print(f"  [SAM2] Prompting object mask at frame {prompt_f}, pixel ({px}, {py})...", flush=True)
+    neg_pts = collect_negative_hand_points(rh_2d, lh_2d, prompt_f, w, h, (px, py))
+    pts_prompt = [[px, py]] + neg_pts
+    lbl_prompt = [1] + [0] * len(neg_pts)
+    print(
+        f"  [SAM2] Prompting object mask at frame {prompt_f}, pos=({px}, {py}), neg_hand_pts={len(neg_pts)}...",
+        flush=True,
+    )
 
     from ultralytics.models.sam import SAM2VideoPredictor
 
@@ -295,7 +329,7 @@ def track_and_reconstruct_object_sam2(
             "verbose": False,
         }
         predictor = SAM2VideoPredictor(overrides=overrides)
-        results = predictor(source=video_path, points=[[px, py]], labels=[1], stream=True)
+        results = predictor(source=video_path, points=pts_prompt, labels=lbl_prompt, stream=True)
 
         centroids_2d: List[Optional[Tuple[float, float]]] = []
         angles_rad: List[float] = []
