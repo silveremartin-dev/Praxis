@@ -71,8 +71,17 @@ def _install_chumpy_shim() -> None:
         def astype(self, dt):
             return np.asarray(self.r, dtype=dt)
 
+        def __getitem__(self, item):
+            return np.asarray(self.r)[item]
+
+        def __len__(self):
+            return len(np.asarray(self.r))
+
         def __array__(self, dtype=None, copy=None):
             return np.asarray(self.r, dtype=dtype)
+
+        def __getattr__(self, name):
+            return getattr(np.asarray(self.r), name)
 
     class _FallbackMod(types.ModuleType):
         def __getattr__(self, name):
@@ -149,6 +158,8 @@ class WiLoRHandSolver:
         # 1b. Anti-Teleportation 3D spike filter (reject single-frame jumps > 40 mm from both neighbors)
         for k in range(1, len(valid_idx) - 1):
             ip, ic, inx = valid_idx[k - 1], valid_idx[k], valid_idx[k + 1]
+            if clamped_3d[ip] is None or clamped_3d[ic] is None or clamped_3d[inx] is None:
+                continue
             if ic - ip <= 3 and inx - ic <= 3:
                 d_prev = float(np.linalg.norm(clamped_3d[ic][0] - clamped_3d[ip][0]))
                 d_next = float(np.linalg.norm(clamped_3d[ic][0] - clamped_3d[inx][0]))

@@ -280,6 +280,8 @@ class MonocularHandSolver:
         valid_3d_idx = [i for i, pts in enumerate(raw_3d_cam) if pts is not None]
         for k in range(1, len(valid_3d_idx) - 1):
             ip, ic, inx = valid_3d_idx[k - 1], valid_3d_idx[k], valid_3d_idx[k + 1]
+            if raw_3d_cam[ip] is None or raw_3d_cam[ic] is None or raw_3d_cam[inx] is None:
+                continue
             if ic - ip <= 3 and inx - ic <= 3:
                 d_prev = float(np.linalg.norm(raw_3d_cam[ic][0] - raw_3d_cam[ip][0]))
                 d_next = float(np.linalg.norm(raw_3d_cam[ic][0] - raw_3d_cam[inx][0]))
