@@ -27,12 +27,74 @@ from src.physics_sanitizer.kinematic_physics_constraints import (
 M_CV2GL = np.diag([1.0, -1.0, -1.0])
 
 
+def _install_chumpy_shim() -> None:
+    """
+    Registers a lightweight pure-Python `chumpy` shim in `sys.modules` when `chumpy` is
+    not installed (Python 3.12/3.13+ compatibility), allowing `MANO_RIGHT.pkl` to unpickle
+    cleanly into standard NumPy arrays without legacy C++/Python-2 `chumpy` builds.
+    """
+    import sys
+    import types
+
+    if "chumpy" in sys.modules:
+        return
+    try:
+        import chumpy  # noqa: F401
+        return
+    except ImportError:
+        pass
+
+    class _ChObj:
+        def __init__(self, *args, **kwargs):
+            self.r = np.array([])
+
+        def __setstate__(self, state):
+            if isinstance(state, dict):
+                self.__dict__.update(state)
+                if "x" in state:
+                    self.r = np.asarray(state["x"])
+                elif "a" in state and hasattr(state["a"], "r"):
+                    self.r = np.asarray(state["a"].r)
+                elif "a" in state:
+                    self.r = np.asarray(state["a"])
+            elif isinstance(state, (list, tuple)) and state:
+                self.r = np.asarray(state[0])
+
+        @property
+        def shape(self):
+            return np.asarray(self.r).shape
+
+        @property
+        def dtype(self):
+            return np.asarray(self.r).dtype
+
+        def astype(self, dt):
+            return np.asarray(self.r, dtype=dt)
+
+        def __array__(self, dtype=None, copy=None):
+            return np.asarray(self.r, dtype=dtype)
+
+    class _FallbackMod(types.ModuleType):
+        def __getattr__(self, name):
+            return _ChObj
+
+    for mod_name in ("chumpy", "chumpy.ch", "chumpy.reordering", "chumpy.ch_ops", "chumpy.utils"):
+        fm = _FallbackMod(mod_name)
+        fm.Ch = _ChObj
+        fm.array = lambda x, *a, **kw: np.asarray(x)
+        fm.zeros = np.zeros
+        fm.ones = np.ones
+        sys.modules[mod_name] = fm
+    sys.modules["chumpy"].ch = sys.modules["chumpy.ch"]
+
+
 class WiLoRHandSolver:
     """
     Drop-in GPU replacement for `MonocularHandSolver` powered by `wilor-mini` (ViT + MANO).
     """
 
     def __init__(self, device: str = "cuda"):
+        _install_chumpy_shim()
         import torch
         from wilor_mini.pipelines.wilor_hand_pose3d_estimation_pipeline import (
             WiLorHandPose3dEstimationPipeline,

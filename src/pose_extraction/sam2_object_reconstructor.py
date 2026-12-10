@@ -275,44 +275,56 @@ def track_and_reconstruct_object_sam2(
 
     from ultralytics.models.sam import SAM2VideoPredictor
 
-    overrides = {
-        "conf": 0.25,
-        "task": "segment",
-        "mode": "predict",
-        "imgsz": 640,
-        "model": "sam2.1_b.pt",
-        "save": False,
-        "verbose": False,
-    }
-    predictor = SAM2VideoPredictor(overrides=overrides)
-    results = predictor(source=video_path, points=[[px, py]], labels=[1], stream=True)
+    # OpenCV 4.14 compatibility guard: Ultralytics SAM2 may pass bool masks to cv2.resize
+    _orig_cv2_resize = cv2.resize
 
-    centroids_2d: List[Optional[Tuple[float, float]]] = []
-    angles_rad: List[float] = []
-    best_mask = None
-    best_bgr = None
-    best_area = 0
+    def _safe_cv2_resize(src, dsize, *args, **kwargs):
+        if isinstance(src, np.ndarray) and src.dtype == np.bool_:
+            src = src.astype(np.uint8)
+        return _orig_cv2_resize(src, dsize, *args, **kwargs)
 
-    for f_i, res in enumerate(results):
-        mask_bin = None
-        if res.masks is not None and res.masks.data is not None and len(res.masks.data) > 0:
-            m_arr = res.masks.data[0].cpu().numpy().astype(np.float32)
-            mask_bin = (cv2.resize(m_arr, (w, h)) > 0.5).astype(np.uint8)
-            area = int(mask_bin.sum())
-            if area > 150:
-                ys, xs = np.where(mask_bin > 0)
-                cu, cv_y = float(xs.mean()), float(ys.mean())
-                pts_cnt = np.column_stack([xs, ys]).astype(np.float32)
-                (_, _), (_, _), ang_deg = cv2.minAreaRect(pts_cnt)
-                centroids_2d.append((cu, cv_y))
-                angles_rad.append(float(np.deg2rad(ang_deg)))
-                if area > best_area and res.orig_img is not None:
-                    best_area = area
-                    best_mask = mask_bin.copy()
-                    best_bgr = res.orig_img.copy()
-                continue
-        centroids_2d.append(None)
-        angles_rad.append(0.0)
+    cv2.resize = _safe_cv2_resize
+    try:
+        overrides = {
+            "conf": 0.25,
+            "task": "segment",
+            "mode": "predict",
+            "imgsz": 640,
+            "model": "sam2.1_b.pt",
+            "save": False,
+            "verbose": False,
+        }
+        predictor = SAM2VideoPredictor(overrides=overrides)
+        results = predictor(source=video_path, points=[[px, py]], labels=[1], stream=True)
+
+        centroids_2d: List[Optional[Tuple[float, float]]] = []
+        angles_rad: List[float] = []
+        best_mask = None
+        best_bgr = None
+        best_area = 0
+
+        for f_i, res in enumerate(results):
+            mask_bin = None
+            if res.masks is not None and res.masks.data is not None and len(res.masks.data) > 0:
+                m_arr = res.masks.data[0].cpu().numpy().astype(np.float32)
+                mask_bin = (cv2.resize(m_arr, (w, h)) > 0.5).astype(np.uint8)
+                area = int(mask_bin.sum())
+                if area > 150:
+                    ys, xs = np.where(mask_bin > 0)
+                    cu, cv_y = float(xs.mean()), float(ys.mean())
+                    pts_cnt = np.column_stack([xs, ys]).astype(np.float32)
+                    (_, _), (_, _), ang_deg = cv2.minAreaRect(pts_cnt)
+                    centroids_2d.append((cu, cv_y))
+                    angles_rad.append(float(np.deg2rad(ang_deg)))
+                    if area > best_area and res.orig_img is not None:
+                        best_area = area
+                        best_mask = mask_bin.copy()
+                        best_bgr = res.orig_img.copy()
+                    continue
+            centroids_2d.append(None)
+            angles_rad.append(0.0)
+    finally:
+        cv2.resize = _orig_cv2_resize
 
     # Reconstruct real silhouette-faithful 3D .obj mesh from best SAM 2 mask + Depth-Anything-V2
     if best_mask is not None and best_bgr is not None:
