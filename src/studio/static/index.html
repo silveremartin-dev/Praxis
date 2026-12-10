@@ -397,14 +397,14 @@
 
     <!-- Dropdowns -->
     <div style="display: flex; align-items: center; gap: 10px;">
-      <div class="select-wrap">
+      <div class="select-wrap" style="gap:6px;">
         <label for="clipSelect" class="select-label">Clip:</label>
-        <button id="btnPrevClip" class="btn btn-secondary" style="padding:3px 7px; font-size:11px; line-height:1;" title="Previous clip">◀</button>
-        <select id="clipSelect">
+        <button id="btnPrevClip" class="btn btn-secondary" style="padding:3px 8px; font-size:11px; line-height:1; flex-shrink:0;" title="Previous clip">◀</button>
+        <button id="btnNextClip" class="btn btn-secondary" style="padding:3px 8px; font-size:11px; line-height:1; flex-shrink:0;" title="Next clip">▶</button>
+        <select id="clipSelect" style="width:390px; max-width:390px; min-width:390px; text-overflow:ellipsis;">
           <option value="">Loading sequences...</option>
         </select>
-        <button id="btnNextClip" class="btn btn-secondary" style="padding:3px 7px; font-size:11px; line-height:1;" title="Next clip">▶</button>
-        <a id="headerYoutubeLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none; background:#7f1d1d; border:1px solid #ef4444; color:#fecaca; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:700; text-decoration:none; white-space:nowrap;" title="Open original YouTube video">▶ YouTube</a>
+        <a id="headerYoutubeLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none; background:#7f1d1d; border:1px solid #ef4444; color:#fecaca; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:700; text-decoration:none; white-space:nowrap; flex-shrink:0;" title="Open original YouTube video">▶ YouTube</a>
       </div>
     </div>
 

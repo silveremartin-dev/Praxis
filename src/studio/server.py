@@ -217,13 +217,19 @@ def load_active_clips() -> List[Dict]:
                 else:
                     split_val = "test" if meta_path in dex_test_files else "train"
 
+            src_url = meta.get("source_url", "")
+            if is_yt and not src_url and "_shot" in clip_id:
+                yt_vid_id = clip_id[3:].split("_shot")[0]
+                if len(yt_vid_id) >= 8:
+                    src_url = f"https://www.youtube.com/watch?v={yt_vid_id}"
+
             clips.append({
                 "id": clip_id,
                 "title": display_title,
                 "channel": meta.get("channel", "YouTube In-the-Wild" if is_yt else "DexYCB Dataset (NVIDIA / UW CVPR 2021)"),
                 "category": meta.get("category", "YouTube Auto-Sliced" if is_yt else "DexYCB 8-Cam MoCap"),
                 "parent_video": meta.get("parent_video") or os.path.basename(video_file),
-                "source_url": meta.get("source_url", ""),
+                "source_url": src_url,
                 "video_url": video_url,
                 "obj_url": meta.get("obj_url", ""),
                 "parquet_url": meta.get("parquet_url", ""),
