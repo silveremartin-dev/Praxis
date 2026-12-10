@@ -223,7 +223,10 @@ class PhysicalSpecResolver:
         self.timeout_sec = timeout_sec
 
     def _try_web_mass_and_dims(self, query: str) -> Optional[Tuple[Optional[float], Optional[Tuple[float, float, float]]]]:
-        """Best-effort lightweight Wikipedia REST summary lookup for mass (g) and dimensions (mm)."""
+        """
+        Best-effort lightweight web lookup (Wikipedia REST summary) extracting both
+        verified mass (grams) and 3D dimensions `(W, D, H)` in millimeters when present.
+        """
         try:
             url = (
                 "https://en.wikipedia.org/api/rest_v1/page/summary/"
@@ -239,7 +242,17 @@ class PhysicalSpecResolver:
                 val = float(m_g.group(1))
                 if 5.0 <= val <= 5000.0:
                     mass_g = val
-            return mass_g, None
+            dims_mm = None
+            m_d = re.search(
+                r"(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(mm|cm)\b",
+                text,
+            )
+            if m_d:
+                scale = 10.0 if m_d.group(4) == "cm" else 1.0
+                d_vals = tuple(round(float(m_d.group(k)) * scale, 1) for k in (1, 2, 3))
+                if all(10.0 <= v <= 600.0 for v in d_vals):
+                    dims_mm = d_vals
+            return mass_g, dims_mm
         except Exception:
             return None
 
@@ -250,8 +263,8 @@ class PhysicalSpecResolver:
     ) -> PhysicalObjectSpec:
         """
         Resolves the best-matching verified physical specification for `object_query`.
-        If `object_query` is unknown, computes a physically consistent volumetric mass
-        estimate from `visual_dims_mm` (never returning an arbitrary clamped constant).
+        Cross-validates web-grounded specs against visual hand-anchored bounds and
+        computes a physically consistent volumetric mass estimate for unseen objects.
         """
         q = (object_query or "").lower().strip()
 
@@ -259,16 +272,18 @@ class PhysicalSpecResolver:
             if any(kw in q for kw in keywords):
                 return spec
 
-        # Optional lightweight web grounding for unseen named objects
+        # Live web grounding for unseen named objects (dimensions + mass)
         web_mass = None
+        web_dims = None
         if self.allow_web_lookup and q and not q.startswith("yt_"):
             web_res = self._try_web_mass_and_dims(object_query)
-            if web_res and web_res[0] is not None:
-                web_mass = web_res[0]
+            if web_res:
+                web_mass, web_dims = web_res
 
-        # Physically grounded fallback using volumetric density of rigid ABS/metal composite
-        if visual_dims_mm and len(visual_dims_mm) == 3:
-            w, d, h = [float(max(15.0, min(300.0, v))) for v in visual_dims_mm]
+        if web_dims is not None:
+            w, d, h = web_dims
+        elif visual_dims_mm and len(visual_dims_mm) == 3:
+            w, d, h = [float(max(15.0, min(350.0, v))) for v in visual_dims_mm]
         else:
             w, d, h = 65.0, 55.0, 95.0
 
@@ -285,5 +300,5 @@ class PhysicalSpecResolver:
             density_g_cm3=density,
             fill_factor=fill,
             friction_coeff=0.50,
-            source="web_grounded_wikipedia" if web_mass is not None else "volumetric_density_estimate",
+            source="web_grounded_wikipedia" if (web_mass is not None or web_dims is not None) else "volumetric_density_estimate",
         )

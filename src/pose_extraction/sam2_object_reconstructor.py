@@ -89,6 +89,44 @@ def collect_negative_hand_points(
     return neg_pts
 
 
+def detect_secondary_tool_prompt(
+    rh_3d: List[List[List[float]]],
+    lh_3d: List[List[List[float]]],
+    rh_2d: List[List[List[float]]],
+    lh_2d: List[List[List[float]]],
+    img_w: int,
+    img_h: int,
+    min_hand_separation_mm: float = 120.0,
+) -> Optional[Tuple[int, Tuple[int, int]]]:
+    """
+    Automatically detects whether a second independent object/tool is being grasped by the
+    dominant hand (RH) while the non-dominant hand (LH) holds the primary workpiece.
+    Triggered when both hands are clearly separated (`> 120 mm` between grasp pockets)
+    and RH thumb-index aperture indicates an active pinch (`< 45 mm`).
+    """
+    n = min(len(rh_3d), len(lh_3d), len(rh_2d), len(lh_2d))
+    for i in range(n):
+        r3, l3 = rh_3d[i], lh_3d[i]
+        r2, l2 = rh_2d[i], lh_2d[i]
+        if not (r3 and l3 and r2 and l2 and len(r3) == 21 and len(l3) == 21):
+            continue
+        if r2[0][0] < 0.0 or l2[0][0] < 0.0:
+            continue
+        r_arr = np.asarray(r3, dtype=np.float64)
+        l_arr = np.asarray(l3, dtype=np.float64)
+        if not (np.any(np.abs(r_arr) > 1e-3) and np.any(np.abs(l_arr) > 1e-3)):
+            continue
+        r_pinch = 0.5 * (r_arr[4] + r_arr[8])
+        l_pinch = 0.5 * (l_arr[4] + l_arr[8])
+        sep_mm = float(np.linalg.norm(r_pinch - l_pinch))
+        rh_aperture = float(np.linalg.norm(r_arr[4] - r_arr[8]))
+        if sep_mm > min_hand_separation_mm and 4.0 < rh_aperture < 45.0:
+            tx = int(round(0.5 * (r2[4][0] + r2[8][0]) * img_w))
+            ty = int(round(0.5 * (r2[4][1] + r2[8][1]) * img_h))
+            return i, (tx, ty)
+    return None
+
+
 def _export_textured_obj(
     mesh: "trimesh.Trimesh",
     bgr_frame: np.ndarray,

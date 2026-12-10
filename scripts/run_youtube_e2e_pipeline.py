@@ -34,6 +34,35 @@ CLIPS_DIR = os.path.join(REPO_ROOT, "data", "clips")
 PROCESSED_DIR = os.path.join(REPO_ROOT, "data", "processed")
 
 
+def compute_pipeline_fingerprint() -> str:
+    """
+    Computes a deterministic SHA-256 fingerprint across all core Praxis reconstruction,
+    physics, 3D mesh, and yield-filter modules. Any edit to any module automatically
+    invalidates stale cached clips and triggers full regeneration.
+    """
+    import hashlib
+
+    tracked_files = [
+        "src/pose_extraction/wilor_hand_solver.py",
+        "src/pose_extraction/monocular_hand_solver.py",
+        "src/pose_extraction/sam2_object_reconstructor.py",
+        "src/pose_extraction/object_mesh_3d_gen.py",
+        "src/physics_sanitizer/kinematic_physics_constraints.py",
+        "src/physics_sanitizer/sdf.py",
+        "src/dynamics/web_physical_grounding.py",
+        "src/feasibility/yield_filter.py",
+        "scripts/run_youtube_e2e_pipeline.py",
+    ]
+    h = hashlib.sha256()
+    for rel in tracked_files:
+        p = os.path.join(REPO_ROOT, rel)
+        if os.path.isfile(p):
+            h.update(rel.encode("utf-8"))
+            with open(p, "rb") as f:
+                h.update(f.read())
+    return h.hexdigest()[:16]
+
+
 def process_sliced_mp4(
     mp4_path: str,
     workpiece_name: str = "Manipulated Object",
@@ -50,10 +79,30 @@ def process_sliced_mp4(
     (no YouTube download required — ideal when Colab datacenter IPs hit YouTube bot checks).
     """
     clip_id = os.path.splitext(os.path.basename(mp4_path))[0]
+    current_fp = compute_pipeline_fingerprint()
+
+    # Smart fingerprint cache: skip ONLY if outputs exist AND match exact current code hash
+    out_traj_check = os.path.join(PROCESSED_DIR, f"{clip_id}_trajectory.json")
+    obj_check = os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece.obj")
+    png_check = os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece.png")
+    if os.path.isfile(out_traj_check) and (not use_sam2 or (os.path.isfile(obj_check) and os.path.isfile(png_check))):
+        try:
+            with open(out_traj_check, "r", encoding="utf-8") as cf:
+                cached = json.load(cf)
+            if cached.get("pipeline_fingerprint") == current_fp:
+                print(f"[CACHE HIT] {clip_id} already up-to-date (fingerprint={current_fp}), skipping.", flush=True)
+                return {
+                    "clip_id": clip_id,
+                    "trajectory_path": out_traj_check,
+                    "obj_url": cached.get("obj_url", ""),
+                    "yield_audit": cached.get("yield_audit", {}),
+                }
+        except Exception:
+            pass
 
     # Automated Physical Spec Grounding (Stage 4): resolve true metric dims, mass, density & friction
     from src.dynamics.web_physical_grounding import PhysicalSpecResolver
-    spec_resolver = PhysicalSpecResolver(allow_web_lookup=False)
+    spec_resolver = PhysicalSpecResolver(allow_web_lookup=True)
     resolved_spec = spec_resolver.resolve(
         workpiece_name if workpiece_name != "Manipulated Object" else clip_id,
         visual_dims_mm=workpiece_dims_mm,
@@ -176,6 +225,7 @@ def process_sliced_mp4(
         },
         "camera_intrinsics": {"fx": round(fx, 2), "fy": round(fy, 2), "cx": round(cx, 2), "cy": round(cy, 2)},
         "camera_three": {"position": [0.0, 0.0, 750.0], "target": [0.0, 0.0, 0.0], "fov_y_deg": 42.0},
+        "pipeline_fingerprint": current_fp,
         "physical_spec": resolved_spec.to_dict(),
         "obj_url": obj_url_out or None,
         "sdf_audit": clean_out["sdf_audit"],
