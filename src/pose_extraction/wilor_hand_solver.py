@@ -56,11 +56,17 @@ class WiLoRHandSolver:
         if not valid_idx:
             return raw_3d, raw_2d, 0
 
-        # 1. Fixed-camera depth band clamp [Z_med - 160, Z_med + 160] mm
+        # 1. Fixed-camera depth band clamp [Z_med - 160, Z_med + 160] mm + strict invariant palm scale
         z_med = float(np.median([raw_3d[i][0, 2] for i in valid_idx]))
+        palm_lens = [float(np.linalg.norm(raw_3d[i][9] - raw_3d[i][0])) for i in valid_idx]
+        palm_med = float(np.clip(np.median(palm_lens), 80.0, 96.0))
         clamped_3d = list(raw_3d)
         for i in valid_idx:
             pts = clamped_3d[i].copy()
+            cur_palm_raw = float(np.linalg.norm(pts[9] - pts[0]))
+            if cur_palm_raw < 25.0:
+                clamped_3d[i] = None
+                continue
             z0 = float(pts[0, 2])
             z0_c = float(np.clip(z0, z_med - 160.0, z_med + 160.0))
             if abs(z0_c - z0) > 1e-3 and z0 > 50.0:
@@ -68,7 +74,15 @@ class WiLoRHandSolver:
                 pts[:, 2] += (z0_c - z0)
                 pts[:, 0] *= r
                 pts[:, 1] *= r
+            # Lock hand size strictly to exact clip-invariant adult palm length (zero shrinking!)
+            cur_palm = float(np.linalg.norm(pts[9] - pts[0]))
+            if cur_palm > 5.0:
+                scale_r = palm_med / cur_palm
+                if abs(scale_r - 1.0) > 1e-3:
+                    wrist = pts[0:1].copy()
+                    pts = wrist + (pts - wrist) * scale_r
             clamped_3d[i] = pts
+        valid_idx = [i for i, p in enumerate(clamped_3d) if p is not None]
 
         # 1b. Anti-Teleportation 3D spike filter (reject single-frame jumps > 40 mm from both neighbors)
         for k in range(1, len(valid_idx) - 1):

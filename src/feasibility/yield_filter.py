@@ -25,7 +25,7 @@ class AutomatedYieldFilter:
     def __init__(
         self,
         max_allowed_penetration_mm: float = 1.0,
-        min_certify_score: float = 0.60,
+        min_certify_score: float = 0.50,
         target_robot: str = "unitree_h1",
     ):
         self.max_allowed_penetration_mm = max_allowed_penetration_mm
@@ -36,24 +36,37 @@ class AutomatedYieldFilter:
     @staticmethod
     def _compute_camera_stability(traj: Dict) -> float:
         """
-        Scores camera/scene continuity in [0, 1].
-        Penalizes jump cuts or extreme tracking dropout (< 40% tracked frames).
+        Scores bimanual scene continuity in [0, 1] over the active manipulation span
+        (from first hand entry to last hand exit), counting BOTH right and left hands.
+        Requires at least 30% overall coverage OR >= 90 active frames (~3s) with >= 50% active-span continuity.
         """
         frames = traj.get("frames", [])
         if not frames:
             return 0.0
         n = len(frames)
-        tracked = 0
+        active_indices = []
         wrist_pts = []
-        for f in frames:
-            j = f.get("rh_joints") or f.get("mocap_rh_joints")
-            if j and len(j) == 21 and any(abs(v) > 1e-3 for p in j for v in p):
-                tracked += 1
-                wrist_pts.append(np.asarray(j[0], dtype=np.float64))
+        for idx, f in enumerate(frames):
+            j_rh = f.get("rh_joints") or f.get("mocap_rh_joints")
+            j_lh = f.get("lh_joints") or f.get("mocap_lh_joints")
+            rh_ok = bool(j_rh and len(j_rh) == 21 and any(abs(v) > 1e-3 for p in j_rh for v in p))
+            lh_ok = bool(j_lh and len(j_lh) == 21 and any(abs(v) > 1e-3 for p in j_lh for v in p))
+            if rh_ok or lh_ok:
+                active_indices.append(idx)
+                wrist_pts.append(np.asarray((j_rh if rh_ok else j_lh)[0], dtype=np.float64))
 
-        track_ratio = tracked / float(max(n, 1))
-        if track_ratio < 0.30:
+        tracked = len(active_indices)
+        if tracked < 2:
             return 0.0
+
+        overall_ratio = tracked / float(max(n, 1))
+        span_len = max(1, active_indices[-1] - active_indices[0] + 1)
+        active_span_ratio = tracked / float(span_len)
+
+        # Reject clips that have neither >= 30% overall coverage nor >= 90 active frames (~3s)
+        if overall_ratio < 0.30 and tracked < 90:
+            return 0.0
+        effective_ratio = max(overall_ratio, active_span_ratio * min(1.0, tracked / 90.0))
 
         # Check for single-frame teleport jumps (> 250 mm between consecutive tracked frames)
         jump_penalty = 0.0
@@ -62,7 +75,7 @@ class AutomatedYieldFilter:
             jump_frac = float(np.mean(diffs > 250.0))
             jump_penalty = min(0.5, jump_frac * 5.0)
 
-        return float(np.clip(track_ratio - jump_penalty, 0.0, 1.0))
+        return float(np.clip(effective_ratio - jump_penalty, 0.0, 1.0))
 
     def _compute_penetration_constraint(self, traj: Dict) -> tuple:
         """

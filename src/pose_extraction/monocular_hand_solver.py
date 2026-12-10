@@ -238,17 +238,24 @@ class MonocularHandSolver:
                 if raw_2d_px[idx] is not None:
                     raw_3d_cam[idx] = self._lift_to_camera_3d_mm(raw_2d_px[idx], raw_world_m[idx], K)
 
-        # 0b. Fixed-camera depth band + constant anthropometric hand size invariants
+        # 0b. Fixed-camera depth band + STRICT invariant anthropometric hand size (zero shrinking)
         valid_3d_all = [pts for pts in raw_3d_cam if pts is not None]
         if len(valid_3d_all) >= 5:
             z_med_clip = float(np.median([pts[0, 2] for pts in valid_3d_all]))
             palm_lens = [float(np.linalg.norm(pts[9] - pts[0])) for pts in valid_3d_all]
-            palm_med = float(np.clip(np.median(palm_lens), 75.0, 100.0))
+            palm_med = float(np.clip(np.median(palm_lens), 80.0, 96.0))
 
             for idx in range(n_frames):
                 pts = raw_3d_cam[idx]
                 if pts is None:
                     continue
+                # Reject collapsed partial detections (< 25 mm palm) right before hand disappears
+                cur_palm_raw = float(np.linalg.norm(pts[9] - pts[0]))
+                if cur_palm_raw < 25.0:
+                    raw_3d_cam[idx] = None
+                    raw_2d_norm[idx] = None
+                    continue
+
                 # Clamp wrist depth to fixed-camera tabletop band [Z_med - 160, Z_med + 160] mm
                 z0_raw = float(pts[0, 2])
                 z0_clamped = float(np.clip(z0_raw, z_med_clip - 160.0, z_med_clip + 160.0))
@@ -259,10 +266,10 @@ class MonocularHandSolver:
                     pts[:, 0] *= ratio
                     pts[:, 1] *= ratio
 
-                # Anchor local hand size to true adult anthropometric palm length (75-100 mm)
+                # Strictly lock local hand size to exact clip-invariant adult palm length (zero shrinking!)
                 cur_palm = float(np.linalg.norm(pts[9] - pts[0]))
                 if cur_palm > 5.0:
-                    scale_ratio = float(np.clip(palm_med / cur_palm, 0.75, 1.45))
+                    scale_ratio = palm_med / cur_palm
                     if abs(scale_ratio - 1.0) > 1e-3:
                         pts = pts.copy()
                         wrist = pts[0:1].copy()
