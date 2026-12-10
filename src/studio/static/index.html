@@ -2100,6 +2100,18 @@
                 wireframe: isWireframe,
                 side: THREE.DoubleSide
               });
+              // Auto-load photo-projected PNG texture alongside SAM2 reconstructed YouTube .obj meshes
+              if (clipId.startsWith('yt_') && objPath && objPath.toLowerCase().endsWith('.obj')) {
+                const texPath = objPath.replace(/\.obj$/i, '.png');
+                const texLoader = new THREE.TextureLoader();
+                texLoader.load(texPath, function (tex) {
+                  child.material.map = tex;
+                  child.material.color.setHex(0xffffff);
+                  child.material.shininess = 35;
+                  child.material.needsUpdate = true;
+                  requestRender();
+                }, undefined, function () { /* Keep fallback metallic material if .png not present */ });
+              }
             }
           });
           dynamicWorkpieceGroup.add(obj);

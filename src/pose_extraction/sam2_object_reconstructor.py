@@ -61,6 +61,77 @@ def find_initial_grasp_prompt(
     return best_frame, best_pt
 
 
+def _export_textured_obj(
+    mesh: "trimesh.Trimesh",
+    bgr_frame: np.ndarray,
+    obj_mask: np.ndarray,
+    out_obj_path: str,
+) -> str:
+    """
+    Exports a Wavefront `.obj` mesh with planar UV coordinates (`vt`), companion `.mtl`
+    material, and cropped RGB `.png` texture extracted directly from the SAM 2 video frame.
+    """
+    base_no_ext = os.path.splitext(out_obj_path)[0]
+    png_path = base_no_ext + ".png"
+    mtl_path = base_no_ext + ".mtl"
+    mtl_name = os.path.basename(mtl_path)
+    png_name = os.path.basename(png_path)
+
+    # 1. Crop & save clean masked RGB texture PNG (fill background with mean object color to prevent edge bleed)
+    ys, xs = np.where(obj_mask > 0)
+    if len(xs) >= 16 and bgr_frame is not None and bgr_frame.size > 0:
+        x0, x1 = max(0, int(xs.min())), min(bgr_frame.shape[1], int(xs.max()) + 1)
+        y0, y1 = max(0, int(ys.min())), min(bgr_frame.shape[0], int(ys.max()) + 1)
+        crop_bgr = bgr_frame[y0:y1, x0:x1].copy()
+        crop_m = obj_mask[y0:y1, x0:x1] > 0
+        if np.any(crop_m):
+            mean_bgr = crop_bgr[crop_m].mean(axis=0).astype(np.uint8)
+            crop_bgr[~crop_m] = mean_bgr
+        # Resize texture cleanly to <= 512px max side for fast Three.js loading
+        ch, cw = crop_bgr.shape[:2]
+        max_side = max(ch, cw, 1)
+        if max_side > 512:
+            scale = 512.0 / max_side
+            crop_bgr = cv2.resize(crop_bgr, (max(1, int(cw * scale)), max(1, int(ch * scale))), interpolation=cv2.INTER_AREA)
+        cv2.imwrite(png_path, crop_bgr)
+    else:
+        cv2.imwrite(png_path, np.full((64, 64, 3), 160, dtype=np.uint8))
+
+    # 2. Write companion .mtl file referencing the PNG texture
+    with open(mtl_path, "w", encoding="utf-8") as mf:
+        mf.write("newmtl workpiece_tex\n")
+        mf.write("Ka 0.25 0.25 0.25\n")
+        mf.write("Kd 1.00 1.00 1.00\n")
+        mf.write("Ks 0.20 0.20 0.20\n")
+        mf.write("Ns 60.0\n")
+        mf.write("d 1.0\n")
+        mf.write(f"map_Kd {png_name}\n")
+
+    # 3. Compute planar UV coordinates (u, v) in [0, 1] from vertex (X, Y) bounds
+    verts = np.asarray(mesh.vertices, dtype=np.float64)
+    faces = np.asarray(mesh.faces, dtype=np.int64)
+    xmin, xmax = float(verts[:, 0].min()), float(verts[:, 0].max())
+    ymin, ymax = float(verts[:, 1].min()), float(verts[:, 1].max())
+    dx = max(xmax - xmin, 1e-3)
+    dy = max(ymax - ymin, 1e-3)
+    us = np.clip((verts[:, 0] - xmin) / dx, 0.0, 1.0)
+    vs = np.clip((verts[:, 1] - ymin) / dy, 0.0, 1.0)
+
+    with open(out_obj_path, "w", encoding="utf-8") as of:
+        of.write(f"mtllib {mtl_name}\n")
+        of.write("o workpiece\n")
+        for v in verts:
+            of.write(f"v {v[0]:.4f} {v[1]:.4f} {v[2]:.4f}\n")
+        for u, v in zip(us, vs):
+            of.write(f"vt {u:.5f} {v:.5f}\n")
+        of.write("usemtl workpiece_tex\n")
+        for f in faces:
+            a, b, c = int(f[0]) + 1, int(f[1]) + 1, int(f[2]) + 1
+            of.write(f"f {a}/{a} {b}/{b} {c}/{c}\n")
+
+    return out_obj_path
+
+
 def build_metric_obj_from_mask_and_depth(
     bgr_frame: np.ndarray,
     obj_mask: np.ndarray,
@@ -69,8 +140,9 @@ def build_metric_obj_from_mask_and_depth(
     device: str = "cuda",
 ) -> str:
     """
-    Reconstructs a clean, watertight, chamfered metric 3D CAD `.obj` mesh from a
-    SAM 2 object silhouette mask and real physical dimensions `(width, depth, height)` in mm.
+    Reconstructs a clean, watertight, chamfered metric 3D CAD `.obj` mesh + photo-projected
+    RGB `.png`/`.mtl` texture from a SAM 2 object silhouette mask and real physical dimensions
+    `(width, depth, height)` in mm.
 
     Avoids noisy monocular depth "pebble" artifacts by fitting a smooth beveled extrusion
     (or beveled cylinder for circular silhouettes) directly to the cleaned SAM 2 contour.
@@ -80,8 +152,7 @@ def build_metric_obj_from_mask_and_depth(
     ys, xs = np.where(obj_mask > 0)
     if len(xs) < 100:
         m = trimesh.creation.box(extents=[w_mm, h_mm, d_mm])
-        m.export(out_obj_path)
-        return out_obj_path
+        return _export_textured_obj(m, bgr_frame, obj_mask, out_obj_path)
 
     # Clean binary mask with morphological closing + Gaussian smoothing
     mask_u8 = (obj_mask > 0).astype(np.uint8) * 255
@@ -90,8 +161,7 @@ def build_metric_obj_from_mask_and_depth(
     contours, _ = cv2.findContours(mask_u8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     if not contours:
         m = trimesh.creation.box(extents=[w_mm, h_mm, d_mm])
-        m.export(out_obj_path)
-        return out_obj_path
+        return _export_textured_obj(m, bgr_frame, obj_mask, out_obj_path)
 
     cnt = max(contours, key=cv2.contourArea)
     area = float(cv2.contourArea(cnt))
@@ -105,16 +175,14 @@ def build_metric_obj_from_mask_and_depth(
         # Rotate cylinder so its height axis aligns with Three.js Y-up
         rot_x = trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0])
         cyl.apply_transform(rot_x)
-        cyl.export(out_obj_path)
-        return out_obj_path
+        return _export_textured_obj(cyl, bgr_frame, obj_mask, out_obj_path)
 
     # Otherwise build a smooth, chamfered 3-ring extrusion matching the exact SAM 2 2D silhouette
     eps = 0.008 * perim
     approx = cv2.approxPolyDP(cnt, eps, True).reshape(-1, 2).astype(np.float64)
     if len(approx) < 6:
         m = trimesh.creation.box(extents=[w_mm, h_mm, d_mm])
-        m.export(out_obj_path)
-        return out_obj_path
+        return _export_textured_obj(m, bgr_frame, obj_mask, out_obj_path)
 
     # Resample perimeter uniformly to 48 smooth vertices
     diffs = np.diff(np.vstack([approx, approx[0:1]]), axis=0)
@@ -123,8 +191,7 @@ def build_metric_obj_from_mask_and_depth(
     total_len = float(cum[-1])
     if total_len < 1e-3:
         m = trimesh.creation.box(extents=[w_mm, h_mm, d_mm])
-        m.export(out_obj_path)
-        return out_obj_path
+        return _export_textured_obj(m, bgr_frame, obj_mask, out_obj_path)
 
     n_ring = 48
     sample_s = np.linspace(0.0, total_len, n_ring, endpoint=False)
@@ -170,8 +237,7 @@ def build_metric_obj_from_mask_and_depth(
 
     mesh = trimesh.Trimesh(vertices=np.asarray(verts, dtype=np.float64), faces=np.asarray(faces, dtype=np.int64))
     mesh.fix_normals()
-    mesh.export(out_obj_path)
-    return out_obj_path
+    return _export_textured_obj(mesh, bgr_frame, obj_mask, out_obj_path)
 
 
 def track_and_reconstruct_object_sam2(
