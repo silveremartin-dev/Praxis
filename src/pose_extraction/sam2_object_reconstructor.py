@@ -296,7 +296,7 @@ def track_and_reconstruct_object_sam2(
     for f_i, res in enumerate(results):
         mask_bin = None
         if res.masks is not None and res.masks.data is not None and len(res.masks.data) > 0:
-            m_arr = res.masks.data[0].cpu().numpy()
+            m_arr = res.masks.data[0].cpu().numpy().astype(np.float32)
             mask_bin = (cv2.resize(m_arr, (w, h)) > 0.5).astype(np.uint8)
             area = int(mask_bin.sum())
             if area > 150:
