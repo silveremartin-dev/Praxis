@@ -177,6 +177,12 @@ def _try_hunyuan3d_gpu(
             _HUNYUAN_FAILED_REASON = "no_cuda"
             return None
         from PIL import Image
+        try:
+            import diffusers.utils as _du
+            if not hasattr(_du, "is_flax_available"):
+                _du.is_flax_available = lambda: False
+        except Exception:
+            pass
         from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
 
         ys, xs = np.where(obj_mask > 0)
