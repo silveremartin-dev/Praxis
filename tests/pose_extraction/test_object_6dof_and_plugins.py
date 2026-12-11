@@ -20,19 +20,32 @@ def test_three_generative_3d_plugins_registered():
     assert set(LEVEL2_GENERATIVE_PLUGINS.keys()) == {"hunyuan3d", "trellis", "triposg"}
 
 
-def test_level1_cad_plugin_all_mode_exports_variant():
+def test_plugin_all_mode_exports_side_by_side_variants(monkeypatch):
+    import trimesh
+    from src.pose_extraction import object_3d_plugins as mod
+
+    def _fake_gen(bgr_frame, obj_mask, target_dims_mm, out_obj_path):
+        trimesh.creation.box(extents=target_dims_mm).export(out_obj_path)
+        return out_obj_path
+
+    monkeypatch.setitem(mod.LEVEL2_GENERATIVE_PLUGINS, "hunyuan3d", _fake_gen)
+    monkeypatch.setitem(mod.LEVEL2_GENERATIVE_PLUGINS, "trellis", _fake_gen)
+    monkeypatch.setitem(mod.LEVEL2_GENERATIVE_PLUGINS, "triposg", _fake_gen)
+
     with tempfile.TemporaryDirectory() as tmpdir:
-        out_obj = os.path.join(tmpdir, "test_lock_workpiece.obj")
+        out_obj = os.path.join(tmpdir, "test_obj_workpiece.obj")
         bgr = np.full((128, 128, 3), 120, dtype=np.uint8)
         mask = np.zeros((128, 128), dtype=np.uint8)
         mask[24:104, 32:96] = 255
         res_path, backend = reconstruct_object_3d_with_plugins(
-            bgr, mask, [96.0, 58.0, 191.0], out_obj, object_name="Mustard Bottle", plugin_mode="all"
+            bgr, mask, [96.0, 58.0, 191.0], out_obj, object_name="Unseen Object", plugin_mode="all"
         )
         assert res_path is not None
-        assert "level1_cad" in backend
+        assert "level2_hunyuan3d" in backend and "level2_trellis" in backend and "level2_triposg" in backend
         assert os.path.isfile(out_obj)
-        assert os.path.isfile(os.path.join(tmpdir, "test_lock_workpiece_cad.obj"))
+        assert os.path.isfile(os.path.join(tmpdir, "test_obj_workpiece_hunyuan3d.obj"))
+        assert os.path.isfile(os.path.join(tmpdir, "test_obj_workpiece_trellis.obj"))
+        assert os.path.isfile(os.path.join(tmpdir, "test_obj_workpiece_triposg.obj"))
 
 
 def test_pnp_6dof_tracker_runs_on_synthetic_rotating_object():
