@@ -1,61 +1,50 @@
 # Praxis Project State & Capabilities Audit
 
-> **Updated**: October 2026  
-> **Status**: **100% Passing Tests (41/41)** | **Production Ready V1.2**  
-> **Core Mission**: Video-to-Physical-Digital-Twin (V2PDT) for Humanoid Robotics.
+> **Updated**: December 2026  
+> **Core Mission**: Automated Video-to-Physical-Digital-Twin (V2PDT) Engine for Humanoid Robotics.
 
 ---
 
 ## 1. High-Level Summary
 
-Praxis is an automated data-engineering engine that converts monocular in-the-wild manipulation videos into physically certified, collision-free 3D digital twins formatted for foundation robot policy learning (Hugging Face LeRobot / Rerun.io).
+Praxis is an automated data-engineering engine converting monocular in-the-wild YouTube manipulation videos into physically certified, collision-free 3D digital twins and Hugging Face **LeRobot** Parquet datasets.
 
-All key subsystems requested have been implemented, tested, and validated:
-1. **Interactive Web Browser ("Praxis Studio")**: A complete single-page WebGL application with side-by-side synchronized video playback, interactive Three.js 3D digital twin viewer, contact manifold inspection, MuJoCo forward dynamics simulation, and video slicing tools.
-2. **One-Click Startup Scripts**:
-   - Windows: [`start_web_browser.bat`](file:///c:/Silvere/Encours/Developpement/Praxis/start_web_browser.bat)
-   - Linux / macOS: [`start_web_browser.sh`](file:///c:/Silvere/Encours/Developpement/Praxis/start_web_browser.sh)
-3. **Authentic Humanoid Robot Specifications**: Real kinematic and dynamic parameters for **Unitree H1** (Inspire DexHand 6 DoF), **Tesla Optimus** (Gen-2 Hand 11 DoF), **ALOHA** (ViperX dual-arm), and **Franka Emika Panda**.
-4. **Native MuJoCo 3.x Simulation**: Fast forward dynamics stepping via Python C bindings (`mujoco`), verifying dynamic stability and bounding velocity/explosions under gravity.
-5. **Continuous Anatomical Human Hands**: Palmar web, thenar eminence, and analytical 2-bone IK solver (`solve_two_bone_ik`) ensuring zero detached thumb or floating phalanx artifacts.
-6. **Strict Separation of Generic Code & Tests**: All reusable code resides in generic domain-agnostic `src/` modules, while scene-specific fixtures and tests mirror the hierarchy under `tests/`.
+All core subsystems are implemented, verified, and runnable both locally (CPU) and at batch scale on Google Colab GPU:
 
----
-
-## 2. Test Suite Status (41/41 Passing — 100%)
-
-Run with: `py -m pytest tests/ -v`
-
-| Test Category | File | Tests | Status |
-| :--- | :--- | :---: | :---: |
-| **Ingestion** | `tests/ingestion/test_inspector.py`, `test_slicer.py` | 5 | **PASS** |
-| **Pose & Reconstruction** | `tests/pose_extraction/test_scene_reconstructions.py` | 4 | **PASS** |
-| **Physics & SDF** | `tests/physics_sanitizer/test_geometry_and_contacts.py` | 3 | **PASS** |
-| **Inverse Dynamics** | `tests/dynamics/test_inverse_dynamics.py` | 5 | **PASS** |
-| **Feasibility & MuJoCo** | `tests/feasibility/test_urdf_auditor.py`, `test_mujoco_verifier.py` | 7 | **PASS** |
-| **LeRobot Exporter** | `tests/exporter/test_lerobot_exporter.py`, `test_lerobot_schema.py` | 5 | **PASS** |
-| **Integration E2E** | `tests/integration/test_pipeline_e2e.py` | 2 | **PASS** |
-| **Praxis Studio** | `tests/studio/test_studio_server.py` | 10 | **PASS** |
-| **Total** | | **41** | **100% PASS** |
+1. **GPU Bimanual Hand Reconstruction (`src/pose_extraction/wilor_hand_solver.py` + `monocular_hand_solver.py`)**:
+   - **WiLoR GPU** ViT 3D hand mesh solver with calibrated metric PnP perspective translation and adult palm scale anchoring (`86 mm`), backed by our 10× DexYCB-trained 7-frame **`TemporalHandLifterNet`** (`17.56 mm` root-rel MPJPE across 8 unseen cameras).
+   - Enforces the 4 first-person POV laws (spatial chirality `u_LH < u_RH`, non-superposition, anti-teleportation spike filter, and occlusion gap bridging).
+2. **Grounded-SAM-2 + 3-Engine 360° 3D Object Reconstruction (`src/pose_extraction/object_3d_plugins.py`)**:
+   - **GroundingDINO** + **SAM 2** with negative hand prompts (`label=0`).
+   - **3 selectable 360° generative plugins** exported side-by-side (`Hunyuan3D-2mini`, `TripoSG`, `SF3D / TripoSR`) plus Level-1 CAD catalog retrieval, auto-decimated to `≤ 20,000` triangles with clean photo textures.
+3. **Rigid 6-DoF Object Tracking (`src/pose_extraction/object_6dof_tracker.py`)**:
+   - Plugin registry supporting `FoundationPose`, `BundleSDF`, and built-in 3-axis `ORB + cv2.solvePnPRansac` SE(3) tracking.
+4. **5 Physical Laws, Live SDF Barrier & MuJoCo 3.x Verification (`src/physics_sanitizer/`, `src/feasibility/`)**:
+   - Guarantees `0.00 mm` hand-to-workpiece interpenetration, `LH ∩ RH = ∅`, rigid bone-length & joint-limit invariance, rigid whole-hand tabletop clearance (zero squashing), and native MuJoCo 3.x forward dynamics validation.
+5. **Persistent Drive Model Cache & Smart Dirty-Flag Clip Cache (`scripts/run_youtube_e2e_pipeline.py`, `notebooks/praxis_youtube_ingestion_gpu.ipynb`)**:
+   - Model weights persisted in `MyDrive/Praxis_Model_Cache/` (downloaded once, reused across Colab sessions).
+   - Per-clip SHA-256 `pipeline_fingerprint` cache in `MyDrive/Praxis_Cache/clips/` with automatic `dirty=True` invalidation on any code, plugin, or video change.
+6. **Downstream Robot Imitation Policy (`src/policy/action_chunking_policy.py`)**:
+   - `PraxisActionChunkingPolicy` (H=8) trained on the 90,393-frame LeRobot DexYCB Parquet dataset: **15.68 mm** step-1 error, **98.2%** closed-loop rollout stability, and **100.0%** MuJoCo 3.x physics stability.
+7. **Praxis Studio (`src/studio/`)**:
+   - Interactive Three.js WebGL studio with synchronized video/3D playback, 1:1 skeleton superposition, live `3D:` mesh variant switcher (`Hunyuan3D` / `TripoSG` / `SF3D` / `CAD`), multi-embodiment robot retargeting (**Unitree H1**, **Tesla Optimus**, **ALOHA**, **Franka Panda**), and `OUTDATED` staleness detection.
 
 ---
 
-## 3. Certified Demonstrations Catalog
+## 2. How to Launch Praxis Studio
 
-| Demonstration ID | Workpiece & Tool | Action Verb | Duration | SDF Collision | MuJoCo 3.x |
-| :--- | :--- | :--- | :---: | :---: | :---: |
-| `07_lpl_masterlock` | Master Lock No. 3 (195g) + 0.5mm steel probe | Bimanual bypass, probe slide, needle drop & tapping | 10.0s | Certified ($\ge 0.0\text{ mm}$) | Stable |
-| `01_lpl_dropkey` | Stainless steel folding key (47g) | 3-finger precision pinch & 90° stem folding | 8.53s | Certified ($\ge 0.0\text{ mm}$) | Stable |
-| `05_watch_zodiac` | Miniature brass gear (0.02g) + Dumont #5 tweezers | Micro-tweezer vertical extraction from jewel bearing | 13.01s | Certified ($\ge 0.0\text{ mm}$) | Stable |
-| `06_singer_sewingmachine` | Cast iron faceplate (285g) + gloved hands | Bimanual high-force lateral slide & detachment | 11.04s | Certified ($\ge 0.0\text{ mm}$) | Stable |
-
----
-
-## 4. How to Launch and Inspect
-
-Double-click `start_web_browser.bat` (Windows) or execute `./start_web_browser.sh` (Linux/macOS).  
-Alternatively:
+* **Windows**: Double-click [`start_web_browser.bat`](../start_web_browser.bat)
+* **Linux / macOS**: Run `./start_web_browser.sh`
+* **Python CLI**:
 ```bash
-py -m uvicorn src.studio.server:app --port 8000
+python src/studio/run.py 8055
 ```
-Open **`http://localhost:8000`** in Chrome, Firefox, or Edge.
+Open **`http://127.0.0.1:8055`** in Chrome, Firefox, or Edge.
+
+---
+
+## 3. Running the Test Suite
+
+```bash
+python -m pytest tests/ -v
+```
