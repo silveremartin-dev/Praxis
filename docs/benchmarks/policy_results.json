@@ -10,7 +10,7 @@
   "closed_loop_stability_pct": 98.2,
   "closed_loop_reach_success_pct": 6.7,
   "mujoco_physics_certification_pct": 100.0,
-  "training_time_sec": 150.8,
+  "training_time_sec": 177.7,
   "history": [
     {
       "epoch": 1,
