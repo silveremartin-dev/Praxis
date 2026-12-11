@@ -64,13 +64,22 @@ def detect_object_box_grounding_dino(
             inputs = processor(images=pil_img, text=clean_prompt, return_tensors="pt").to(dev)
             with torch.no_grad():
                 outputs = model(**inputs)
-            res = processor.post_process_grounded_object_detection(
-                outputs,
-                inputs.input_ids,
-                threshold=score_threshold,
-                text_threshold=score_threshold,
-                target_sizes=[(h, w)],
-            )[0]
+            try:
+                res = processor.post_process_grounded_object_detection(
+                    outputs,
+                    inputs.input_ids,
+                    threshold=score_threshold,
+                    text_threshold=score_threshold,
+                    target_sizes=[(h, w)],
+                )[0]
+            except TypeError:
+                res = processor.post_process_grounded_object_detection(
+                    outputs,
+                    inputs.input_ids,
+                    box_threshold=score_threshold,
+                    text_threshold=score_threshold,
+                    target_sizes=[(h, w)],
+                )[0]
             boxes = res["boxes"].detach().cpu().numpy()
             scores = res["scores"].detach().cpu().numpy()
             if len(scores) > 0:

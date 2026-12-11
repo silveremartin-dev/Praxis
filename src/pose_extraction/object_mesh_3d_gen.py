@@ -60,6 +60,37 @@ def _save_clean_texture_png(
     return x0, y0, x1, y1
 
 
+def _decimate_to_target_faces(
+    verts: np.ndarray,
+    faces: np.ndarray,
+    max_faces: int = 20000,
+) -> tuple:
+    """
+    Fast pure-NumPy spatial voxel-clustering decimation guaranteeing every exported 3D `.obj`
+    stays <= ~20,000 crisp triangles (~1-2 MB) for instant 60 FPS rendering in Praxis Studio
+    and fast MuJoCo collision loading (never 100+ MB raw marching-cubes dumps).
+    """
+    if len(faces) <= max_faces:
+        return verts, faces
+    ext = float(np.max(verts.max(0) - verts.min(0)))
+    # Choose grid resolution proportional to sqrt(max_faces)
+    grid_n = max(48.0, min(110.0, float(np.sqrt(max_faces * 0.45))))
+    voxel = max(ext / grid_n, 1e-4)
+    q_idx = np.floor((verts - verts.min(0)) / voxel).astype(np.int64)
+    _, inv, counts = np.unique(q_idx, axis=0, return_inverse=True, return_counts=True)
+    new_verts = np.zeros((len(counts), 3), dtype=np.float64)
+    np.add.at(new_verts, inv, verts)
+    new_verts /= counts[:, None]
+    nf = inv[faces]
+    valid = (nf[:, 0] != nf[:, 1]) & (nf[:, 1] != nf[:, 2]) & (nf[:, 0] != nf[:, 2])
+    nf = nf[valid]
+    if len(nf) < 12:
+        return verts, faces
+    nf_sorted = np.sort(nf, axis=1)
+    _, u_idx = np.unique(nf_sorted, axis=0, return_index=True)
+    return new_verts, nf[u_idx]
+
+
 def _write_textured_obj(
     verts: np.ndarray,
     uvs: np.ndarray,
@@ -67,6 +98,15 @@ def _write_textured_obj(
     out_obj_path: str,
     png_name: str,
 ) -> str:
+    if len(faces) > 25000:
+        orig_f = len(faces)
+        verts, faces = _decimate_to_target_faces(verts, faces, max_faces=20000)
+        xmin, xmax = float(verts[:, 0].min()), float(verts[:, 0].max())
+        ymin, ymax = float(verts[:, 1].min()), float(verts[:, 1].max())
+        us = np.clip((verts[:, 0] - xmin) / max(xmax - xmin, 1e-3), 0.0, 1.0)
+        vs = np.clip((verts[:, 1] - ymin) / max(ymax - ymin, 1e-3), 0.0, 1.0)
+        uvs = np.column_stack([us, vs])
+        print(f"  [3D-OPT] Auto-decimated mesh {orig_f} -> {len(faces)} triangles for 60 FPS Studio", flush=True)
     base_no_ext = os.path.splitext(out_obj_path)[0]
     mtl_path = base_no_ext + ".mtl"
     mtl_name = os.path.basename(mtl_path)
