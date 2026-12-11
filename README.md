@@ -57,7 +57,18 @@ Benchmarked strictly on **2,936 real multi-view DexYCB sequences (`90,393` frame
 
 ## Praxis Studio — Interactive 3D Web Studio & Physics Verifier
 
-Praxis Studio provides side-by-side synchronized video playback, interactive Three.js 3D digital twin inspection, live 3D object engine comparison (`Hunyuan3D` / `TripoSG` / `SF3D` / `CAD`), robot hand retargeting (**Unitree H1**, **Tesla Optimus**, **ALOHA**, **Franka Panda**), and native **MuJoCo 3.x** forward physics verification.
+Praxis Studio provides side-by-side synchronized video playback, 1:1 2D/3D skeleton superposition, interactive Three.js 3D digital twin inspection, live 3D object engine comparison (`Hunyuan3D` / `TripoSG` / `SF3D` / `CAD`), robot hand retargeting (**Unitree H1**, **Tesla Optimus**, **ALOHA**, **Franka Panda**), and native **MuJoCo 3.x** forward physics verification.
+
+### Live Visual Showcase (YouTube In-the-Wild → 3D Digital Twin)
+
+**1. 1:1 Video-to-3D Hand Skeleton & Workpiece OBB Superposition**
+![1:1 Video-to-3D Superposition on YouTube Clips](docs/images/youtube_superposition_showcase.png)
+
+**2. Full Praxis Studio — Synchronized 2D Video, Textured 3D Workpiece & MuJoCo 3.x Inspector**
+
+| PS5 DualSense Controller (WiLoR GPU + Hunyuan3D 360° Mesh) | Drop Key Rim Cylinder (Bimanual LH/RH Tracking + 6-DoF) |
+| :---: | :---: |
+| ![Praxis Studio — PS5 DualSense](docs/images/praxis_studio_dualsense.jpg) | ![Praxis Studio — Bimanual Drop Key](docs/images/praxis_studio_bimanual_dropkey.jpg) |
 
 ### Launch
 * **Windows**: Double-click `start_web_browser.bat`
@@ -74,12 +85,12 @@ Then open **`http://127.0.0.1:8055`** in your browser.
 
 A realistic financial model accounts for the **7-stage attrition funnel**, where over 98% of raw uncurated YouTube video is automatically rejected (unstable camera, occlusions, SDF violations, URDF limits). Full analysis in [`docs/THROUGHPUT_AND_UNIT_ECONOMICS.md`](docs/THROUGHPUT_AND_UNIT_ECONOMICS.md).
 
-| Cost & Throughput Metric | Human VR Teleoperation | Hand-Filmed Video (GoPro) | Praxis Automated Engine (Spot GPU) |
+| Cost & Throughput Metric | Human VR Teleoperation | Offshored Egocentric Filming (iPhone / GoPro) | Praxis Automated Engine (Spot GPU) |
 | :--- | :---: | :---: | :---: |
-| **Human Labor in Loop** | \$25 - \$45 / hr | \$15 - \$25 / hr | **\$0.00 (100% Autonomous)** |
-| **Hourly Production Rate** | 1.2 - 2.5 demos / hr | 4 - 8 raw clips / hr | **45 - 65 certified episodes / hr** |
-| **Contact Surface Guarantee** | Subject to operator drift | Uncalibrated (> 2.5 mm) | **Certified (SDF >= 0 mm)** |
-| **All-in Unit Cost / Demo** | **\$35.00 - \$65.00** | **\$16.00 - \$32.00** | **\$0.15 - \$0.30** |
+| **Direct Labor Rate** | \$25 - \$45 / hr | **\$1.50 - \$3.00 / hr** (~\$10 - \$20 / day offshore) | **\$0.00 (100% Autonomous)** |
+| **Hourly Production Rate** | 1.2 - 2.5 demos / hr | 6 - 12 raw RGB clips / hr | **45 - 65 certified 3D episodes / hr** |
+| **3D Pose & Contact Guarantee** | Subject to operator drift | **Raw RGB only** (requires \$2 - \$6 / clip 3D labeling & QA) | **Certified 3D + SDF >= 0 mm (Zero manual QA)** |
+| **All-in Unit Cost / Usable Demo** | **\$35.00 - \$65.00** | **\$2.50 - \$8.00** (filming + 3D QA + logistics) | **\$0.15 - \$0.30** |
 
 ---
 

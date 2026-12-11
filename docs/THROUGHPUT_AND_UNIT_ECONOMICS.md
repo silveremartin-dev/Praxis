@@ -13,10 +13,10 @@ Training humanoid manipulation policies requires millions of diverse, contact-ri
 ┌─────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                 DATA COLLECTION PARADIGMS                                   │
 │                                                                                             │
-│  1. VR Teleoperation (ALOHA, Fourier, Figure)      : $45 - $80 / demonstration              │
-│  2. Human Filming (GoPro / Ego4D / Mobile rig)     : $18 - $40 / certified demonstration   │
-│  3. Procedural Synthetic Sim (Isaac Sim / MuJoCo)  : $20 - $50 / demo (amortized eng cost)  │
-│  4. Praxis Automated Video-to-Digital-Twin         : $0.15 - $0.35 / certified demonstration│
+│  1. VR Teleoperation (ALOHA, Fourier, Figure)      : $35 - $65 / demonstration              │
+│  2. Offshored Egocentric Filming (iPhone / GoPro)  : $2.50 - $8.00 / usable demo (incl. QA) │
+│  3. Procedural Synthetic Sim (Isaac Sim / MuJoCo)  : $12 - $25 / demo (amortized eng cost)  │
+│  4. Praxis Automated Video-to-Digital-Twin         : $0.15 - $0.30 / certified demonstration│
 └─────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -107,16 +107,16 @@ $$\mathbf{\text{Conservative Praxis Cost}} = \mathbf{\$0.15\text{ to }\$0.30\tex
 
 Human data collection is not exclusively $75/hr VR teleoperation. Here is the rigorous comparison against all common paradigms:
 
-| Metric | VR Teleoperation (ALOHA / VR rig) | Hand-Filmed Video (GoPro / Ego4D) | Pure Synthetic Sim (Isaac Sim / MuJoCo) | Praxis Engine (Automated V2PDT) |
+| Metric | VR Teleoperation (ALOHA / VR rig) | Offshored Egocentric Filming (Head-mounted iPhone / GoPro) | Pure Synthetic Sim (Isaac Sim / MuJoCo) | Praxis Engine (Automated V2PDT) |
 | :--- | :---: | :---: | :---: | :---: |
-| **Direct Labor Rate** | $25 - $45 / hr | $15 - $25 / hr | $80 - $120 / hr (Robotics Eng) | **$0.00 (Zero human in loop)** |
-| **Hourly Output** | $1.2 - 2.5$ demos / hr | $4.0 - 8.0$ clips / hr | $500+$ demos / hr | **$45 - $65$ certified demos / hr** |
-| **Post-Processing Overhead** | Low (kinematics captured) | **Extreme** (manual 2D segmentation, time-stamping) | Medium (domain randomization setup) | **Zero (Automated)** |
+| **Direct Labor Rate** | \$25 - \$45 / hr | **\$1.50 - \$3.00 / hr** (~\$10 - \$20 / day offshore gig) | \$80 - \$120 / hr (Robotics Eng) | **\$0.00 (Zero human in loop)** |
+| **Hourly Output** | 1.2 - 2.5 demos / hr | 6 - 12 raw clips / hr | 500+ demos / hr | **45 - 65 certified demos / hr** |
+| **Post-Processing / 3D Labeling** | Low (kinematics captured) | **Required** (raw RGB only — zero 3D hand/object pose or contact QA; \$2 - \$6 / clip to label/verify) | Medium (domain randomization setup) | **Zero (100% Automated 3D + SDF)** |
 | **Force & Contact Profile** | Measured if load cells present | **Absent (0% tactile/force data)** | Analytical / Simulated | **Inferred (Inverse Dynamics)** |
-| **Robot Kinematic Feasibility** | Guaranteed for recording arm | **Uncertified (Embodiment gap)** | Feasible within sim bounds | **Certified ($\ge 85\%$ IK threshold)** |
-| **Surface Interpenetration** | Rare | **Common ($> 2.5\text{ mm}$ drift)** | Solved by collision mesh | **Certified ($\text{SDF} \ge 0$)** |
-| **All-in Cost / Demonstration** | **$35.00 - $65.00** | **$16.00 - $32.00** | **$12.00 - $25.00** (amortized) | **$0.15 - $0.30** |
-| **Cost for 100,000 Demonstrations** | **$3,500,000 - $6,500,000** | **$1,600,000 - $3,200,000** | **$1,200,000 - $2,500,000** | **$15,000 - $30,000** |
+| **Robot Kinematic Feasibility** | Guaranteed for recording arm | **Uncertified (Embodiment gap)** | Feasible within sim bounds | **Certified (≥ 85% IK threshold)** |
+| **Surface Interpenetration** | Rare | **Uncalibrated (2D pixels only)** | Solved by collision mesh | **Certified (SDF ≥ 0 mm)** |
+| **All-in Cost / Usable Demo** | **\$35.00 - \$65.00** | **\$2.50 - \$8.00** (filming + QA/3D labeling + logistics) | **\$12.00 - \$25.00** (amortized) | **\$0.15 - \$0.30** |
+| **Cost for 100,000 Demonstrations** | **\$3,500,000 - \$6,500,000** | **\$250,000 - \$800,000** | **\$1,200,000 - \$2,500,000** | **\$15,000 - \$30,000** |
 
 ---
 
