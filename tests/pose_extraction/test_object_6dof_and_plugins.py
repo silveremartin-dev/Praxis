@@ -27,7 +27,7 @@ def test_level1_cad_plugin_all_mode_exports_variant():
         mask = np.zeros((128, 128), dtype=np.uint8)
         mask[24:104, 32:96] = 255
         res_path, backend = reconstruct_object_3d_with_plugins(
-            bgr, mask, [40.0, 22.0, 50.0], out_obj, object_name="Master Lock No. 3 Padlock", plugin_mode="all"
+            bgr, mask, [96.0, 58.0, 191.0], out_obj, object_name="Mustard Bottle", plugin_mode="all"
         )
         assert res_path is not None
         assert "level1_cad" in backend
