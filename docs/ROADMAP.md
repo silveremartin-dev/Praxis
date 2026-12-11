@@ -17,7 +17,7 @@ This document outlines the technical roadmap to evolve **Praxis** from its verif
 
 ## Stage 2 — GPU Pipeline on Google Colab (🚧 Active)
 
-All GPU workflows are packaged in [`notebooks/praxis_ingestion_youtube.ipynb`](../notebooks/praxis_ingestion_youtube.ipynb) (video extraction) and [`notebooks/praxis_train_colab_gpu.ipynb`](../notebooks/praxis_train_colab_gpu.ipynb) (dedicated GPU training), driven by the curated tabletop manifest [`data/youtube_curated_sources.json`](../data/youtube_curated_sources.json):
+All GPU workflows are packaged in [`notebooks/praxis_ingestion_youtube_gpu.ipynb`](../notebooks/praxis_ingestion_youtube_gpu.ipynb) (video extraction) and [`notebooks/praxis_train_solver_gpu.ipynb`](../notebooks/praxis_train_solver_gpu.ipynb) (dedicated GPU training), driven by the curated tabletop manifest [`data/youtube_curated_sources.json`](../data/youtube_curated_sources.json):
 
 1. **Curated Batch YouTube Ingestion**:
    * Process curated fixed-camera, bare-hand tabletop manipulation videos (padlocks, cylinders, precision tools, rigid containers) automatically in batch mode without manual URL entry.
