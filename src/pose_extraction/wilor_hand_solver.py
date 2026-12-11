@@ -264,25 +264,45 @@ class WiLoRHandSolver:
                     continue
 
                 pts_local_m = np.asarray(kp3, dtype=np.float64).reshape(-1, 3)[:21]
-                if cam_t is not None:
-                    t_m = np.asarray(cam_t, dtype=np.float64).reshape(3)
-                    pts_cam_m = pts_local_m + t_m[None, :]
-                else:
-                    pts_cam_m = pts_local_m + np.array([0.0, 0.0, 0.75])
+                # Center local 3D hand at wrist (0) in mm — keep WiLoR's SOTA articulation,
+                # NEVER use WiLoR's f=5000px `pred_cam_t_full` (which pushes hands 4-6 meters away!)
+                pts_local_mm = (pts_local_m - pts_local_m[0:1]) * 1000.0
+                # Anchor local palm length to physiological adult scale (~86 mm)
+                cur_palm = float(np.linalg.norm(pts_local_mm[9] - pts_local_mm[0]))
+                if cur_palm > 5.0:
+                    pts_local_mm = pts_local_mm * (86.0 / cur_palm)
 
-                pts_cam_mm = pts_cam_m * 1000.0
                 kp2 = preds.get("pred_keypoints_2d")
                 if kp2 is not None:
                     p2_arr = np.asarray(kp2, dtype=np.float64).reshape(-1, 2)[:21]
                     if np.max(np.abs(p2_arr)) > 2.0:
+                        p2_px = p2_arr
                         p2_norm = np.column_stack([p2_arr[:, 0] / float(w), p2_arr[:, 1] / float(h)])
                     else:
                         p2_norm = p2_arr
+                        p2_px = np.column_stack([p2_arr[:, 0] * float(w), p2_arr[:, 1] * float(h)])
                 else:
-                    z_safe = np.clip(pts_cam_mm[:, 2], 50.0, None)
-                    u_n = (fx * (pts_cam_mm[:, 0] / z_safe) + cx) / float(w)
-                    v_n = (fy * (pts_cam_mm[:, 1] / z_safe) + cy) / float(h)
-                    p2_norm = np.column_stack([u_n, v_n])
+                    # Fallback projection from WiLoR cam_t if 2D keypoints absent
+                    t_m = np.asarray(cam_t, dtype=np.float64).reshape(3) if cam_t is not None else np.array([0.0, 0.0, 0.75])
+                    tmp_cam = (pts_local_m + t_m[None, :]) * 1000.0
+                    z_safe = np.clip(tmp_cam[:, 2], 50.0, None)
+                    u_px = fx * (tmp_cam[:, 0] / z_safe) + cx
+                    v_px = fy * (tmp_cam[:, 1] / z_safe) + cy
+                    p2_px = np.column_stack([u_px, v_px])
+                    p2_norm = np.column_stack([u_px / float(w), v_px / float(h)])
+
+                # Solve exact metric 3D camera translation in our calibrated camera (fx, fy, cx, cy)
+                from src.pose_extraction.monocular_hand_solver import MonocularHandSolver
+                K_mat = np.array([[fx, 0.0, cx], [0.0, fy, cy], [0.0, 0.0, 1.0]], dtype=np.float64)
+                t_cam_mm = MonocularHandSolver._solve_linear_perspective_translation(pts_local_mm, p2_px, K_mat)
+                # Anchor depth cleanly around scene origin_wp_cam_mm[2] (~450-850 mm)
+                z_anchor = float(origin_wp_cam_mm[2]) if origin_wp_cam_mm is not None else 750.0
+                z_clamped = float(np.clip(t_cam_mm[2], max(250.0, z_anchor - 220.0), z_anchor + 220.0))
+                if abs(z_clamped - t_cam_mm[2]) > 1e-3 and t_cam_mm[2] > 50.0:
+                    t_cam_mm[0] = (float(p2_px[0, 0]) - cx) * z_clamped / fx
+                    t_cam_mm[1] = (float(p2_px[0, 1]) - cy) * z_clamped / fy
+                    t_cam_mm[2] = z_clamped
+                pts_cam_mm = pts_local_mm + t_cam_mm[None, :]
 
                 c2 = p2_norm.mean(axis=0)
                 w2 = p2_norm[0]
