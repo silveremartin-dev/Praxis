@@ -223,6 +223,20 @@ def load_active_clips() -> List[Dict]:
                 if len(yt_vid_id) >= 8:
                     src_url = f"https://www.youtube.com/watch?v={yt_vid_id}"
 
+            # Discover all available 3D mesh plugin variants for live comparison in Praxis Studio
+            obj_variants = []
+            if is_yt:
+                var_defs = [
+                    ("default", "Active Mesh", f"{clip_id}_workpiece.obj"),
+                    ("cad", "L1: CAD Catalog", f"{clip_id}_workpiece_cad.obj"),
+                    ("hunyuan3d", "L2: Hunyuan3D", f"{clip_id}_workpiece_hunyuan3d.obj"),
+                    ("trellis", "L2: TRELLIS", f"{clip_id}_workpiece_trellis.obj"),
+                    ("triposg", "L2: TripoSG", f"{clip_id}_workpiece_triposg.obj"),
+                ]
+                for vid, vlabel, vfname in var_defs:
+                    if os.path.isfile(os.path.join(DATA_MODELS_DIR, vfname)):
+                        obj_variants.append({"id": vid, "label": vlabel, "url": f"/data/models/{vfname}"})
+
             clips.append({
                 "id": clip_id,
                 "title": display_title,
@@ -232,6 +246,7 @@ def load_active_clips() -> List[Dict]:
                 "source_url": src_url,
                 "video_url": video_url,
                 "obj_url": meta.get("obj_url", ""),
+                "obj_variants": obj_variants,
                 "parquet_url": meta.get("parquet_url", ""),
                 "metadata_url": f"/data/clips/{os.path.basename(meta_path)}",
                 "duration_sec": dur_sec,

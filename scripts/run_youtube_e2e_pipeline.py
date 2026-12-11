@@ -49,6 +49,7 @@ def compute_pipeline_fingerprint() -> str:
         "src/pose_extraction/object_mesh_3d_gen.py",
         "src/pose_extraction/grounded_sam2_detector.py",
         "src/pose_extraction/object_3d_plugins.py",
+        "src/pose_extraction/object_6dof_tracker.py",
         "src/physics_sanitizer/kinematic_physics_constraints.py",
         "src/physics_sanitizer/sdf.py",
         "src/dynamics/web_physical_grounding.py",
@@ -74,6 +75,7 @@ def process_sliced_mp4(
     use_sam2: bool = False,
     use_wilor: bool = False,
     object_3d_plugin: str = "auto",
+    object_6dof_plugin: str = "auto",
     solver=None,
     yfilter=None,
 ) -> dict:
@@ -173,6 +175,7 @@ def process_sliced_mp4(
                 origin_cam_mm=origin_cam,
                 object_name=workpiece_name,
                 object_3d_plugin=object_3d_plugin,
+                object_6dof_plugin=object_6dof_plugin,
             )
             obj_url_out = f"/data/models/{clip_id}_workpiece.obj"
         except Exception as e:

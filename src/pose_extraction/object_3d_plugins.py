@@ -136,10 +136,38 @@ def reconstruct_object_3d_with_plugins(
     Executes the clean 2-Level 3D Object Reconstruction pipeline:
       - Level 1 (`cad_catalog`): verified CAD asset match scaled to exact metric dims
       - Level 2 (`hunyuan3d` / `trellis` / `triposg`): true 360-deg generative Image-to-3D on GPU
+      - Benchmark mode (`all`): runs ALL available Level-1 & Level-2 plugins and exports
+        side-by-side variants (`*_workpiece_hunyuan3d.obj`, `*_workpiece_trellis.obj`,
+        `*_workpiece_triposg.obj`, `*_workpiece_cad.obj`) for live 1-click 3D comparison
+        inside Praxis Studio!
 
-    Returns `(out_obj_path, backend_used)` or `(None, "failed")` if neither Level 1 nor Level 2 succeeded.
+    Returns `(out_obj_path, backend_used)` or `(None, "failed")` if no plugin succeeded.
     """
     os.makedirs(os.path.dirname(out_obj_path), exist_ok=True)
+    base_no_ext = os.path.splitext(out_obj_path)[0]
+
+    # Benchmark mode: run ALL plugins and write side-by-side variant .obj files for Studio switcher
+    if plugin_mode == "all":
+        import shutil
+        succeeded: List[Tuple[str, str]] = []
+        if object_name:
+            cad_var = f"{base_no_ext}_cad.obj"
+            if _try_existing_cad_catalog(object_name, target_dims_mm, bgr_frame, obj_mask, cad_var) is not None:
+                succeeded.append(("level1_cad", cad_var))
+        for pname, fn in LEVEL2_GENERATIVE_PLUGINS.items():
+            var_path = f"{base_no_ext}_{pname}.obj"
+            if fn(bgr_frame, obj_mask, target_dims_mm, var_path) is not None:
+                succeeded.append((f"level2_{pname}", var_path))
+        if succeeded:
+            # Copy best variant to primary `out_obj_path` (plus .png/.mtl)
+            best_name, best_path = succeeded[0]
+            for ext in (".obj", ".png", ".mtl"):
+                src_f = os.path.splitext(best_path)[0] + ext
+                dst_f = base_no_ext + ext
+                if os.path.isfile(src_f) and src_f != dst_f:
+                    shutil.copy2(src_f, dst_f)
+            return out_obj_path, "+".join(s[0] for s in succeeded)
+        return None, "failed"
 
     # Level 1: Verified CAD asset match (unless user explicitly forced a specific generative plugin)
     if plugin_mode in ("auto", "cad_catalog") and object_name:

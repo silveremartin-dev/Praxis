@@ -596,6 +596,7 @@
             <span>Contacts</span>
           </label>
           <span style="width:1px; height:16px; background:#334155; margin:0 2px;"></span>
+          <select id="meshVariantSelect" style="display:none; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:600; cursor:pointer;" title="Switch 3D object mesh plugin (Hunyuan3D / TRELLIS / TripoSG / CAD)"></select>
           <button id="btnCameraReset" class="btn btn-secondary" style="padding:3px 8px; font-size:10px;" title="Reset 3D camera (or double-click canvas)">⟲ Reset</button>
         </div>
       </div>
@@ -1930,6 +1931,35 @@
       showSolver3D = defaultShowSolver;
 
       renderPhases(currentClip.phases || []);
+      // Populate live 3D Mesh Plugin Switcher (Hunyuan3D / TRELLIS / TripoSG / CAD)
+      const meshVarSel = document.getElementById('meshVariantSelect');
+      if (meshVarSel) {
+        const vars = currentClip.obj_variants || [];
+        if (vars.length > 0) {
+          meshVarSel.innerHTML = '';
+          vars.forEach(v => {
+            const o = document.createElement('option');
+            o.value = v.url;
+            o.textContent = '3D: ' + v.label;
+            meshVarSel.appendChild(o);
+          });
+          meshVarSel.value = currentClip.obj_url || vars[0].url;
+          meshVarSel.style.display = 'inline-block';
+          if (!meshVarSel.dataset.bound) {
+            meshVarSel.dataset.bound = '1';
+            meshVarSel.addEventListener('change', () => {
+              if (currentClip) {
+                currentClip.obj_url = meshVarSel.value;
+                load3DSceneCached(currentClip.id, currentClip.obj_url);
+                updateSceneForTime(currentPlayTime);
+              }
+            });
+          }
+        } else {
+          meshVarSel.style.display = 'none';
+        }
+      }
+
       load3DSceneCached(currentClip.id, currentClip.obj_url);
     }
 

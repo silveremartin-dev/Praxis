@@ -251,6 +251,7 @@ def track_and_reconstruct_object_sam2(
     device: str = "cuda",
     object_name: str = "",
     object_3d_plugin: str = "auto",
+    object_6dof_plugin: str = "auto",
 ) -> Tuple[List[Dict], str]:
     """
     Runs `SAM2VideoPredictor` (`sam2.1_b.pt`) on GPU to track the real manipulated object mask
@@ -318,6 +319,7 @@ def track_and_reconstruct_object_sam2(
 
         centroids_2d: List[Optional[Tuple[float, float]]] = []
         angles_rad: List[float] = []
+        all_masks: List[Optional[np.ndarray]] = []
         best_mask = None
         best_bgr = None
         best_area = 0
@@ -335,6 +337,7 @@ def track_and_reconstruct_object_sam2(
                     (_, _), (_, _), ang_deg = cv2.minAreaRect(pts_cnt)
                     centroids_2d.append((cu, cv_y))
                     angles_rad.append(float(np.deg2rad(ang_deg)))
+                    all_masks.append(mask_bin)
                     if area > best_area and res.orig_img is not None:
                         best_area = area
                         best_mask = mask_bin.copy()
@@ -342,6 +345,7 @@ def track_and_reconstruct_object_sam2(
                     continue
             centroids_2d.append(None)
             angles_rad.append(0.0)
+            all_masks.append(None)
     finally:
         cv2.resize = _orig_cv2_resize
 
@@ -375,8 +379,33 @@ def track_and_reconstruct_object_sam2(
                 z_samples.append(float(cam_p[2]))
     z_ref = float(np.median(z_samples)) if z_samples else float(origin[2])
 
-    # Optional Stage 3 GPU upgrade: 3D multi-axis rotation estimation from mask aspect-ratio + optical flow
-    # (tracks pitch/roll/yaw smoothly without requiring nvdiffrast C++ compilation)
+    # True 3-axis Rigid 6-DoF SE(3) Object Tracking Plugin (FoundationPose -> BundleSDF -> PnP SE(3))
+    try:
+        from src.pose_extraction.object_6dof_tracker import solve_object_6dof_with_plugins
+        poses_6dof, dof_backend = solve_object_6dof_with_plugins(
+            video_path, out_obj_path, all_masks, fx, fy, cx, cy, z_ref, plugin_mode=object_6dof_plugin
+        )
+        if poses_6dof and len(poses_6dof) >= 10:
+            wp_out_6dof: List[Dict] = []
+            for i in range(max(len(poses_6dof), n_frames)):
+                t_cam, R_cam = poses_6dof[min(i, len(poses_6dof) - 1)]
+                pos_three = (t_cam - origin) @ M_CV2GL.T
+                R_three = M_CV2GL @ R_cam @ M_CV2GL.T
+                q = Rot.from_matrix(R_three).as_quat()
+                wp_2d, bbox_2d = project_obb_to_norm_2d(pos_three, R_three, half_extents, fx, fy, cx, cy, w, h, origin)
+                wp_out_6dof.append({
+                    "workpiece_pos": [round(float(v), 2) for v in pos_three],
+                    "workpiece_quat": [round(float(v), 5) for v in q],
+                    "wp_2d": wp_2d,
+                    "wp_bbox_2d": bbox_2d,
+                    "elevation_mm": round(float(pos_three[1]), 2),
+                    "six_dof_backend": dof_backend,
+                })
+            return wp_out_6dof, out_obj_path
+    except Exception as e:
+        print(f"  [!] 6-DoF plugin fallback ({e}), using SAM2 centroid + bimanual rotation.", flush=True)
+
+    # Fallback: 3D multi-axis rotation estimation from mask centroid + hand axis
     n_out = max(len(centroids_2d), n_frames)
     pos_arr = np.zeros((n_out, 3), dtype=np.float64)
     ang_arr = np.zeros((n_out, 3), dtype=np.float64)  # [pitch, yaw, roll]
