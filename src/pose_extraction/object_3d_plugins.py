@@ -50,6 +50,53 @@ def _ensure_repo_on_syspath(repo_dir: str) -> None:
         sys.path.insert(0, repo_dir)
 
 
+def _install_marching_cubes_shims() -> None:
+    """
+    Provides lightweight scikit-image marching-cubes drop-in shims for `torchmcubes`
+    (used by TripoSR) and `diso` (used by TripoSG) when compiled CUDA C++ wheels are
+    unavailable on Python 3.13 Colab runtimes.
+    """
+    import types
+
+    def _mc_fn(volume, threshold: float = 0.0):
+        import torch
+        from skimage.measure import marching_cubes
+
+        vol_np = volume.detach().float().cpu().numpy() if hasattr(volume, "detach") else np.asarray(volume, dtype=np.float32)
+        verts, faces, _, _ = marching_cubes(vol_np, level=float(threshold))
+        return torch.from_numpy(verts.copy()).float(), torch.from_numpy(faces.copy()).long()
+
+    if "torchmcubes" not in sys.modules:
+        try:
+            import torchmcubes  # noqa: F401
+        except Exception:
+            mod = types.ModuleType("torchmcubes")
+            mod.marching_cubes = _mc_fn
+            sys.modules["torchmcubes"] = mod
+
+    if "diso" not in sys.modules:
+        try:
+            import diso  # noqa: F401
+        except Exception:
+            class _DiffMCFallback:
+                def __init__(self, dtype=None):
+                    self.dtype = dtype
+
+                def __call__(self, sdf, isovalue=0.0, normalize=True, **kwargs):
+                    import torch
+                    v, f = _mc_fn(sdf, isovalue)
+                    if normalize:
+                        shape = sdf.shape
+                        scale = torch.tensor([max(s - 1, 1) for s in shape], dtype=torch.float32)
+                        v = (v / scale) * 2.0 - 1.0
+                    return v, f
+
+            mod = types.ModuleType("diso")
+            mod.DiffMC = _DiffMCFallback
+            mod.DiffDMC = _DiffMCFallback
+            sys.modules["diso"] = mod
+
+
 def _rescale_and_export_3d_mesh(
     mesh: "trimesh.Trimesh",
     bgr_frame: np.ndarray,
@@ -103,6 +150,7 @@ def _plugin_triposg(
         if not torch.cuda.is_available():
             return None
         _ensure_repo_on_syspath("/content/TripoSG")
+        _install_marching_cubes_shims()
         from triposg.pipelines.pipeline_triposg import TripoSGPipeline
 
         pil_img = _make_rgba_cutout_pil(bgr_frame, obj_mask)
@@ -148,6 +196,7 @@ def _plugin_sf3d(
             return None
         _ensure_repo_on_syspath("/content/stable-fast-3d")
         _ensure_repo_on_syspath("/content/TripoSR")
+        _install_marching_cubes_shims()
 
         pil_img = _make_rgba_cutout_pil(bgr_frame, obj_mask)
         if pil_img is None:
