@@ -392,7 +392,7 @@ def track_and_reconstruct_object_sam2(
                 pos_three = (t_cam - origin) @ M_CV2GL.T
                 R_three = M_CV2GL @ R_cam @ M_CV2GL.T
                 q = Rot.from_matrix(R_three).as_quat()
-                wp_2d, bbox_2d = project_obb_to_norm_2d(pos_three, R_three, half_extents, fx, fy, cx, cy, w, h, origin)
+                wp_2d, bbox_2d = project_obb_to_norm_2d(pos_three, R_three, half_extents, origin, fx, fy, cx, cy, w, h)
                 wp_out_6dof.append({
                     "workpiece_pos": [round(float(v), 2) for v in pos_three],
                     "workpiece_quat": [round(float(v), 5) for v in q],

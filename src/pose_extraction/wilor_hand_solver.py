@@ -88,6 +88,8 @@ def _install_chumpy_shim() -> None:
 
     class _FallbackMod(types.ModuleType):
         def __getattr__(self, name):
+            if name.startswith("__"):
+                raise AttributeError(name)
             return _ChObj
 
     for mod_name in ("chumpy", "chumpy.ch", "chumpy.reordering", "chumpy.ch_ops", "chumpy.utils"):
