@@ -1,6 +1,6 @@
 # Praxis: Video-to-Physical-Digital-Twin (V2PDT)
 
-[![Open YouTube Ingestion in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/silveremartin-dev/Praxis/blob/main/notebooks/praxis_ingestion_youtube_gpu.ipynb)
+[![Open YouTube Ingestion in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/silveremartin-dev/Praxis/blob/main/notebooks/praxis_youtube_ingestion_gpu.ipynb)
 [![Open Solver Training in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/silveremartin-dev/Praxis/blob/main/notebooks/praxis_train_solver_gpu.ipynb)
 
 Automated data-engineering engine transforming monocular in-the-wild web videos (YouTube) into collision-free, contact-certified 3D physical digital twins for humanoid robot manipulation.
