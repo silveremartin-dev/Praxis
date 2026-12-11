@@ -47,6 +47,8 @@ def compute_pipeline_fingerprint() -> str:
         "src/pose_extraction/monocular_hand_solver.py",
         "src/pose_extraction/sam2_object_reconstructor.py",
         "src/pose_extraction/object_mesh_3d_gen.py",
+        "src/pose_extraction/grounded_sam2_detector.py",
+        "src/pose_extraction/object_3d_plugins.py",
         "src/physics_sanitizer/kinematic_physics_constraints.py",
         "src/physics_sanitizer/sdf.py",
         "src/dynamics/web_physical_grounding.py",
@@ -71,6 +73,7 @@ def process_sliced_mp4(
     source_url: str = "",
     use_sam2: bool = False,
     use_wilor: bool = False,
+    object_3d_plugin: str = "auto",
     solver=None,
     yfilter=None,
 ) -> dict:
@@ -142,6 +145,12 @@ def process_sliced_mp4(
 
     fx, fy, cx, cy = estimate_youtube_camera_intrinsics(w, h)
     origin_cam = np.array([0.0, 0.0, 750.0], dtype=np.float64)
+    if use_sam2:
+        from src.pose_extraction.grounded_sam2_detector import estimate_metric_intrinsics_depth_pro
+        dp = estimate_metric_intrinsics_depth_pro(mp4_path, device="cuda")
+        if dp is not None:
+            fx, fy, cx, cy, z_med_mm = dp
+            origin_cam = np.array([0.0, 0.0, z_med_mm], dtype=np.float64)
 
     # Pass 1: Bimanual 3D hand reconstruction
     raw_out = solver.solve_video(
@@ -163,6 +172,7 @@ def process_sliced_mp4(
                 out_obj_path=out_obj,
                 origin_cam_mm=origin_cam,
                 object_name=workpiece_name,
+                object_3d_plugin=object_3d_plugin,
             )
             obj_url_out = f"/data/models/{clip_id}_workpiece.obj"
         except Exception as e:

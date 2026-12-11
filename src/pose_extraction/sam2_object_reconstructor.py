@@ -250,6 +250,7 @@ def track_and_reconstruct_object_sam2(
     origin_cam_mm: Optional[np.ndarray] = None,
     device: str = "cuda",
     object_name: str = "",
+    object_3d_plugin: str = "auto",
 ) -> Tuple[List[Dict], str]:
     """
     Runs `SAM2VideoPredictor` (`sam2.1_b.pt`) on GPU to track the real manipulated object mask
@@ -266,12 +267,25 @@ def track_and_reconstruct_object_sam2(
     M_CV2GL = np.diag([1.0, -1.0, -1.0])
     half_extents = np.maximum(np.asarray(dims_mm, dtype=np.float64) * 0.5, 5.0)
 
-    prompt_f, (px, py) = find_initial_grasp_prompt(rh_2d, lh_2d, w, h)
+    # Grounded-SAM-2: prefer text-prompted GroundingDINO object box on clean early frames
+    # over blind grasp-midpoint clicks (eliminates hand-as-object segmentation!)
+    gd_box = None
+    if object_name and object_name != "Manipulated Object":
+        from src.pose_extraction.grounded_sam2_detector import detect_object_box_grounding_dino
+        gd_res = detect_object_box_grounding_dino(video_path, object_name, device=device)
+        if gd_res is not None:
+            prompt_f, gd_box, _ = gd_res
+            px = (gd_box[0] + gd_box[2]) // 2
+            py = (gd_box[1] + gd_box[3]) // 2
+
+    if gd_box is None:
+        prompt_f, (px, py) = find_initial_grasp_prompt(rh_2d, lh_2d, w, h)
     neg_pts = collect_negative_hand_points(rh_2d, lh_2d, prompt_f, w, h, (px, py))
     pts_prompt = [[px, py]] + neg_pts
     lbl_prompt = [1] + [0] * len(neg_pts)
     print(
-        f"  [SAM2] Prompting object mask at frame {prompt_f}, pos=({px}, {py}), neg_hand_pts={len(neg_pts)}...",
+        f"  [SAM2] Prompting object mask at frame {prompt_f}, pos=({px}, {py}), "
+        f"grounded_box={gd_box is not None}, neg_hand_pts={len(neg_pts)}...",
         flush=True,
     )
 
@@ -297,7 +311,10 @@ def track_and_reconstruct_object_sam2(
             "verbose": False,
         }
         predictor = SAM2VideoPredictor(overrides=overrides)
-        results = predictor(source=video_path, points=pts_prompt, labels=lbl_prompt, stream=True)
+        if gd_box is not None:
+            results = predictor(source=video_path, bboxes=[gd_box], stream=True)
+        else:
+            results = predictor(source=video_path, points=pts_prompt, labels=lbl_prompt, stream=True)
 
         centroids_2d: List[Optional[Tuple[float, float]]] = []
         angles_rad: List[float] = []
@@ -328,12 +345,24 @@ def track_and_reconstruct_object_sam2(
     finally:
         cv2.resize = _orig_cv2_resize
 
-    # Reconstruct real silhouette-faithful 3D .obj mesh from best SAM 2 mask + Depth-Anything-V2
+    # Clean 2-Level 3D Object Reconstruction: Level 1 (CAD) -> Level 2 (Hunyuan3D / TRELLIS / TripoSG)
     if best_mask is not None and best_bgr is not None:
-        build_metric_obj_from_mask_and_depth(
-            best_bgr, best_mask, dims_mm, out_obj_path, device=device, object_name=object_name
+        from src.pose_extraction.object_3d_plugins import reconstruct_object_3d_with_plugins
+        res_path, backend = reconstruct_object_3d_with_plugins(
+            best_bgr,
+            best_mask,
+            dims_mm,
+            out_obj_path,
+            object_name=object_name,
+            plugin_mode=object_3d_plugin,
         )
-        print(f"  [SAM2] Reconstructed real 3D object mesh -> {out_obj_path} (mask area={best_area} px)", flush=True)
+        if res_path is not None:
+            print(f"  [3D-OBJ] Reconstructed via {backend} -> {out_obj_path} (mask area={best_area} px)", flush=True)
+        else:
+            print(f"  [!] Level 1/2 3D object plugins unavailable for '{object_name}', using sculpted fallback.", flush=True)
+            build_metric_obj_from_mask_and_depth(
+                best_bgr, best_mask, dims_mm, out_obj_path, device="cpu", object_name=""
+            )
     else:
         trimesh.creation.box(extents=dims_mm).export(out_obj_path)
 
