@@ -204,6 +204,7 @@ def build_metric_obj_from_mask_and_depth(
     target_dims_mm: List[float],
     out_obj_path: str,
     device: str = "cuda",
+    object_name: str = "",
 ) -> str:
     """
     Reconstructs a clean, watertight, chamfered metric 3D CAD `.obj` mesh + photo-projected
@@ -230,6 +231,7 @@ def build_metric_obj_from_mask_and_depth(
         out_obj_path=out_obj_path,
         grid_res=72,
         use_generative_3d=(device == "cuda"),
+        object_name=object_name,
     )
 
 
@@ -247,6 +249,7 @@ def track_and_reconstruct_object_sam2(
     out_obj_path: str,
     origin_cam_mm: Optional[np.ndarray] = None,
     device: str = "cuda",
+    object_name: str = "",
 ) -> Tuple[List[Dict], str]:
     """
     Runs `SAM2VideoPredictor` (`sam2.1_b.pt`) on GPU to track the real manipulated object mask
@@ -327,7 +330,9 @@ def track_and_reconstruct_object_sam2(
 
     # Reconstruct real silhouette-faithful 3D .obj mesh from best SAM 2 mask + Depth-Anything-V2
     if best_mask is not None and best_bgr is not None:
-        build_metric_obj_from_mask_and_depth(best_bgr, best_mask, dims_mm, out_obj_path, device=device)
+        build_metric_obj_from_mask_and_depth(
+            best_bgr, best_mask, dims_mm, out_obj_path, device=device, object_name=object_name
+        )
         print(f"  [SAM2] Reconstructed real 3D object mesh -> {out_obj_path} (mask area={best_area} px)", flush=True)
     else:
         trimesh.creation.box(extents=dims_mm).export(out_obj_path)

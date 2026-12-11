@@ -162,6 +162,7 @@ def process_sliced_mp4(
                 dims, fx, fy, cx, cy,
                 out_obj_path=out_obj,
                 origin_cam_mm=origin_cam,
+                object_name=workpiece_name,
             )
             obj_url_out = f"/data/models/{clip_id}_workpiece.obj"
         except Exception as e:
