@@ -152,6 +152,10 @@ def _try_existing_cad_catalog(
         return None
 
 
+_HUNYUAN_FAILED_REASON: Optional[str] = None
+_HUNYUAN_PIPE = None
+
+
 def _try_hunyuan3d_gpu(
     bgr_frame: np.ndarray,
     obj_mask: np.ndarray,
@@ -160,12 +164,17 @@ def _try_hunyuan3d_gpu(
 ) -> Optional[str]:
     """
     Tier-1 generative 360° Image-to-3D via Hunyuan3D-2mini (`hy3dgen`) on CUDA GPU.
-    Logs explicit status or exact failure reason (zero silent fallback).
+    Caches the loaded pipeline once (or fails fast on subsequent clips to avoid Colab RAM OOM).
     """
+    global _HUNYUAN_FAILED_REASON, _HUNYUAN_PIPE
+    if _HUNYUAN_FAILED_REASON is not None:
+        return None
     try:
+        import gc
         import torch
         if not torch.cuda.is_available():
             print("  [3D-GEN] Skipping Hunyuan3D-2mini (no CUDA GPU).", flush=True)
+            _HUNYUAN_FAILED_REASON = "no_cuda"
             return None
         from PIL import Image
         from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
@@ -180,13 +189,14 @@ def _try_hunyuan3d_gpu(
         rgba = np.dstack([crop_rgb, alpha])
         pil_img = Image.fromarray(rgba, mode="RGBA")
 
-        print("  [3D-GEN] Running Hunyuan3D-2mini 360-deg Image-to-3D on CUDA GPU...", flush=True)
-        pipe = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(
-            "tencent/Hunyuan3D-2mini",
-            subfolder="hunyuan3d-dit-v2-mini",
-            variant="fp16",
-        )
-        mesh = pipe(image=pil_img, num_inference_steps=20)[0]
+        if _HUNYUAN_PIPE is None:
+            print("  [3D-GEN] Loading Hunyuan3D-2mini 360-deg Image-to-3D on CUDA GPU...", flush=True)
+            _HUNYUAN_PIPE = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(
+                "tencent/Hunyuan3D-2mini",
+                subfolder="hunyuan3d-dit-v2-mini",
+                variant="fp16",
+            )
+        mesh = _HUNYUAN_PIPE(image=pil_img, num_inference_steps=20)[0]
         # Rescale generative mesh to exact verified metric dimensions (mm)
         mesh.vertices -= mesh.bounding_box.centroid
         ext = np.maximum(mesh.extents, 1e-4)
@@ -203,9 +213,19 @@ def _try_hunyuan3d_gpu(
         us = np.clip((verts[:, 0] - xmin) / max(xmax - xmin, 1e-3), 0.0, 1.0)
         vs = np.clip((verts[:, 1] - ymin) / max(ymax - ymin, 1e-3), 0.0, 1.0)
         print(f"  [OK] Hunyuan3D-2mini 360-deg mesh generated ({len(verts)} verts, {len(faces)} faces)!", flush=True)
+        gc.collect()
+        torch.cuda.empty_cache()
         return _write_textured_obj(verts, np.column_stack([us, vs]), faces, out_obj_path, os.path.basename(png_path))
     except Exception as e:
-        print(f"  [!] Hunyuan3D-2mini unavailable ({e}), falling back to sculpted silhouette relief.", flush=True)
+        import gc
+        try:
+            import torch
+            torch.cuda.empty_cache()
+        except Exception:
+            pass
+        gc.collect()
+        _HUNYUAN_FAILED_REASON = str(e)[:200]
+        print(f"  [!] Hunyuan3D-2mini unavailable ({_HUNYUAN_FAILED_REASON}), skipping on remaining clips.", flush=True)
         return None
 
 

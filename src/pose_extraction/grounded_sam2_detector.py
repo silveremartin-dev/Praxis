@@ -84,6 +84,11 @@ def detect_object_box_grounding_dino(
                     if best_res is None or sc > best_res[2]:
                         best_res = (int(f_idx), box, round(sc, 3))
         cap.release()
+        del model, processor
+        import gc
+        gc.collect()
+        if dev == "cuda":
+            torch.cuda.empty_cache()
         if best_res is not None:
             print(
                 f"  [Grounded-SAM2] Found '{object_text_prompt}' at frame {best_res[0]}, "
@@ -133,6 +138,11 @@ def estimate_metric_intrinsics_depth_pro(
         post = processor.post_process_depth_estimation(outputs, target_sizes=[(h, w)])[0]
         depth_m = post["predicted_depth"].detach().cpu().numpy()
         focal_px = float(post["focal_length"].detach().cpu().item())
+        del model, processor, inputs, outputs
+        import gc
+        gc.collect()
+        if dev == "cuda":
+            torch.cuda.empty_cache()
 
         # Clamp sanity bounds for realistic camera focal length and tabletop depth
         focal_px = float(np.clip(focal_px, 0.45 * w, 2.5 * w))
