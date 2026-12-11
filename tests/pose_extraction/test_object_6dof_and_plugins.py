@@ -17,7 +17,7 @@ from src.pose_extraction.object_6dof_tracker import solve_object_6dof_with_plugi
 
 
 def test_three_generative_3d_plugins_registered():
-    assert set(LEVEL2_GENERATIVE_PLUGINS.keys()) == {"hunyuan3d", "trellis", "triposg"}
+    assert set(LEVEL2_GENERATIVE_PLUGINS.keys()) == {"hunyuan3d", "triposg", "sf3d"}
 
 
 def test_plugin_all_mode_exports_side_by_side_variants(monkeypatch):
@@ -29,8 +29,8 @@ def test_plugin_all_mode_exports_side_by_side_variants(monkeypatch):
         return out_obj_path
 
     monkeypatch.setitem(mod.LEVEL2_GENERATIVE_PLUGINS, "hunyuan3d", _fake_gen)
-    monkeypatch.setitem(mod.LEVEL2_GENERATIVE_PLUGINS, "trellis", _fake_gen)
     monkeypatch.setitem(mod.LEVEL2_GENERATIVE_PLUGINS, "triposg", _fake_gen)
+    monkeypatch.setitem(mod.LEVEL2_GENERATIVE_PLUGINS, "sf3d", _fake_gen)
 
     with tempfile.TemporaryDirectory() as tmpdir:
         out_obj = os.path.join(tmpdir, "test_obj_workpiece.obj")
@@ -41,11 +41,11 @@ def test_plugin_all_mode_exports_side_by_side_variants(monkeypatch):
             bgr, mask, [96.0, 58.0, 191.0], out_obj, object_name="Unseen Object", plugin_mode="all"
         )
         assert res_path is not None
-        assert "level2_hunyuan3d" in backend and "level2_trellis" in backend and "level2_triposg" in backend
+        assert "level2_hunyuan3d" in backend and "level2_triposg" in backend and "level2_sf3d" in backend
         assert os.path.isfile(out_obj)
         assert os.path.isfile(os.path.join(tmpdir, "test_obj_workpiece_hunyuan3d.obj"))
-        assert os.path.isfile(os.path.join(tmpdir, "test_obj_workpiece_trellis.obj"))
         assert os.path.isfile(os.path.join(tmpdir, "test_obj_workpiece_triposg.obj"))
+        assert os.path.isfile(os.path.join(tmpdir, "test_obj_workpiece_sf3d.obj"))
 
 
 def test_pnp_6dof_tracker_runs_on_synthetic_rotating_object():

@@ -12,6 +12,7 @@ clamped identical constants.
 
 from dataclasses import dataclass
 import json
+import os
 import re
 from typing import Dict, List, Optional, Tuple
 import urllib.parse
@@ -267,6 +268,33 @@ class PhysicalSpecResolver:
         computes a physically consistent volumetric mass estimate for unseen objects.
         """
         q = (object_query or "").lower().strip()
+
+        # Generic manifest lookup: resolve any video listed in `data/youtube_curated_sources.json`
+        try:
+            manifest_path = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), "..", "..", "data", "youtube_curated_sources.json")
+            )
+            if os.path.isfile(manifest_path) and q:
+                with open(manifest_path, "r", encoding="utf-8") as mf:
+                    manifest_data = json.load(mf)
+                for item in manifest_data.get("videos", []):
+                    vid_url = item.get("url", "")
+                    vid_id = vid_url.split("v=")[-1].split("&")[0].lower() if "v=" in vid_url else ""
+                    wp_name = (item.get("workpiece") or "").lower()
+                    if (vid_id and vid_id in q) or (wp_name and wp_name in q):
+                        dims_m = item.get("dims_mm", [65.0, 55.0, 95.0])
+                        return PhysicalObjectSpec(
+                            name=item.get("workpiece", object_query),
+                            dims_mm=(float(dims_m[0]), float(dims_m[1]), float(dims_m[2])),
+                            mass_g=float(item.get("mass_g", 195.0)),
+                            material=item.get("category", "rigid_workpiece"),
+                            density_g_cm3=1.80,
+                            fill_factor=0.45,
+                            friction_coeff=0.48,
+                            source=f"curated_manifest:{item.get('id', vid_id)}",
+                        )
+        except Exception:
+            pass
 
         for keywords, spec in VERIFIED_CATALOG:
             if any(kw in q for kw in keywords):

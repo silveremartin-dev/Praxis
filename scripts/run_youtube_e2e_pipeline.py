@@ -34,11 +34,18 @@ CLIPS_DIR = os.path.join(REPO_ROOT, "data", "clips")
 PROCESSED_DIR = os.path.join(REPO_ROOT, "data", "processed")
 
 
-def compute_pipeline_fingerprint() -> str:
+def compute_pipeline_fingerprint(
+    object_3d_plugin: str = "auto",
+    object_6dof_plugin: str = "auto",
+    use_sam2: bool = False,
+    use_wilor: bool = False,
+    mp4_path: str = "",
+) -> str:
     """
     Computes a deterministic SHA-256 fingerprint across all core Praxis reconstruction,
-    physics, 3D mesh, and yield-filter modules. Any edit to any module automatically
-    invalidates stale cached clips and triggers full regeneration.
+    physics, 3D mesh, and yield-filter modules PLUS active plugin/solver flags and
+    source MP4 identity. Any edit to any module or option automatically sets `dirty=True`,
+    invalidates stale cached clips, and triggers full regeneration.
     """
     import hashlib
 
@@ -63,7 +70,74 @@ def compute_pipeline_fingerprint() -> str:
             h.update(rel.encode("utf-8"))
             with open(p, "rb") as f:
                 h.update(f.read())
+    cfg_str = f"|3d={object_3d_plugin}|6dof={object_6dof_plugin}|sam2={int(use_sam2)}|wilor={int(use_wilor)}"
+    h.update(cfg_str.encode("utf-8"))
+    if mp4_path and os.path.isfile(mp4_path):
+        st = os.stat(mp4_path)
+        h.update(f"|mp4_size={st.st_size}".encode("utf-8"))
+        with open(mp4_path, "rb") as mf:
+            h.update(mf.read(65536))
     return h.hexdigest()[:16]
+
+
+def _restore_clip_from_cache_dir(clip_id: str, expected_fp: str, cache_dir: str) -> bool:
+    """Restores a clean (non-dirty) clip bundle from persistent Drive cache into local workspace."""
+    import glob as _glob
+    import shutil as _shutil
+
+    if not cache_dir:
+        return False
+    cdir = os.path.join(cache_dir, clip_id)
+    manifest_p = os.path.join(cdir, "cache_manifest.json")
+    if not os.path.isfile(manifest_p):
+        return False
+    try:
+        with open(manifest_p, "r", encoding="utf-8") as mf:
+            m = json.load(mf)
+        if m.get("pipeline_fingerprint") != expected_fp or m.get("dirty", True):
+            return False
+        traj_src = os.path.join(cdir, f"{clip_id}_trajectory.json")
+        meta_src = os.path.join(cdir, f"{clip_id}.json")
+        if not (os.path.isfile(traj_src) and os.path.isfile(meta_src)):
+            return False
+        os.makedirs(PROCESSED_DIR, exist_ok=True)
+        os.makedirs(CLIPS_DIR, exist_ok=True)
+        models_dir = os.path.join(REPO_ROOT, "data", "models")
+        os.makedirs(models_dir, exist_ok=True)
+        _shutil.copy2(traj_src, os.path.join(PROCESSED_DIR, f"{clip_id}_trajectory.json"))
+        _shutil.copy2(meta_src, os.path.join(CLIPS_DIR, f"{clip_id}.json"))
+        for fpath in _glob.glob(os.path.join(cdir, f"{clip_id}_workpiece*")):
+            _shutil.copy2(fpath, os.path.join(models_dir, os.path.basename(fpath)))
+        return True
+    except Exception:
+        return False
+
+
+def _save_clip_to_cache_dir(clip_id: str, fp: str, cache_dir: str) -> None:
+    """Persists a freshly computed clip's outputs + clean fingerprint manifest to Drive cache."""
+    import glob as _glob
+    import shutil as _shutil
+    import time as _time
+
+    if not cache_dir:
+        return
+    try:
+        cdir = os.path.join(cache_dir, clip_id)
+        os.makedirs(cdir, exist_ok=True)
+        for src in [
+            os.path.join(PROCESSED_DIR, f"{clip_id}_trajectory.json"),
+            os.path.join(CLIPS_DIR, f"{clip_id}.json"),
+        ] + _glob.glob(os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece*")):
+            if os.path.isfile(src):
+                _shutil.copy2(src, os.path.join(cdir, os.path.basename(src)))
+        with open(os.path.join(cdir, "cache_manifest.json"), "w", encoding="utf-8") as mf:
+            json.dump(
+                {"clip_id": clip_id, "pipeline_fingerprint": fp, "dirty": False, "updated_ts": _time.time()},
+                mf,
+                indent=2,
+            )
+    except Exception as e:
+        print(f"  [!] Persistent cache write skipped for {clip_id}: {e}", flush=True)
 
 
 def process_sliced_mp4(
@@ -78,24 +152,49 @@ def process_sliced_mp4(
     object_6dof_plugin: str = "auto",
     solver=None,
     yfilter=None,
+    cache_dir: str = "",
+    force_recompute: bool = False,
 ) -> dict:
     """
     Runs the full Praxis GPU/CPU pipeline on an already-sliced local MP4 clip
     (no YouTube download required — ideal when Colab datacenter IPs hit YouTube bot checks).
+    Uses a strict SHA-256 dirty-flag cache: ANY code/config/video change sets `dirty=True`.
     """
     clip_id = os.path.splitext(os.path.basename(mp4_path))[0]
-    current_fp = compute_pipeline_fingerprint()
+    current_fp = compute_pipeline_fingerprint(
+        object_3d_plugin=object_3d_plugin,
+        object_6dof_plugin=object_6dof_plugin,
+        use_sam2=use_sam2,
+        use_wilor=use_wilor,
+        mp4_path=mp4_path,
+    )
 
-    # Smart fingerprint cache: skip ONLY if outputs exist AND match exact current code hash
     out_traj_check = os.path.join(PROCESSED_DIR, f"{clip_id}_trajectory.json")
     obj_check = os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece.obj")
     png_check = os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece.png")
-    if os.path.isfile(out_traj_check) and (not use_sam2 or (os.path.isfile(obj_check) and os.path.isfile(png_check))):
+
+    # 1. Check persistent Drive cache first (if not forced dirty)
+    if not force_recompute and cache_dir and _restore_clip_from_cache_dir(clip_id, current_fp, cache_dir):
+        print(f"[DRIVE CACHE HIT] {clip_id} clean (dirty=False, fp={current_fp}) — restored in 0.1s!", flush=True)
+        with open(out_traj_check, "r", encoding="utf-8") as cf:
+            cached = json.load(cf)
+        return {
+            "clip_id": clip_id,
+            "trajectory_path": out_traj_check,
+            "obj_url": cached.get("obj_url", ""),
+            "yield_audit": cached.get("yield_audit", {}),
+        }
+
+    # 2. Check local smart fingerprint cache: skip ONLY if dirty=False AND exact hash matches
+    if not force_recompute and os.path.isfile(out_traj_check) and (
+        not use_sam2 or (os.path.isfile(obj_check) and os.path.isfile(png_check))
+    ):
         try:
             with open(out_traj_check, "r", encoding="utf-8") as cf:
                 cached = json.load(cf)
             if cached.get("pipeline_fingerprint") == current_fp:
-                print(f"[CACHE HIT] {clip_id} already up-to-date (fingerprint={current_fp}), skipping.", flush=True)
+                print(f"[CACHE HIT] {clip_id} clean (dirty=False, fp={current_fp}), skipping.", flush=True)
+                _save_clip_to_cache_dir(clip_id, current_fp, cache_dir)
                 return {
                     "clip_id": clip_id,
                     "trajectory_path": out_traj_check,
@@ -104,6 +203,7 @@ def process_sliced_mp4(
                 }
         except Exception:
             pass
+    print(f"[DIRTY=True] {clip_id} requires fresh GPU/CPU computation (fp={current_fp})...", flush=True)
 
     # Automated Physical Spec Grounding (Stage 4): resolve true metric dims, mass, density & friction
     from src.dynamics.web_physical_grounding import PhysicalSpecResolver
@@ -273,6 +373,8 @@ def process_sliced_mp4(
         c_meta["obj_url"] = obj_url_out
     with open(meta_path, "w", encoding="utf-8") as mf:
         json.dump(c_meta, mf, indent=2)
+
+    _save_clip_to_cache_dir(clip_id, current_fp, cache_dir)
 
     print(
         f"  [OK] {clip_id}: frames={n_frames}, RH={clean_out['tracked_frames']}, "

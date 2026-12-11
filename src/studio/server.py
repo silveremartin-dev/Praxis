@@ -157,6 +157,21 @@ def load_active_clips() -> List[Dict]:
     dex_meta_files = sorted(glob.glob(os.path.join(DATA_CLIPS_DIR, "dexycb_real_*.json")))
     dex_test_files = {p for i, p in enumerate(dex_meta_files) if i % 5 == 0}
 
+    # Determine the newest YouTube trajectory's pipeline_fingerprint so any older/stale clip is clearly flagged
+    latest_yt_fp = ""
+    latest_yt_mtime = -1.0
+    for _tp in glob.glob(os.path.join(DATA_PROCESSED_DIR, "yt_*_trajectory.json")):
+        try:
+            _mt = os.path.getmtime(_tp)
+            if _mt > latest_yt_mtime:
+                with open(_tp, "r", encoding="utf-8") as _f:
+                    _fp = json.load(_f).get("pipeline_fingerprint", "")
+                if _fp:
+                    latest_yt_mtime = _mt
+                    latest_yt_fp = _fp
+        except Exception:
+            pass
+
     for pat in patterns:
         for meta_path in sorted(glob.glob(pat)):
             try:
@@ -205,6 +220,9 @@ def load_active_clips() -> List[Dict]:
                     y_st = (tdata.get("yield_audit") or {}).get("status", "")
                     if y_st:
                         y_tag = f" · {y_st}"
+                    clip_fp = tdata.get("pipeline_fingerprint", "")
+                    if latest_yt_fp and clip_fp != latest_yt_fp:
+                        y_tag += " · OUTDATED"
                 except Exception:
                     pass
                 dur_lbl = f"{int(round(dur_sec))}s"
@@ -230,8 +248,9 @@ def load_active_clips() -> List[Dict]:
                     ("default", "Active Mesh", f"{clip_id}_workpiece.obj"),
                     ("cad", "L1: CAD Catalog", f"{clip_id}_workpiece_cad.obj"),
                     ("hunyuan3d", "L2: Hunyuan3D", f"{clip_id}_workpiece_hunyuan3d.obj"),
-                    ("trellis", "L2: TRELLIS", f"{clip_id}_workpiece_trellis.obj"),
                     ("triposg", "L2: TripoSG", f"{clip_id}_workpiece_triposg.obj"),
+                    ("sf3d", "L2: SF3D / TripoSR", f"{clip_id}_workpiece_sf3d.obj"),
+                    ("trellis", "L2: TRELLIS", f"{clip_id}_workpiece_trellis.obj"),
                 ]
                 for vid, vlabel, vfname in var_defs:
                     if os.path.isfile(os.path.join(DATA_MODELS_DIR, vfname)):
