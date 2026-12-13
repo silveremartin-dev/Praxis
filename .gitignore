@@ -37,10 +37,11 @@ ENV/
 env.bak/
 venv.bak/
 
-# Environment variables & secrets
+# Environment variables & secrets (NEVER commit API keys!)
 bin/
 .env
-.env.local
+.env.*
+!.env.example
 *.pem
 *.key
 google-credentials*.json

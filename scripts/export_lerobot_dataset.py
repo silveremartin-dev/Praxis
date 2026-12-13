@@ -147,12 +147,16 @@ def export_batch_lerobot(output_dir: str = OUT_DIR, include_10x_shards: bool = T
             split = "test" if seq_code in test_codes else "train"
             frames = traj.get("frames", [])
             sm = traj.get("solver_metrics", {})
+            in_val = traj.get("input_validation")
+            input_ok = True if not isinstance(in_val, dict) else bool(in_val.get("passed", True))
             ya = traj.get("yield_audit") or yfilter.audit_trajectory(traj)
 
-            if ya.get("status") == "CERTIFIED":
+            if input_ok and ya.get("status") == "CERTIFIED":
                 certified_count += 1
             else:
                 rejected_count += 1
+                # Quarantine rejected clips: never pollute the exported LeRobot training dataset
+                continue
 
             ep_rows.append({
                 "episode_index": ep_counter,

@@ -295,9 +295,8 @@ class WiLoRHandSolver:
                 from src.pose_extraction.monocular_hand_solver import MonocularHandSolver
                 K_mat = np.array([[fx, 0.0, cx], [0.0, fy, cy], [0.0, 0.0, 1.0]], dtype=np.float64)
                 t_cam_mm = MonocularHandSolver._solve_linear_perspective_translation(pts_local_mm, p2_px, K_mat)
-                # Anchor depth cleanly around scene origin_wp_cam_mm[2] (~450-850 mm)
-                z_anchor = float(origin_wp_cam_mm[2]) if origin_wp_cam_mm is not None else 750.0
-                z_clamped = float(np.clip(t_cam_mm[2], max(250.0, z_anchor - 220.0), z_anchor + 220.0))
+                # Keep biological palm-ruler metric depth [180, 1400] mm (do NOT force macro 280mm shots to 750mm!)
+                z_clamped = float(np.clip(t_cam_mm[2], 180.0, 1400.0))
                 if abs(z_clamped - t_cam_mm[2]) > 1e-3 and t_cam_mm[2] > 50.0:
                     t_cam_mm[0] = (float(p2_px[0, 0]) - cx) * z_clamped / fx
                     t_cam_mm[1] = (float(p2_px[0, 1]) - cy) * z_clamped / fy
@@ -306,36 +305,66 @@ class WiLoRHandSolver:
 
                 c2 = p2_norm.mean(axis=0)
                 w2 = p2_norm[0]
-                # Hard Non-Superposition: never stack two detections on the same hand
-                if any(
-                    float(np.linalg.norm(c2 - existing[2])) < 0.14
-                    or float(np.linalg.norm(w2 - existing[1][0])) < 0.10
-                    for existing in cands
-                ):
-                    continue
-                cands.append((pts_cam_mm, p2_norm, c2))
+                is_right_flag = hand_data.get("is_right")
+                if is_right_flag is None:
+                    is_right_flag = preds.get("is_right")
+                is_right_bool = None if is_right_flag is None else bool(float(is_right_flag) >= 0.5)
 
-            # Hard First-Person POV Chirality: left-most wrist -> LH, right-most wrist -> RH
+                # Chirality-aware Non-Superposition:
+                # - Same-hand duplicate: suppress if centroid < 0.08 or wrist < 0.06
+                # - Opposite-hand bimanual grasp (e.g. holding a 40mm padlock): allow close hands,
+                #   only suppress if wrists are literally identical (< 0.025)
+                is_dup = False
+                for existing in cands:
+                    same_side = (is_right_bool is None or existing[3] is None or is_right_bool == existing[3])
+                    dc = float(np.linalg.norm(c2 - existing[2]))
+                    dw = float(np.linalg.norm(w2 - existing[1][0]))
+                    if same_side and (dc < 0.08 or dw < 0.06):
+                        is_dup = True
+                        break
+                    if (not same_side) and dw < 0.025:
+                        is_dup = True
+                        break
+                if is_dup:
+                    continue
+                cands.append((pts_cam_mm, p2_norm, c2, is_right_bool))
+
+            # Chirality assignment: respect WiLoR's explicit `is_right` classifier first,
+            # falling back to egocentric horizontal ordering (u_LH < u_RH) when ambiguous.
             cur_rh = None
             cur_lh = None
             if len(cands) >= 2:
-                c_sorted = sorted(cands[:2], key=lambda c: float(c[1][0, 0]))
-                cur_lh, cur_rh = (c_sorted[0][0], c_sorted[0][1]), (c_sorted[1][0], c_sorted[1][1])
-                last_lh_c, last_rh_c = c_sorted[0][2], c_sorted[1][2]
+                # Prefer a clean (LH, RH) pair when WiLoR explicitly distinguishes both sides
+                lh_cands = [c for c in cands if c[3] is False]
+                rh_cands = [c for c in cands if c[3] is True]
+                if lh_cands and rh_cands:
+                    c_l = min(lh_cands, key=lambda c: float(c[1][0, 0]))
+                    c_r = max(rh_cands, key=lambda c: float(c[1][0, 0]))
+                    cur_lh, cur_rh = (c_l[0], c_l[1]), (c_r[0], c_r[1])
+                    last_lh_c, last_rh_c = c_l[2], c_r[2]
+                else:
+                    c_sorted = sorted(cands[:2], key=lambda c: float(c[1][0, 0]))
+                    cur_lh, cur_rh = (c_sorted[0][0], c_sorted[0][1]), (c_sorted[1][0], c_sorted[1][1])
+                    last_lh_c, last_rh_c = c_sorted[0][2], c_sorted[1][2]
             elif len(cands) == 1:
                 c0 = cands[0]
-                wu = float(c0[1][0, 0])
-                if wu < 0.44:
-                    cur_lh, last_lh_c = (c0[0], c0[1]), c0[2]
-                elif wu > 0.56:
+                if c0[3] is True:
                     cur_rh, last_rh_c = (c0[0], c0[1]), c0[2]
+                elif c0[3] is False:
+                    cur_lh, last_lh_c = (c0[0], c0[1]), c0[2]
                 else:
-                    d_rh = float(np.linalg.norm(c0[2] - last_rh_c)) if last_rh_c is not None else 9.9
-                    d_lh = float(np.linalg.norm(c0[2] - last_lh_c)) if last_lh_c is not None else 9.9
-                    if d_rh <= d_lh:
+                    wu = float(c0[1][0, 0])
+                    if wu < 0.44:
+                        cur_lh, last_lh_c = (c0[0], c0[1]), c0[2]
+                    elif wu > 0.56:
                         cur_rh, last_rh_c = (c0[0], c0[1]), c0[2]
                     else:
-                        cur_lh, last_lh_c = (c0[0], c0[1]), c0[2]
+                        d_rh = float(np.linalg.norm(c0[2] - last_rh_c)) if last_rh_c is not None else 9.9
+                        d_lh = float(np.linalg.norm(c0[2] - last_lh_c)) if last_lh_c is not None else 9.9
+                        if d_rh <= d_lh:
+                            cur_rh, last_rh_c = (c0[0], c0[1]), c0[2]
+                        else:
+                            cur_lh, last_lh_c = (c0[0], c0[1]), c0[2]
 
             rh_raw_3d.append(cur_rh[0] if cur_rh else None)
             rh_raw_2d.append(cur_rh[1] if cur_rh else None)

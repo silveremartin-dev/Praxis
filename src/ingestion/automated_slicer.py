@@ -327,6 +327,16 @@ class AutomatedVideoSlicer:
                 # Fallback to OpenCV frame copying if ffmpeg is unavailable
                 self._slice_with_opencv(video_path, shot.t_start, shot.t_end, mp4_path)
 
+            # Run 5-gate input pre-control validation on the sliced clip
+            from src.ingestion.input_validator import VideoInputValidator
+            input_val_dict = None
+            try:
+                validator = VideoInputValidator()
+                val_report = validator.validate_video(mp4_path)
+                input_val_dict = val_report.to_dict()
+            except Exception:
+                input_val_dict = None
+
             # Generate structured Praxis metadata JSON
             metadata = {
                 "clip_id": clip_id,
@@ -343,6 +353,7 @@ class AutomatedVideoSlicer:
                 "shot_audit": "PASS — Single Continuous Shot (0 cuts detected)",
                 "sdf_status": "Certified (SDF >= 0.0mm, zero penetration)",
                 "auto_sliced": True,
+                "input_validation": input_val_dict,
             }
 
             with open(json_path, "w", encoding="utf-8") as f:

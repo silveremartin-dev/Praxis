@@ -205,11 +205,40 @@ def process_sliced_mp4(
             pass
     print(f"[DIRTY=True] {clip_id} requires fresh GPU/CPU computation (fp={current_fp})...", flush=True)
 
-    # Automated Physical Spec Grounding (Stage 4): resolve true metric dims, mass, density & friction
+    # Stage 0A: 5-Gate Input Pre-Control Validation (continuous shot, hands, object, framing, front POV)
+    from src.ingestion.input_validator import VideoInputValidator
+    input_validator = VideoInputValidator()
+    input_val_report = input_validator.validate_video(mp4_path)
+    input_val_dict = input_val_report.to_dict()
+    print(
+        f"  [*] Input Pre-Controls [{clip_id}]: {input_val_report.status} "
+        f"(score={input_val_report.score:.2f}, reasons={input_val_report.rejection_reasons})",
+        flush=True,
+    )
+
+    # Stage 0B: Visual Object Identification (Google Lens / Vision / Gemini) + Web Physical Grounding
+    from src.dynamics.visual_object_identifier import VisualObjectIdentifier
     from src.dynamics.web_physical_grounding import PhysicalSpecResolver
+    visual_id_result = None
+    try:
+        identifier = VisualObjectIdentifier()
+        visual_id_result = identifier.identify_and_ground(
+            video_path=mp4_path,
+            hint_label=workpiece_name if workpiece_name != "Manipulated Object" else clip_id,
+            visual_dims_mm=workpiece_dims_mm,
+            allow_web_lookup=True,
+        )
+    except Exception as e:
+        print(f"  [!] Visual object ID fallback ({e})", flush=True)
+
     spec_resolver = PhysicalSpecResolver(allow_web_lookup=True)
+    resolved_query = (
+        visual_id_result["visual_match"]["identified_name"]
+        if (visual_id_result and visual_id_result.get("visual_match", {}).get("provider") != "catalog_fallback")
+        else (workpiece_name if workpiece_name != "Manipulated Object" else clip_id)
+    )
     resolved_spec = spec_resolver.resolve(
-        workpiece_name if workpiece_name != "Manipulated Object" else clip_id,
+        resolved_query,
         visual_dims_mm=workpiece_dims_mm,
     )
     if workpiece_name == "Manipulated Object":
@@ -302,10 +331,22 @@ def process_sliced_mp4(
         sdf_clearance_mm=0.5,
     )
 
-    # Pass 4: Enforce Laws 1, 2 & 5 (Object Inertia/Rest Lock, Solid Tabletop Plane, Coulomb Grasp Contact Snap)
-    from src.physics_sanitizer.kinematic_physics_constraints import enforce_tabletop_and_object_inertia
+    # Pass 4: Joint Hand-Object Depth Coupling (eliminates 20-45cm floating hands when touching on screen)
+    # + Laws 1, 2 & 5 (Object Inertia/Rest Lock, Solid Tabletop Plane, Coulomb Grasp Contact Snap)
+    from src.physics_sanitizer.kinematic_physics_constraints import (
+        couple_hands_and_workpiece_depth,
+        enforce_tabletop_and_object_inertia,
+    )
+    rh_coupled_3d, lh_coupled_3d = couple_hands_and_workpiece_depth(
+        wp_poses,
+        clean_out["rh_joints_3d"],
+        clean_out["lh_joints_3d"],
+        clean_out["rh_joints_2d"],
+        clean_out["lh_joints_2d"],
+        half_extents,
+    )
     wp_poses, rh_final_3d, lh_final_3d, y_table_mm = enforce_tabletop_and_object_inertia(
-        wp_poses, clean_out["rh_joints_3d"], clean_out["lh_joints_3d"], half_extents
+        wp_poses, rh_coupled_3d, lh_coupled_3d, half_extents
     )
 
     n_frames = clean_out["n_frames"]
@@ -340,6 +381,8 @@ def process_sliced_mp4(
         "camera_intrinsics": {"fx": round(fx, 2), "fy": round(fy, 2), "cx": round(cx, 2), "cy": round(cy, 2)},
         "camera_three": {"position": [0.0, 0.0, 750.0], "target": [0.0, 0.0, 0.0], "fov_y_deg": 42.0},
         "pipeline_fingerprint": current_fp,
+        "input_validation": input_val_dict,
+        "visual_object_id": visual_id_result["visual_match"] if visual_id_result else None,
         "physical_spec": resolved_spec.to_dict(),
         "obj_url": obj_url_out or None,
         "sdf_audit": clean_out["sdf_audit"],
@@ -367,6 +410,11 @@ def process_sliced_mp4(
     c_meta["fps"] = round(fps, 2)
     c_meta["total_frames"] = n_frames
     c_meta["workpiece"] = workpiece_name
+    c_meta["input_validation"] = input_val_dict
+    c_meta["yield_audit"] = yield_audit
+    if visual_id_result:
+        c_meta["visual_object_id"] = visual_id_result["visual_match"]
+        c_meta["physical_spec"] = visual_id_result["physical_spec"]
     if source_url:
         c_meta["source_url"] = source_url
     if obj_url_out:

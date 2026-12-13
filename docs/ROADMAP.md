@@ -33,9 +33,14 @@ Packaged in [`notebooks/praxis_youtube_ingestion_gpu.ipynb`](../notebooks/praxis
 
 ## Stage 3 — Multi-Object (Workpiece + Tool) & Multi-Dataset Retraining Flywheel (Active)
 
-1. **Dual-Object Tracking (Primary Workpiece + Secondary Hand Tool)**:
-   * Extend `Grounded-SAM-2` + 3D reconstruction to jointly track both the primary workpiece (e.g. padlock / controller) and secondary hand-held tool (e.g. screwdriver / tension wrench / pick) with inter-object contact constraints.
-2. **Multi-Dataset MoCap Expansion (`3,000 → 15,000+` Sequences)**:
+1. **Dual-Object & Multi-Object Tracking (Primary Workpiece + Secondary Hand Tools / Containers)**:
+   * Extend `Grounded-SAM-2` + 3D reconstruction to jointly track both the primary workpiece (e.g. padlock / controller) and secondary hand-held tools or containers (e.g. screwdriver / tension wrench / pick) with inter-object contact constraints and unified depth anchoring (eliminating 15–45 cm hand-to-object 3D separation).
+2. **100% Local / Zero-API-Key Visual Object Recognition Extensions**:
+   * Add local open-source VLM/vision providers to `src/dynamics/visual_object_identifier.py` so object identification requires **zero external accounts or API keys**:
+     - **Ollama Local Provider** (`qwen2.5vl` / `llama3.2-vision` running locally on CPU/GPU).
+     - **Hugging Face Open-Source GPU Provider** (`Qwen2.5-VL`, `Florence-2`, or `SigLIP` running directly inside the Colab GPU ingestion notebook).
+     - **Free Structured Web Grounding** via Wikidata / Wikipedia REST APIs (no API key) to retrieve manufacturer mass (g), dimensions (mm), and material density.
+3. **Multi-Dataset MoCap Expansion (`3,000 → 15,000+` Sequences)**:
    * Combine **DexYCB** (full 10 subjects × 8 cameras) + **HO3D-v3** + **OakInk** (affordance-labeled grasps) + **ARCTIC** (bimanual articulated objects).
 3. **Synthetic Focal-Length & Camera-Intrinsics Augmentation**:
    * Randomly perturb virtual focal lengths (`fx, fy ∈ [0.6×, 1.8×]`) during training for zero-shot generalization across arbitrary YouTube camera lenses.

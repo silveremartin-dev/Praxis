@@ -272,3 +272,112 @@ def enforce_tabletop_and_object_inertia(
             hand_list[i] = np.round(h_arr, 2).tolist()
 
     return new_wp, new_rh, new_lh, round(y_table, 2)
+
+
+def _min_2d_tip_to_workpiece_dist(
+    hand_2d: Optional[List[List[float]]],
+    wp_2d: Optional[List[float]],
+    wp_bbox_2d: Optional[List],
+) -> float:
+    """
+    Computes the minimum normalized 2D image distance between any of the 5 fingertips
+    and the workpiece 2D projected bounding box (or centroid). Returns `9.9` if invalid.
+    """
+    if not hand_2d or len(hand_2d) != 21 or hand_2d[0][0] < 0.0:
+        return 9.9
+    tips_2d = np.asarray([hand_2d[k] for k in FINGERTIP_INDICES], dtype=np.float64)
+    if np.any(tips_2d[:, 0] < 0.0):
+        return 9.9
+
+    if wp_bbox_2d and isinstance(wp_bbox_2d, list) and len(wp_bbox_2d) >= 4:
+        pts_b = np.asarray(wp_bbox_2d, dtype=np.float64)
+        if pts_b.ndim == 2 and pts_b.shape[1] >= 2:
+            u_min, u_max = float(pts_b[:, 0].min()), float(pts_b[:, 0].max())
+            v_min, v_max = float(pts_b[:, 1].min()), float(pts_b[:, 1].max())
+            dx = np.maximum(0.0, np.maximum(u_min - tips_2d[:, 0], tips_2d[:, 0] - u_max))
+            dy = np.maximum(0.0, np.maximum(v_min - tips_2d[:, 1], tips_2d[:, 1] - v_max))
+            return float(np.min(np.hypot(dx, dy)))
+
+    if wp_2d and len(wp_2d) >= 2 and wp_2d[0] >= 0.0:
+        c = np.asarray(wp_2d[:2], dtype=np.float64)
+        dists = np.linalg.norm(tips_2d - c[None, :], axis=1)
+        return max(0.0, float(np.min(dists)) - 0.055)
+
+    return 9.9
+
+
+def couple_hands_and_workpiece_depth(
+    wp_poses: List[Dict],
+    rh_three: List[List[List[float]]],
+    lh_three: List[List[List[float]]],
+    rh_2d: List[List[List[float]]],
+    lh_2d: List[List[List[float]]],
+    half_extents_mm: List[float],
+    contact_2d_thresh: float = 0.045,
+    approach_2d_thresh: float = 0.15,
+    clearance_mm: float = 0.5,
+) -> Tuple[List[List[List[float]]], List[List[List[float]]]]:
+    """
+    Eliminates monocular depth-scale decoupling (hands floating 20-45 cm from the object
+    despite visibly touching it on screen):
+    Whenever a hand's 2D fingertips approach or overlap the workpiece's 2D screen box,
+    translates the ENTIRE 21-joint hand rigidly (preserving 100% of bone lengths and
+    articulation) so that its closest fingertip smoothly converges to `0.5 mm` contact
+    clearance on the workpiece OBB surface.
+    """
+    n = len(wp_poses)
+    if n == 0:
+        return rh_three, lh_three
+
+    he = np.maximum(np.asarray(half_extents_mm, dtype=np.float64), 5.0)
+    new_rh = [list(f) for f in rh_three]
+    new_lh = [list(f) for f in lh_three]
+
+    for hand_3d_list, hand_2d_list in ((new_rh, rh_2d), (new_lh, lh_2d)):
+        prev_shift = np.zeros(3, dtype=np.float64)
+        for i in range(min(n, len(hand_3d_list))):
+            h_arr = np.asarray(hand_3d_list[i], dtype=np.float64)
+            if not _is_valid_hand(h_arr):
+                prev_shift *= 0.8
+                continue
+
+            wp_f = wp_poses[i]
+            pos = np.asarray(wp_f.get("workpiece_pos", [0.0, 0.0, 0.0]), dtype=np.float64)
+            quat = wp_f.get("workpiece_quat", [0.0, 0.0, 0.0, 1.0])
+            rot_mat = Rot.from_quat(quat).as_matrix()
+
+            h2 = hand_2d_list[i] if i < len(hand_2d_list) else None
+            d2d = _min_2d_tip_to_workpiece_dist(h2, wp_f.get("wp_2d"), wp_f.get("wp_bbox_2d"))
+
+            if d2d <= contact_2d_thresh:
+                w_contact = 1.0
+            elif d2d < approach_2d_thresh:
+                w_contact = (approach_2d_thresh - d2d) / max(approach_2d_thresh - contact_2d_thresh, 1e-6)
+            else:
+                w_contact = 0.0
+
+            target_shift = np.zeros(3, dtype=np.float64)
+            if w_contact > 0.0:
+                tips = h_arr[FINGERTIP_INDICES]
+                local_tips = (tips - pos[None, :]) @ rot_mat
+                d_sdfs = sdf_box(local_tips, he)
+                best_k = int(np.argmin(d_sdfs))
+                d_min = float(d_sdfs[best_k])
+                if d_min > clearance_mm + 0.5:
+                    p_local = local_tips[best_k]
+                    clamped = np.clip(p_local, -he, he)
+                    normal = p_local - clamped
+                    n_norm = float(np.linalg.norm(normal))
+                    if n_norm > 1e-6:
+                        surf_local = clamped + (normal / n_norm) * clearance_mm
+                        surf_world = surf_local @ rot_mat.T + pos
+                        target_shift = w_contact * (surf_world - tips[best_k])
+
+            # Temporal smoothing on the rigid depth-alignment shift so approach is silky smooth
+            applied_shift = 0.65 * target_shift + 0.35 * prev_shift
+            prev_shift = applied_shift
+            if float(np.linalg.norm(applied_shift)) > 0.2:
+                h_arr = h_arr + applied_shift[None, :]
+                hand_3d_list[i] = np.round(h_arr, 2).tolist()
+
+    return new_rh, new_lh

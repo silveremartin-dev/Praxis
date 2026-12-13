@@ -35,3 +35,21 @@ def test_yield_filter_rejects_sdf_penetration_over_1mm():
     assert res["penetration_constraint"] == 0.0
     assert res["filter_score"] == 0.0
     assert any("sdf_penetration_exceeded" in r for r in res["rejection_reasons"])
+
+
+def test_yield_filter_rejects_bad_hand_pose_and_bad_object_model():
+    yf = AutomatedYieldFilter()
+    # Exploded hand skeleton (> 400 mm wrist-to-tip) + invalid workpiece dimensions
+    traj = _make_traj(40, pen_mm=0.0, step_mm=3.0)
+    for f in traj["frames"]:
+        f["rh_joints"][12] = [500.0, 20.0, 10.0]  # impossible 50cm hand length
+    traj["workpiece_dims_mm"] = {"width": 2.0, "depth": 2.0, "height": 2.0}
+    traj["workpiece_physics"] = {"estimated_mass_g": 0.0}
+
+    res = yf.audit_trajectory(traj)
+    assert res["status"] == "REJECTED"
+    assert any("low_hand_pose_quality" in r for r in res["rejection_reasons"])
+    assert any("low_object_model_quality" in r for r in res["rejection_reasons"])
+    assert len(res["output_checks"]) == 4
+    assert any(c["key"] == "hand_pose_quality" and not c["passed"] for c in res["output_checks"])
+    assert any(c["key"] == "object_model_quality" and not c["passed"] for c in res["output_checks"])

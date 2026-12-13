@@ -81,3 +81,33 @@ def test_mujoco_simulate_dexycb_bowl():
     assert data["is_dynamically_stable"] is True
     assert data["total_frames"] > 0
     assert data["numerical_explosion_detected"] is False
+
+
+def test_quality_gate_and_rejected_quarantine_endpoints():
+    """Verify active clips carry quality_gate_status + badges and quarantine endpoint returns rejected clips."""
+    res_active = client.get("/api/clips")
+    assert res_active.status_code == 200
+    active = res_active.json()
+    for c in active:
+        assert c.get("quality_gate_status") == "CERTIFIED"
+
+    res_rej = client.get("/api/clips/rejected")
+    assert res_rej.status_code == 200
+    rejected = res_rej.json()
+    assert isinstance(rejected, list)
+    for c in rejected:
+        assert c.get("quality_gate_status") in ("REJECTED_INPUT", "REJECTED_OUTPUT")
+
+
+def test_visual_object_identify_endpoint():
+    """Verify Google Lens-style Visual Object ID & Web Grounding API on an active clip."""
+    clips = client.get("/api/clips").json()
+    assert len(clips) > 0
+    cid = clips[0]["id"]
+    res = client.post(f"/api/clip/{cid}/identify-object", json={"allow_web_lookup": False})
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["clip_id"] == cid
+    assert "visual_match" in payload
+    assert "physical_spec" in payload
+    assert payload["physical_spec"]["mass_g"] > 0

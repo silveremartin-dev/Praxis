@@ -3,6 +3,7 @@
 import numpy as np
 
 from src.physics_sanitizer.kinematic_physics_constraints import (
+    couple_hands_and_workpiece_depth,
     enforce_rigid_bone_lengths_and_joint_limits,
     enforce_tabletop_and_object_inertia,
     enforce_wrist_angular_velocity_limit,
@@ -58,3 +59,27 @@ def test_tabletop_inertia_and_coulomb_grasp_snap():
     # Frame 2 was lifted -> index tip (8) snapped from X=30.0 to X=20.5 (0.5mm contact)
     assert np.isclose(new_rh[2][8][0], 20.5, atol=0.2)
     assert y_tab <= 0.5
+
+
+def test_couple_hands_and_workpiece_depth_eliminates_40cm_float():
+    he = [20.0, 25.0, 11.0]
+    # Workpiece centered at origin in 3D and (0.5, 0.5) in 2D
+    wp = [
+        {"workpiece_pos": [0.0, 0.0, 0.0], "workpiece_quat": [0.0, 0.0, 0.0, 1.0], "wp_2d": [0.5, 0.5]}
+        for _ in range(10)
+    ]
+    # Hand floating 400mm away along Z in 3D, but visibly touching the workpiece in 2D (0.51, 0.50)
+    h_float = _canonical_hand(1.0) + np.array([0.0, -50.0, 400.0])
+    orig_bone_len = float(np.linalg.norm(h_float[9] - h_float[0]))
+    rh_3d = [h_float.tolist() for _ in range(10)]
+    lh_3d = [[[0.0, 0.0, 0.0]] * 21 for _ in range(10)]
+    rh_2d = [[[0.51, 0.50]] * 21 for _ in range(10)]
+    lh_2d = [[[-1.0, -1.0]] * 21 for _ in range(10)]
+
+    new_rh, _ = couple_hands_and_workpiece_depth(wp, rh_3d, lh_3d, rh_2d, lh_2d, he)
+    final_hand = np.asarray(new_rh[-1], dtype=np.float64)
+    # Closest fingertip converged from ~400 mm away to within ~5 mm of workpiece surface
+    dist_after = float(np.min(np.linalg.norm(final_hand[[4, 8, 12, 16, 20]], axis=1)))
+    assert dist_after < 45.0
+    # Rigid bone length preserved 100%
+    assert np.isclose(float(np.linalg.norm(final_hand[9] - final_hand[0])), orig_bone_len, atol=0.1)

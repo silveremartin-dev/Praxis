@@ -435,19 +435,29 @@ class MonocularHandSolver:
 
                         center_2d = pts_2d_norm.mean(axis=0)
                         wrist_2d = pts_2d_norm[0]
-                        # Law B (Hard Non-Superposition): never stack two detections on the same hand
-                        if any(
-                            float(np.linalg.norm(center_2d - c[3])) < 0.14
-                            or float(np.linalg.norm(wrist_2d - c[2][0])) < 0.10
-                            for c in candidates
-                        ):
-                            continue
-
                         pts_2d_px = np.column_stack([pts_2d_norm[:, 0] * w, pts_2d_norm[:, 1] * h])
                         label = "Right"
                         if det_res.handedness and h_idx < len(det_res.handedness) and det_res.handedness[h_idx]:
                             raw_lbl = det_res.handedness[h_idx][0].category_name
                             label = "Left" if raw_lbl == "Right" else "Right"
+
+                        # Chirality-aware Non-Superposition:
+                        # Allow close bimanual grasps (e.g. holding a 40mm padlock) when labels differ;
+                        # only suppress same-hand duplicates (< 0.08 centroid / < 0.06 wrist).
+                        is_dup = False
+                        for c in candidates:
+                            same_side = (label == c[4])
+                            dc = float(np.linalg.norm(center_2d - c[3]))
+                            dw = float(np.linalg.norm(wrist_2d - c[2][0]))
+                            if same_side and (dc < 0.08 or dw < 0.06):
+                                is_dup = True
+                                break
+                            if (not same_side) and dw < 0.025:
+                                is_dup = True
+                                break
+                        if is_dup:
+                            continue
+
                         candidates.append((pts_2d_px, pts_world_m, pts_2d_norm, center_2d, label))
 
                 _collect_candidates(res, rotated_180=False)
@@ -456,29 +466,23 @@ class MonocularHandSolver:
                     res_180 = detector_rot.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_180))
                     _collect_candidates(res_180, rotated_180=True)
 
-                # Law A (Hard First-Person Egocentric POV Chirality: u_LH < u_RH, zero Left<->Right swaps)
-                # + Law C (Anti-Teleportation 2D jump gate: reject single-frame jumps > 0.16 screen width)
+                # Chirality assignment with missing-track expiry (prevents permanent LH/RH lockout!)
                 cur_rh = None
                 cur_lh = None
                 if num_hands == 1:
                     if candidates:
                         cur_rh = candidates[0][:3]
                 elif len(candidates) >= 2:
-                    # Strictly order by wrist horizontal coordinate u: left-most is ALWAYS LH, right-most is ALWAYS RH
                     c_sorted = sorted(candidates[:2], key=lambda c: float(c[2][0, 0]))
                     c_left, c_right = c_sorted[0], c_sorted[1]
-                    # Reject if both wrists are somehow still too close horizontally (< 0.06)
-                    if float(np.linalg.norm(c_right[2][0] - c_left[2][0])) >= 0.10:
-                        if last_lh_center is None or float(np.linalg.norm(c_left[3] - last_lh_center)) <= 0.22:
-                            cur_lh = c_left[:3]
-                            last_lh_center = c_left[3]
-                        if last_rh_center is None or float(np.linalg.norm(c_right[3] - last_rh_center)) <= 0.22:
-                            cur_rh = c_right[:3]
-                            last_rh_center = c_right[3]
+                    if float(np.linalg.norm(c_right[2][0] - c_left[2][0])) >= 0.03:
+                        cur_lh = c_left[:3]
+                        last_lh_center = c_left[3]
+                        cur_rh = c_right[:3]
+                        last_rh_center = c_right[3]
                     else:
-                        # Single hand with duplicate -> assign strictly by screen half
                         c0 = c_sorted[0]
-                        if float(c0[2][0, 0]) < 0.50:
+                        if c0[4] == "Left" or float(c0[2][0, 0]) < 0.50:
                             cur_lh = c0[:3]
                             last_lh_center = c0[3]
                         else:
@@ -487,27 +491,22 @@ class MonocularHandSolver:
                 elif len(candidates) == 1:
                     c0 = candidates[0]
                     wrist_u = float(c0[2][0, 0])
-                    if wrist_u < 0.44:
-                        # Strictly left side of egocentric view -> LH only
-                        if last_lh_center is None or float(np.linalg.norm(c0[3] - last_lh_center)) <= 0.22:
-                            cur_lh = c0[:3]
-                            last_lh_center = c0[3]
+                    if c0[4] == "Left" and wrist_u < 0.62:
+                        cur_lh = c0[:3]
+                        last_lh_center = c0[3]
+                    elif c0[4] == "Right" and wrist_u > 0.38:
+                        cur_rh = c0[:3]
+                        last_rh_center = c0[3]
+                    elif wrist_u < 0.44:
+                        cur_lh = c0[:3]
+                        last_lh_center = c0[3]
                     elif wrist_u > 0.56:
-                        # Strictly right side of egocentric view -> RH only
-                        if last_rh_center is None or float(np.linalg.norm(c0[3] - last_rh_center)) <= 0.22:
-                            cur_rh = c0[:3]
-                            last_rh_center = c0[3]
+                        cur_rh = c0[:3]
+                        last_rh_center = c0[3]
                     else:
-                        # Narrow center zone [0.44, 0.56]: assign only to nearest continuous track (<= 0.14)
                         d_rh = float(np.linalg.norm(c0[3] - last_rh_center)) if last_rh_center is not None else 9.9
                         d_lh = float(np.linalg.norm(c0[3] - last_lh_center)) if last_lh_center is not None else 9.9
-                        if d_rh <= d_lh and d_rh <= 0.14:
-                            cur_rh = c0[:3]
-                            last_rh_center = c0[3]
-                        elif d_lh < d_rh and d_lh <= 0.14:
-                            cur_lh = c0[:3]
-                            last_lh_center = c0[3]
-                        elif wrist_u >= 0.50:
+                        if d_rh <= d_lh:
                             cur_rh = c0[:3]
                             last_rh_center = c0[3]
                         else:

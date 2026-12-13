@@ -259,7 +259,7 @@ def load_active_clips(include_rejected: bool = False) -> List[Dict]:
                     with open(traj_file, "r", encoding="utf-8") as tf:
                         tdata = json.load(tf)
                     y_st = (tdata.get("yield_audit") or {}).get("status", "")
-                    if y_st:
+                    if y_st and y_st != "CERTIFIED":
                         y_tag = f" · {y_st}"
                     clip_fp = tdata.get("pipeline_fingerprint", "")
                     if not clip_fp or (latest_yt_mtime > 0 and (latest_yt_mtime - mtime) > 43200):
@@ -320,6 +320,7 @@ def load_active_clips(include_rejected: bool = False) -> List[Dict]:
 
             visual_obj_id = meta.get("visual_object_id") or (tdata.get("visual_object_id") if isinstance(tdata, dict) else None)
             phys_spec = meta.get("physical_spec") or (tdata.get("physical_spec") if isinstance(tdata, dict) else None)
+            visual_objects = meta.get("visual_objects") or (tdata.get("visual_objects") if isinstance(tdata, dict) else None)
 
             clips.append({
                 "id": clip_id,
@@ -353,6 +354,7 @@ def load_active_clips(include_rejected: bool = False) -> List[Dict]:
                 "output_validation": out_val,
                 "visual_object_id": visual_obj_id,
                 "physical_spec": phys_spec,
+                "visual_objects": visual_objects,
                 "phases": phases,
             })
 
@@ -484,18 +486,22 @@ def identify_clip_object(clip_id: str, req: Optional[IdentifyObjectRequest] = No
             meta = json.load(mf)
 
     hint = (req.hint_label if (req and req.hint_label) else None) or meta.get("workpiece") or clip_id
+    tool_hint = meta.get("tool")
+    sec_hints = [tool_hint] if (tool_hint and str(tool_hint).lower() not in ("none", "unknown", "")) else []
     allow_web = req.allow_web_lookup if req is not None else True
 
     identifier = VisualObjectIdentifier()
     result = identifier.identify_and_ground(
         video_path=mp4_path,
         hint_label=hint,
+        secondary_hints=sec_hints,
         allow_web_lookup=allow_web,
     )
 
     if os.path.isfile(meta_path):
         meta["visual_object_id"] = result["visual_match"]
         meta["physical_spec"] = result["physical_spec"]
+        meta["visual_objects"] = result.get("objects", [])
         with open(meta_path, "w", encoding="utf-8") as mf:
             json.dump(meta, mf, indent=2)
 

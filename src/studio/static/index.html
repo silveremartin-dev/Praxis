@@ -394,6 +394,37 @@
     .custom-scroll::-webkit-scrollbar { width: 5px; }
     .custom-scroll::-webkit-scrollbar-track { background: #070b14; }
     .custom-scroll::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
+
+    /* Quality Gate & Validation Badges */
+    .qg-grid { display: flex; flex-wrap: wrap; gap: 5px; }
+    .qg-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 7px;
+      border-radius: 5px;
+      font-size: 9.5px;
+      font-family: monospace;
+      font-weight: 700;
+      border: 1px solid #334155;
+      background: #070b14;
+      color: #cbd5e1;
+    }
+    .qg-badge.pass { background: #052e16; border-color: #16a34a; color: #86efac; }
+    .qg-badge.fail { background: #450a0a; border-color: #dc2626; color: #fca5a5; }
+    .qg-badge.pending { background: #1e293b; border-color: #475569; color: #94a3b8; }
+    .quarantine-card {
+      background: #14080a;
+      border: 1px solid #7f1d1d;
+      border-radius: 6px;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color 0.12s ease, background-color 0.12s ease;
+    }
+    .quarantine-card:hover { border-color: #ef4444; background: #1f0a0e; }
   </style>
 </head>
 <body>
@@ -434,12 +465,13 @@
   <!-- ================= WORKSPACE ================= -->
   <main>
     
-    <!-- LEFT PANEL: 2 Tabs (Video & Metrics | Scene Info) -->
+    <!-- LEFT PANEL: 3 Tabs (Video & Metrics | Scene Info | Quarantine) -->
     <section class="col-left">
       <div class="tabs-header" style="justify-content: space-between; align-items: center;">
         <div style="display:flex; flex:1;">
           <button id="tabLeftVideoBtn" class="tab-btn active">Video &amp; Metrics</button>
           <button id="tabLeftInfoBtn" class="tab-btn">Scene Info</button>
+          <button id="tabLeftQuarantineBtn" class="tab-btn" title="Clips rejected by Input Pre-Controls or Output Quality Gates">Quarantine <span id="quarantineCountBadge" style="background:#334155; color:#e2e8f0; padding:0 5px; border-radius:999px; font-size:9px; margin-left:2px;">0</span></button>
         </div>
         <div style="display: flex; gap: 6px; align-items: center; padding-right: 8px;">
           <span id="datasetBadge" style="color: #94a3b8; font-family: monospace; background: #0f172a; border: 1px solid #334155; padding: 2px 6px; border-radius: 4px; font-size: 9.5px;">—</span>
@@ -496,6 +528,16 @@
 
         <!-- Full-Height Metrics & Phases Scroll Area -->
         <div class="phases-wrap custom-scroll" style="flex:1; min-height:0;">
+          <!-- Compact Input/Output Quality Gate Strip -->
+          <div id="clipQualityStrip" style="display:flex; align-items:center; justify-content:space-between; background:#0b1120; border:1px solid #1e293b; border-radius:6px; padding:6px 9px; margin-bottom:2px; cursor:pointer;" title="Click to inspect full Input Pre-Controls & Output Quality Gate details in Scene Info">
+            <div style="display:flex; align-items:center; gap:6px; font-size:10px; font-family:monospace;">
+              <span id="stripGateVerdict" class="qg-badge fail" style="display:none;">✕ REJECTED</span>
+              <span id="stripInputSummary" style="color:#86efac; font-weight:700;">In: 5/5</span>
+              <span id="stripOutputSummary" style="color:#86efac; font-weight:700;">Out: 4/4</span>
+            </div>
+            <span style="font-size:9px; color:#38bdf8; font-family:monospace;">Quality Gate &rarr;</span>
+          </div>
+
           <!-- Live Vision Solver vs MoCap Ground-Truth Error Card -->
           <div id="solverEvalCard" style="display:none; background:#0b1120; border:1px solid #334155; border-radius:6px; padding:8px 10px; margin-bottom:4px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
@@ -542,6 +584,32 @@
 
       <!-- Left Tab 2: Scene Properties & VLA Intent -->
       <div id="panelLeftInfo" class="custom-scroll" style="display:none; flex-direction:column; flex:1; min-height:0; overflow-y:auto; padding:10px; gap:10px;">
+        <!-- Input Pre-Controls & Output Post-Controls Quality Gate Card -->
+        <div class="card" style="border-color:#1e3a5f;">
+          <div class="card-title">
+            <span>Input &amp; Output Quality Gate</span>
+            <div style="display:flex; align-items:center; gap:5px;">
+              <span id="infoGateVerdict" class="qg-badge fail" style="display:none;">✕ REJECTED</span>
+              <button id="btnRunQualityAudit" class="btn btn-secondary" style="padding:2px 7px; font-size:9.5px;" title="Re-run 5-gate input pre-controls and post-processing output audit">↻ Audit</button>
+            </div>
+          </div>
+          <div style="font-size:9.5px; color:#94a3b8; font-weight:700; text-transform:uppercase; margin-top:2px;">1. Input Pre-Controls (Video Intake)</div>
+          <div id="inputChecksBadges" class="qg-grid"></div>
+          <div style="font-size:9.5px; color:#94a3b8; font-weight:700; text-transform:uppercase; margin-top:4px;">2. Output Post-Controls (Pose &amp; 3D Object)</div>
+          <div id="outputChecksBadges" class="qg-grid"></div>
+          <div id="gateRejectionBox" style="display:none; background:#450a0a; border:1px solid #dc2626; border-radius:5px; padding:6px 8px; font-size:9.5px; font-family:monospace; color:#fecaca; margin-top:4px;"></div>
+        </div>
+
+        <!-- Multi-Object Visual ID (Google Lens / Web Physical Grounding) Card -->
+        <div class="card" style="border-color:#0e7490;">
+          <div class="card-title">
+            <span>Detected Objects &amp; Physical Specs</span>
+            <button id="btnIdentifyObject" class="btn btn-primary" style="padding:2px 8px; font-size:9.5px;" title="Identify manipulated objects on sharpest keyframe (Google Lens / Vision / Gemini) and ground physical mass & dimensions">🔍 Identify</button>
+          </div>
+          <div id="visualObjectsList" style="display:flex; flex-direction:column; gap:6px;"></div>
+          <div id="visualIdStatus" style="font-size:9px; color:#94a3b8; font-family:monospace;"></div>
+        </div>
+
         <div class="card">
           <div class="card-title">Scene Properties</div>
           <div style="display:flex; flex-direction:column; gap:5px; font-size:10.5px;">
@@ -576,6 +644,20 @@
             <span id="lblShotAudit" style="color:#34d399; font-weight:700;">PASS (0 cuts)</span>
           </div>
         </div>
+      </div>
+
+      <!-- Left Tab 3: Quarantine (Rejected Clips Excluded from Active Dataset) -->
+      <div id="panelLeftQuarantine" class="custom-scroll" style="display:none; flex-direction:column; flex:1; min-height:0; overflow-y:auto; padding:10px; gap:8px;">
+        <div class="card" style="border-color:#7f1d1d;">
+          <div class="card-title">
+            <span style="color:#fca5a5;">Quarantined / Rejected Clips</span>
+            <span id="quarantineSummaryBadge" class="qg-badge fail">0 rejected</span>
+          </div>
+          <div class="card-desc">
+            Clips that failed either <strong>Input Pre-Controls</strong> (cuts, missing hands/object, bad framing, wrong POV) or <strong>Output Post-Controls</strong> (poor 3D hand pose, degenerate object model, SDF penetration, or URDF limits) are isolated here so they never pollute the certified active catalog or LeRobot exports.
+          </div>
+        </div>
+        <div id="quarantineList" style="display:flex; flex-direction:column; gap:6px;"></div>
       </div>
     </section>
 
@@ -1580,10 +1662,186 @@
     }
 
     // ---------------- DATA FETCHING ----------------
+    let rejectedClipsCatalog = [];
+
+    function renderChecksToContainer(containerEl, checks) {
+      if (!containerEl) return;
+      containerEl.innerHTML = '';
+      if (!checks || !checks.length) {
+        const b = document.createElement('span');
+        b.className = 'qg-badge pending';
+        b.textContent = 'Not audited yet (click Audit)';
+        containerEl.appendChild(b);
+        return;
+      }
+      checks.forEach(chk => {
+        const b = document.createElement('span');
+        b.className = 'qg-badge ' + (chk.passed ? 'pass' : 'fail');
+        b.textContent = `${chk.passed ? '✓' : '✕'} ${chk.label}: ${chk.value}`;
+        b.title = `${chk.detail || ''} (Threshold: ${chk.threshold || '—'})`;
+        containerEl.appendChild(b);
+      });
+    }
+
+    function renderQualityGateUI(clip, traj) {
+      if (!clip) return;
+      const inVal = clip.input_validation || (traj && traj.input_validation) || null;
+      const outVal = clip.output_validation || (traj && traj.yield_audit) || null;
+      const status = clip.quality_gate_status || (
+        (inVal && inVal.passed === false) ? 'REJECTED_INPUT' :
+        (outVal && outVal.status === 'REJECTED') ? 'REJECTED_OUTPUT' : 'CERTIFIED'
+      );
+
+      const inChecks = (inVal && inVal.checks) ? inVal.checks : [];
+      const outChecks = (outVal && outVal.output_checks) ? outVal.output_checks : [];
+      renderChecksToContainer(document.getElementById('inputChecksBadges'), inChecks);
+      renderChecksToContainer(document.getElementById('outputChecksBadges'), outChecks);
+
+      const isAccepted = (status === 'CERTIFIED');
+      const verdictText = status === 'REJECTED_INPUT' ? '✕ REJECTED (INPUT)' : '✕ REJECTED (OUTPUT)';
+      ['stripGateVerdict', 'infoGateVerdict'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (isAccepted) {
+          el.style.display = 'none';
+        } else {
+          el.style.display = 'inline-flex';
+          el.textContent = verdictText;
+          el.className = 'qg-badge fail';
+        }
+      });
+
+      const inPass = inChecks.filter(c => c.passed).length;
+      const outPass = outChecks.filter(c => c.passed).length;
+      const elInSum = document.getElementById('stripInputSummary');
+      const elOutSum = document.getElementById('stripOutputSummary');
+      if (elInSum) {
+        elInSum.textContent = inChecks.length ? `In: ${inPass}/${inChecks.length}` : 'In: —';
+        elInSum.style.color = (inChecks.length && inPass === inChecks.length) ? '#86efac' : '#fca5a5';
+      }
+      if (elOutSum) {
+        elOutSum.textContent = outChecks.length ? `Out: ${outPass}/${outChecks.length}` : 'Out: —';
+        elOutSum.style.color = (outChecks.length && outPass === outChecks.length) ? '#86efac' : '#fca5a5';
+      }
+
+      const rejBox = document.getElementById('gateRejectionBox');
+      if (rejBox) {
+        const reasons = [
+          ...((inVal && inVal.rejection_reasons) || []),
+          ...((outVal && outVal.rejection_reasons) || []),
+        ];
+        if (!isAccepted && reasons.length) {
+          rejBox.style.display = 'block';
+          rejBox.textContent = 'Quarantine reasons: ' + reasons.join(' · ');
+        } else {
+          rejBox.style.display = 'none';
+          rejBox.textContent = '';
+        }
+      }
+
+      // Render Multi-Object Visual ID & Web Physical Grounding list
+      const objListEl = document.getElementById('visualObjectsList');
+      if (objListEl) {
+        objListEl.innerHTML = '';
+        let objs = clip.visual_objects || (traj && traj.visual_objects) || null;
+        if (!Array.isArray(objs) || objs.length === 0) {
+          const visId = clip.visual_object_id || (traj && traj.visual_object_id) || null;
+          const spec = clip.physical_spec || (traj && traj.physical_spec) || null;
+          const fallbackDims = (spec && spec.dims_mm) || (traj && traj.workpiece_dims_mm && [traj.workpiece_dims_mm.width, traj.workpiece_dims_mm.depth, traj.workpiece_dims_mm.height]) || null;
+          const fallbackMass = (spec && spec.mass_g) || (traj && traj.workpiece_physics && traj.workpiece_physics.estimated_mass_g) || null;
+          const fallbackGrip = (spec && spec.min_grip_force_n) || (traj && traj.workpiece_physics && traj.workpiece_physics.min_grip_force_n) || null;
+          objs = [{
+            role: 'workpiece',
+            visual_match: visId || { identified_name: (spec && spec.name) || clip.workpiece || 'Unknown', provider: (spec && spec.source) || 'catalog', confidence: 0.7 },
+            physical_spec: { name: (spec && spec.name) || clip.workpiece || 'Unknown', mass_g: fallbackMass, dims_mm: fallbackDims, material: spec && spec.material, min_grip_force_n: fallbackGrip, source: spec && spec.source }
+          }];
+          if (clip.tool && String(clip.tool).toLowerCase() !== 'none' && String(clip.tool).toLowerCase() !== 'unknown') {
+            objs.push({
+              role: 'tool',
+              visual_match: { identified_name: clip.tool, provider: 'scene_metadata', confidence: 0.6 },
+              physical_spec: { name: clip.tool, mass_g: null, dims_mm: null, material: null, min_grip_force_n: null }
+            });
+          }
+        }
+        objs.forEach((entry, idx) => {
+          const vm = entry.visual_match || {};
+          const sp = entry.physical_spec || {};
+          const role = (entry.role || (idx === 0 ? 'workpiece' : 'secondary')).toUpperCase();
+          const roleColor = role === 'WORKPIECE' ? '#0891b2' : '#7c3aed';
+          const nameTxt = vm.identified_name || sp.name || '—';
+          const provTxt = vm.provider ? `${vm.provider}${vm.confidence ? ' (' + Math.round(vm.confidence * 100) + '%)' : ''}` : (sp.source || '—');
+          const massTxt = sp.mass_g ? `${sp.mass_g} g${sp.material ? ' · ' + sp.material : ''}` : '—';
+          const dimsTxt = (sp.dims_mm && sp.dims_mm.length === 3) ? `${sp.dims_mm[0]} × ${sp.dims_mm[1]} × ${sp.dims_mm[2]} mm` : '—';
+          const gripTxt = sp.min_grip_force_n ? `${sp.min_grip_force_n} N` : '—';
+          const box = document.createElement('div');
+          box.style.cssText = 'background:#070b14; border:1px solid #1e293b; border-radius:5px; padding:6px 8px; display:flex; flex-direction:column; gap:3px; font-size:10px; font-family:monospace;';
+          box.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; border-bottom:1px solid #1e293b; padding-bottom:3px; margin-bottom:2px;">
+              <span style="color:#22d3ee; font-weight:700;">${nameTxt}</span>
+              <span style="background:${roleColor}; color:#fff; padding:1px 5px; border-radius:3px; font-size:8.5px; font-weight:700;">${role}</span>
+            </div>
+            <div class="meta-row"><span>Source:</span><span class="meta-val" style="color:#94a3b8;">${provTxt}</span></div>
+            <div class="meta-row"><span>Weight:</span><span class="meta-val" style="color:#fbbf24;">${massTxt}</span></div>
+            <div class="meta-row"><span>Dims:</span><span class="meta-val" style="color:#cbd5e1;">${dimsTxt}</span></div>
+            <div class="meta-row"><span>Min Grip:</span><span class="meta-val" style="color:#34d399;">${gripTxt}</span></div>
+          `;
+          objListEl.appendChild(box);
+        });
+      }
+    }
+
+    async function loadRejectedClips() {
+      try {
+        const res = await fetch('/api/clips/rejected');
+        rejectedClipsCatalog = await res.json();
+        const cntEl = document.getElementById('quarantineCountBadge');
+        const sumEl = document.getElementById('quarantineSummaryBadge');
+        const listEl = document.getElementById('quarantineList');
+        const n = rejectedClipsCatalog.length;
+        if (cntEl) {
+          cntEl.textContent = String(n);
+          cntEl.style.background = n > 0 ? '#991b1b' : '#334155';
+          cntEl.style.color = n > 0 ? '#fecaca' : '#e2e8f0';
+        }
+        if (sumEl) sumEl.textContent = `${n} rejected`;
+        if (!listEl) return;
+        listEl.innerHTML = '';
+        if (n === 0) {
+          listEl.innerHTML = '<div style="font-size:10.5px; color:#64748b; text-align:center; padding:16px 8px; font-family:monospace;">No quarantined clips — all active sequences passed Input &amp; Output Quality Gates.</div>';
+          return;
+        }
+        rejectedClipsCatalog.forEach(c => {
+          const card = document.createElement('div');
+          card.className = 'quarantine-card';
+          const reasons = [
+            ...((c.input_validation && c.input_validation.rejection_reasons) || []),
+            ...((c.output_validation && c.output_validation.rejection_reasons) || []),
+          ];
+          const stageTag = c.quality_gate_status === 'REJECTED_INPUT' ? 'INPUT PRE-CONTROL' : 'OUTPUT POST-CONTROL';
+          card.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+              <span style="font-size:11px; font-weight:700; color:#f8fafc;">${c.title || c.id}</span>
+              <span class="qg-badge fail" style="font-size:8.5px;">${stageTag}</span>
+            </div>
+            <div style="font-size:9.5px; font-family:monospace; color:#fca5a5;">${reasons.join(' · ') || 'Failed quality threshold'}</div>
+          `;
+          card.addEventListener('click', () => {
+            selectClip(c.id);
+            const infoBtn = document.getElementById('tabLeftInfoBtn');
+            if (infoBtn) infoBtn.click();
+          });
+          listEl.appendChild(card);
+        });
+      } catch (err) {
+        console.error('Error fetching rejected clips:', err);
+      }
+    }
+
     async function loadClips() {
       try {
         const res = await fetch('/api/clips');
         clipsCatalog = await res.json();
+        loadRejectedClips();
 
         clipSelect.innerHTML = '';
         const groupOrder = [
@@ -1670,10 +1928,13 @@
 
     async function selectClip(clipId) {
       const mySeq = ++clipSelectSeq;
-      const found = clipsCatalog.find(c => c.id === clipId);
+      const found = clipsCatalog.find(c => c.id === clipId) || rejectedClipsCatalog.find(c => c.id === clipId);
       if (!found) return;
       currentClip = found;
-      clipSelect.value = clipId;
+      if (clipsCatalog.some(c => c.id === clipId)) {
+        clipSelect.value = clipId;
+      }
+      renderQualityGateUI(currentClip, null);
 
       // Stop any ongoing video playback before switching
       pausePlayback();
@@ -1747,6 +2008,7 @@
         if (mySeq !== clipSelectSeq) return;
         if (trajRes.ok) {
           currentTrajectory = await trajRes.json();
+          renderQualityGateUI(currentClip, currentTrajectory);
           if (currentTrajectory && currentTrajectory.workpiece_physics) {
             const p = currentTrajectory.workpiece_physics;
             const elMass = document.getElementById('lblPhysicalMass');
@@ -2774,10 +3036,11 @@
         updateProgress(dur > 0 ? (nextT / dur) : 0);
       });
 
-      // Left Panel 2-Tab Switching (Video & Metrics | Scene Info)
+      // Left Panel 3-Tab Switching (Video & Metrics | Scene Info | Quarantine)
       const leftTabs = [
         { btn: 'tabLeftVideoBtn', panel: 'panelLeftVideo' },
-        { btn: 'tabLeftInfoBtn', panel: 'panelLeftInfo' }
+        { btn: 'tabLeftInfoBtn', panel: 'panelLeftInfo' },
+        { btn: 'tabLeftQuarantineBtn', panel: 'panelLeftQuarantine' }
       ];
       leftTabs.forEach(t => {
         const btnEl = document.getElementById(t.btn);
@@ -2786,6 +3049,7 @@
           leftTabs.forEach(o => {
             const b = document.getElementById(o.btn);
             const p = document.getElementById(o.panel);
+            if (!b || !p) return;
             if (o.btn === t.btn) {
               b.classList.add('active');
               p.style.display = 'flex';
@@ -2796,6 +3060,74 @@
           });
         });
       });
+
+      const clipQualityStrip = document.getElementById('clipQualityStrip');
+      if (clipQualityStrip) {
+        clipQualityStrip.addEventListener('click', () => {
+          const infoBtn = document.getElementById('tabLeftInfoBtn');
+          if (infoBtn) infoBtn.click();
+        });
+      }
+
+      const btnRunQualityAudit = document.getElementById('btnRunQualityAudit');
+      if (btnRunQualityAudit) {
+        btnRunQualityAudit.addEventListener('click', async () => {
+          if (!currentClip) return;
+          btnRunQualityAudit.disabled = true;
+          btnRunQualityAudit.textContent = 'Auditing...';
+          try {
+            const res = await fetch(`/api/clip/${currentClip.id}/validate`, { method: 'POST' });
+            if (res.ok) {
+              const data = await res.json();
+              currentClip.quality_gate_status = data.quality_gate_status;
+              currentClip.input_validation = data.input_validation;
+              currentClip.output_validation = data.output_validation;
+              renderQualityGateUI(currentClip, currentTrajectory);
+              await loadRejectedClips();
+            }
+          } catch (e) {
+            console.error('Quality audit failed:', e);
+          } finally {
+            btnRunQualityAudit.disabled = false;
+            btnRunQualityAudit.textContent = '↻ Audit';
+          }
+        });
+      }
+
+      const btnIdentifyObject = document.getElementById('btnIdentifyObject');
+      if (btnIdentifyObject) {
+        btnIdentifyObject.addEventListener('click', async () => {
+          if (!currentClip) return;
+          const stEl = document.getElementById('visualIdStatus');
+          btnIdentifyObject.disabled = true;
+          btnIdentifyObject.textContent = 'Scanning...';
+          if (stEl) stEl.textContent = 'Extracting sharpest keyframe & querying Visual ID / Web Grounding...';
+          try {
+            const res = await fetch(`/api/clip/${currentClip.id}/identify-object`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ allow_web_lookup: true }),
+            });
+            if (res.ok) {
+              const data = await res.json();
+              currentClip.visual_object_id = data.visual_match;
+              currentClip.physical_spec = data.physical_spec;
+              currentClip.visual_objects = data.objects || null;
+              renderQualityGateUI(currentClip, currentTrajectory);
+              const cfg = data.configured_providers || {};
+              const activeApi = cfg.google_vision_web_detection ? 'Google Vision Web' : (cfg.serpapi_google_lens ? 'SerpApi Google Lens' : (cfg.gemini_vision ? 'Gemini Vision' : 'Offline Catalog (set GOOGLE_VISION_API_KEY / SERPAPI_API_KEY / GEMINI_API_KEY for live Lens)'));
+              if (stEl) stEl.textContent = `Resolved via ${data.visual_match.provider} · API: ${activeApi}`;
+            } else if (stEl) {
+              stEl.textContent = 'Visual ID failed (HTTP ' + res.status + ')';
+            }
+          } catch (e) {
+            if (stEl) stEl.textContent = 'Visual ID error: ' + e.message;
+          } finally {
+            btnIdentifyObject.disabled = false;
+            btnIdentifyObject.textContent = '🔍 Identify';
+          }
+        });
+      }
 
       // Right Panel Tab Switching
       const tabs = [
