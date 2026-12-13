@@ -157,9 +157,14 @@ def _plugin_triposg(
         if pil_img is None:
             return None
         if _TRIPOSG_PIPE is None:
+            from huggingface_hub import snapshot_download
+            from triposg.schedulers.scheduling_rectified_flow import RectifiedFlowScheduler
             print("  [3D-PLUGIN:triposg] Loading VAST-AI/TripoSG on CUDA GPU...", flush=True)
+            local_dir = snapshot_download("VAST-AI/TripoSG")
+            sched = RectifiedFlowScheduler.from_pretrained(local_dir, subfolder="scheduler")
             _TRIPOSG_PIPE = TripoSGPipeline.from_pretrained(
-                "VAST-AI/TripoSG",
+                local_dir,
+                scheduler=sched,
                 torch_dtype=torch.float16,
             ).to("cuda")
         print("  [3D-PLUGIN:triposg] Running TripoSG 360-deg Image-to-3D...", flush=True)
