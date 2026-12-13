@@ -333,8 +333,10 @@ def process_sliced_mp4(
 
     # Pass 4: Joint Hand-Object Depth Coupling (eliminates 20-45cm floating hands when touching on screen)
     # + Laws 1, 2 & 5 (Object Inertia/Rest Lock, Solid Tabletop Plane, Coulomb Grasp Contact Snap)
+    # + Final Hard Non-Penetration Barrier (LH ∩ RH = empty >= 8mm, Hand ∩ Object = empty >= 0.5mm)
     from src.physics_sanitizer.kinematic_physics_constraints import (
         couple_hands_and_workpiece_depth,
+        enforce_inter_hand_and_object_non_penetration,
         enforce_tabletop_and_object_inertia,
     )
     rh_coupled_3d, lh_coupled_3d = couple_hands_and_workpiece_depth(
@@ -348,6 +350,10 @@ def process_sliced_mp4(
     wp_poses, rh_final_3d, lh_final_3d, y_table_mm = enforce_tabletop_and_object_inertia(
         wp_poses, rh_coupled_3d, lh_coupled_3d, half_extents
     )
+    rh_final_3d, lh_final_3d, final_sdf_audit = enforce_inter_hand_and_object_non_penetration(
+        wp_poses, rh_final_3d, lh_final_3d, half_extents
+    )
+    clean_out["sdf_audit"] = final_sdf_audit
 
     n_frames = clean_out["n_frames"]
     frames = []

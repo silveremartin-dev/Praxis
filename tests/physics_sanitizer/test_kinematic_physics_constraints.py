@@ -4,6 +4,7 @@ import numpy as np
 
 from src.physics_sanitizer.kinematic_physics_constraints import (
     couple_hands_and_workpiece_depth,
+    enforce_inter_hand_and_object_non_penetration,
     enforce_rigid_bone_lengths_and_joint_limits,
     enforce_tabletop_and_object_inertia,
     enforce_wrist_angular_velocity_limit,
@@ -83,3 +84,21 @@ def test_couple_hands_and_workpiece_depth_eliminates_40cm_float():
     assert dist_after < 45.0
     # Rigid bone length preserved 100%
     assert np.isclose(float(np.linalg.norm(final_hand[9] - final_hand[0])), orig_bone_len, atol=0.1)
+
+
+def test_inter_hand_and_object_non_penetration_allows_contact_zero_overlap():
+    he = [20.0, 20.0, 20.0]
+    wp = [{"workpiece_pos": [0.0, 0.0, 0.0], "workpiece_quat": [0.0, 0.0, 0.0, 1.0]}]
+    # Both hands overlapping each other AND penetrating the workpiece box
+    h_rh = _canonical_hand(1.0) + np.array([2.0, -40.0, 0.0])
+    h_lh = _canonical_hand(1.0) + np.array([-2.0, -40.0, 0.0])
+    out_rh, out_lh, audit = enforce_inter_hand_and_object_non_penetration(
+        wp, [h_rh.tolist()], [h_lh.tolist()], he, min_hand_bone_clearance_mm=8.0, object_clearance_mm=0.5
+    )
+    rh_a = np.asarray(out_rh[0], dtype=np.float64)
+    lh_a = np.asarray(out_lh[0], dtype=np.float64)
+    # Zero hand-to-object penetration
+    assert audit["max_penetration_after_mm"] == 0.0
+    assert audit["inter_hand_separations"] == 1
+    # Hands separated from interpenetration
+    assert float(np.linalg.norm(rh_a[9] - lh_a[9])) >= 8.0

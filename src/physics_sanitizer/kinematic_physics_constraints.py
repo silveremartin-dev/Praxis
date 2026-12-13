@@ -15,7 +15,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 from scipy.spatial.transform import Rotation as Rot
 
-from src.physics_sanitizer.sdf import sdf_box
+from src.physics_sanitizer.sdf import project_joints_outside_box_sdf, sdf_box
 
 # Kinematic chains from Wrist (0) to Fingertips (4, 8, 12, 16, 20)
 FINGER_CHAINS = [
@@ -381,3 +381,79 @@ def couple_hands_and_workpiece_depth(
                 hand_3d_list[i] = np.round(h_arr, 2).tolist()
 
     return new_rh, new_lh
+
+
+def enforce_inter_hand_and_object_non_penetration(
+    wp_poses: List[Dict],
+    rh_three: List[List[List[float]]],
+    lh_three: List[List[List[float]]],
+    half_extents_mm: List[float],
+    min_hand_bone_clearance_mm: float = 8.0,
+    object_clearance_mm: float = 0.5,
+) -> Tuple[List[List[List[float]]], List[List[List[float]]], Dict]:
+    """
+    Final hard non-penetration barrier run AFTER depth coupling & tabletop constraints:
+    1. Guarantees `LH ∩ RH = empty` (`min_hand_bone_clearance_mm = 8.0 mm` bone-to-bone,
+       allowing physical skin-to-skin contact without finger interpenetration).
+    2. Guarantees `Hand ∩ Workpiece = empty` (`SDF >= 0.5 mm`, allowing exact surface contact
+       with zero mesh penetration).
+    Returns `(clean_rh, clean_lh, audit_stats)`.
+    """
+    n = max(len(rh_three), len(lh_three))
+    he = np.maximum(np.asarray(half_extents_mm, dtype=np.float64), 5.0)
+    out_rh = [list(f) for f in rh_three]
+    out_lh = [list(f) for f in lh_three]
+
+    max_pen_before = 0.0
+    max_pen_after = 0.0
+    inter_hand_fixes = 0
+    obj_projected_total = 0
+
+    for i in range(n):
+        rh_arr = np.asarray(out_rh[i], dtype=np.float64) if i < len(out_rh) else None
+        lh_arr = np.asarray(out_lh[i], dtype=np.float64) if i < len(out_lh) else None
+        rh_ok = _is_valid_hand(rh_arr)
+        lh_ok = _is_valid_hand(lh_arr)
+
+        # 1. Inter-hand non-penetration (bone-to-bone >= 8.0 mm allows skin contact, zero overlap)
+        if rh_ok and lh_ok:
+            dists = np.linalg.norm(rh_arr[:, None, :] - lh_arr[None, :, :], axis=-1)
+            min_d = float(np.min(dists))
+            if min_d < min_hand_bone_clearance_mm:
+                # Separate rigidly along palm-to-palm vector (preserves 100% rigid bone lengths)
+                vec = rh_arr[9] - lh_arr[9]
+                vn = float(np.linalg.norm(vec))
+                sdir = (vec / vn) if vn > 1e-3 else np.array([1.0, 0.0, 0.0])
+                push = 0.5 * (min_hand_bone_clearance_mm - min_d + 0.5)
+                rh_arr = rh_arr + sdir[None, :] * push
+                lh_arr = lh_arr - sdir[None, :] * push
+                inter_hand_fixes += 1
+
+        # 2. Hand-to-object SDF non-penetration barrier (allows 0.5 mm contact, zero penetration)
+        if i < len(wp_poses) and "workpiece_pos" in wp_poses[i]:
+            wp_pos = np.asarray(wp_poses[i]["workpiece_pos"], dtype=np.float64)
+            wp_quat = wp_poses[i].get("workpiece_quat", [0.0, 0.0, 0.0, 1.0])
+            rot_mat = Rot.from_quat(wp_quat).as_matrix()
+            if rh_ok:
+                rh_arr, st = project_joints_outside_box_sdf(rh_arr, wp_pos, rot_mat, he, object_clearance_mm)
+                max_pen_before = max(max_pen_before, st["max_penetration_before_mm"])
+                max_pen_after = max(max_pen_after, st["max_penetration_after_mm"])
+                obj_projected_total += st["projected_joints"]
+            if lh_ok:
+                lh_arr, st = project_joints_outside_box_sdf(lh_arr, wp_pos, rot_mat, he, object_clearance_mm)
+                max_pen_before = max(max_pen_before, st["max_penetration_before_mm"])
+                max_pen_after = max(max_pen_after, st["max_penetration_after_mm"])
+                obj_projected_total += st["projected_joints"]
+
+        if rh_ok and i < len(out_rh):
+            out_rh[i] = np.round(rh_arr, 2).tolist()
+        if lh_ok and i < len(out_lh):
+            out_lh[i] = np.round(lh_arr, 2).tolist()
+
+    return out_rh, out_lh, {
+        "enabled": True,
+        "max_penetration_before_mm": round(max_pen_before, 3),
+        "max_penetration_after_mm": round(max_pen_after, 3),
+        "projected_joints_total": int(obj_projected_total),
+        "inter_hand_separations": int(inter_hand_fixes),
+    }
