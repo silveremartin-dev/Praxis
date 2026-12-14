@@ -3799,12 +3799,17 @@
         if (!pts0 || !pts1) return;
         const pts = [];
         const nPts = Math.min(pts0.length, pts1.length);
+        // Missing hands are encoded as sentinel [-1.0, -1.0]. Allow slightly negative
+        // coordinates (e.g. u = -0.05 when left wrist is just outside the left video border).
+        let visibleCount = 0;
         for (let k = 0; k < nPts; k++) {
-          if (!pts0[k] || !pts1[k] || pts0[k][0] < 0 || pts0[k][1] < 0) return;
+          if (!pts0[k] || !pts1[k] || pts0[k][0] <= -0.95 || pts0[k][1] <= -0.95 || pts1[k][0] <= -0.95 || pts1[k][1] <= -0.95) return;
           const uNorm = pts0[k][0] + (pts1[k][0] - pts0[k][0]) * alpha;
           const vNorm = pts0[k][1] + (pts1[k][1] - pts0[k][1]) * alpha;
+          if (uNorm >= -0.05 && uNorm <= 1.05 && vNorm >= -0.05 && vNorm <= 1.05) visibleCount++;
           pts.push([toPxX(uNorm), toPxY(vNorm)]);
         }
+        if (visibleCount < 3) return;
 
         // Draw Bone Segments
         ctx.lineWidth = isMoCap ? Math.max(3.2, w * 0.006) : Math.max(2.4, w * 0.0045);
@@ -3933,7 +3938,7 @@
         if (f0.rh_2d && f1.rh_2d) {
           drawHandOverlay(f0.rh_2d, f1.rh_2d, 'rgba(16, 185, 129, 0.95)', '#34d399', false);
         }
-        if (f0.lh_2d && f1.lh_2d && f0.lh_2d[0] && f0.lh_2d[0][0] >= 0) {
+        if (f0.lh_2d && f1.lh_2d && f0.lh_2d[0] && f0.lh_2d[0][0] > -0.95) {
           drawHandOverlay(f0.lh_2d, f1.lh_2d, 'rgba(6, 182, 212, 0.95)', '#38bdf8', false);
         }
         drawWorkpieceOverlay(

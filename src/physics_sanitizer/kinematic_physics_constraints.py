@@ -313,8 +313,8 @@ def couple_hands_and_workpiece_depth(
     rh_2d: List[List[List[float]]],
     lh_2d: List[List[List[float]]],
     half_extents_mm: List[float],
-    contact_2d_thresh: float = 0.045,
-    approach_2d_thresh: float = 0.15,
+    contact_2d_thresh: float = 0.065,
+    approach_2d_thresh: float = 0.22,
     clearance_mm: float = 0.5,
 ) -> Tuple[List[List[List[float]]], List[List[List[float]]]]:
     """
