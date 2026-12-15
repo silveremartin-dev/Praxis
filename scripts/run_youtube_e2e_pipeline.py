@@ -50,6 +50,7 @@ def compute_pipeline_fingerprint(
     import hashlib
 
     tracked_files = [
+        "src/ingestion/input_validator.py",
         "src/pose_extraction/wilor_hand_solver.py",
         "src/pose_extraction/monocular_hand_solver.py",
         "src/pose_extraction/sam2_object_reconstructor.py",
@@ -59,6 +60,7 @@ def compute_pipeline_fingerprint(
         "src/pose_extraction/object_6dof_tracker.py",
         "src/physics_sanitizer/kinematic_physics_constraints.py",
         "src/physics_sanitizer/sdf.py",
+        "src/dynamics/visual_object_identifier.py",
         "src/dynamics/web_physical_grounding.py",
         "src/feasibility/yield_filter.py",
         "scripts/run_youtube_e2e_pipeline.py",
@@ -69,7 +71,8 @@ def compute_pipeline_fingerprint(
         if os.path.isfile(p):
             h.update(rel.encode("utf-8"))
             with open(p, "rb") as f:
-                h.update(f.read())
+                # Normalize CRLF -> LF so Windows and Colab Linux always produce identical fingerprints
+                h.update(f.read().replace(b"\r\n", b"\n"))
     cfg_str = f"|3d={object_3d_plugin}|6dof={object_6dof_plugin}|sam2={int(use_sam2)}|wilor={int(use_wilor)}"
     h.update(cfg_str.encode("utf-8"))
     if mp4_path and os.path.isfile(mp4_path):
@@ -140,6 +143,54 @@ def _save_clip_to_cache_dir(clip_id: str, fp: str, cache_dir: str) -> None:
         print(f"  [!] Persistent cache write skipped for {clip_id}: {e}", flush=True)
 
 
+def _export_clip_to_live_drive(clip_id: str, fp: str, live_export_dir: str, mp4_path: str = "") -> None:
+    """
+    Incrementally exports a completed clip into `live_export_dir/data/{clips,processed,models}`
+    immediately after computation so results are never lost if Colab disconnects mid-batch.
+    Skips redundant writes when the live export already matches `fp`.
+    """
+    import glob as _glob
+    import shutil as _shutil
+    import time as _time
+
+    if not live_export_dir:
+        return
+    try:
+        idx_path = os.path.join(live_export_dir, "export_index.json")
+        index_data = {}
+        if os.path.isfile(idx_path):
+            try:
+                with open(idx_path, "r", encoding="utf-8") as rf:
+                    index_data = json.load(rf)
+            except Exception:
+                index_data = {}
+        if (index_data.get(clip_id) or {}).get("pipeline_fingerprint") == fp:
+            return  # Already exported with exact same fingerprint — zero redundant I/O
+
+        for sub in ("data/clips", "data/processed", "data/models"):
+            os.makedirs(os.path.join(live_export_dir, sub), exist_ok=True)
+
+        copies = [
+            (os.path.join(PROCESSED_DIR, f"{clip_id}_trajectory.json"), os.path.join(live_export_dir, "data/processed", f"{clip_id}_trajectory.json")),
+            (os.path.join(CLIPS_DIR, f"{clip_id}.json"), os.path.join(live_export_dir, "data/clips", f"{clip_id}.json")),
+        ]
+        if mp4_path and os.path.isfile(mp4_path):
+            copies.append((mp4_path, os.path.join(live_export_dir, "data/clips", os.path.basename(mp4_path))))
+        for mpath in _glob.glob(os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece*")):
+            copies.append((mpath, os.path.join(live_export_dir, "data/models", os.path.basename(mpath))))
+
+        for src, dst in copies:
+            if os.path.isfile(src):
+                _shutil.copy2(src, dst)
+
+        index_data[clip_id] = {"pipeline_fingerprint": fp, "updated_ts": round(_time.time(), 1)}
+        with open(idx_path, "w", encoding="utf-8") as wf:
+            json.dump(index_data, wf, indent=2)
+        print(f"  [LIVE DRIVE EXPORT] {clip_id} synced to {live_export_dir} (fp={fp})", flush=True)
+    except Exception as e:
+        print(f"  [!] Live Drive export skipped for {clip_id}: {e}", flush=True)
+
+
 def process_sliced_mp4(
     mp4_path: str,
     workpiece_name: str = "Manipulated Object",
@@ -153,6 +204,7 @@ def process_sliced_mp4(
     solver=None,
     yfilter=None,
     cache_dir: str = "",
+    live_export_dir: str = "",
     force_recompute: bool = False,
 ) -> dict:
     """
@@ -176,6 +228,7 @@ def process_sliced_mp4(
     # 1. Check persistent Drive cache first (if not forced dirty)
     if not force_recompute and cache_dir and _restore_clip_from_cache_dir(clip_id, current_fp, cache_dir):
         print(f"[DRIVE CACHE HIT] {clip_id} clean (dirty=False, fp={current_fp}) — restored in 0.1s!", flush=True)
+        _export_clip_to_live_drive(clip_id, current_fp, live_export_dir, mp4_path=mp4_path)
         with open(out_traj_check, "r", encoding="utf-8") as cf:
             cached = json.load(cf)
         return {
@@ -183,6 +236,7 @@ def process_sliced_mp4(
             "trajectory_path": out_traj_check,
             "obj_url": cached.get("obj_url", ""),
             "yield_audit": cached.get("yield_audit", {}),
+            "cache_hit": True,
         }
 
     # 2. Check local smart fingerprint cache: skip ONLY if dirty=False AND exact hash matches
@@ -195,11 +249,13 @@ def process_sliced_mp4(
             if cached.get("pipeline_fingerprint") == current_fp:
                 print(f"[CACHE HIT] {clip_id} clean (dirty=False, fp={current_fp}), skipping.", flush=True)
                 _save_clip_to_cache_dir(clip_id, current_fp, cache_dir)
+                _export_clip_to_live_drive(clip_id, current_fp, live_export_dir, mp4_path=mp4_path)
                 return {
                     "clip_id": clip_id,
                     "trajectory_path": out_traj_check,
                     "obj_url": cached.get("obj_url", ""),
                     "yield_audit": cached.get("yield_audit", {}),
+                    "cache_hit": True,
                 }
         except Exception:
             pass
@@ -429,6 +485,7 @@ def process_sliced_mp4(
         json.dump(c_meta, mf, indent=2)
 
     _save_clip_to_cache_dir(clip_id, current_fp, cache_dir)
+    _export_clip_to_live_drive(clip_id, current_fp, live_export_dir, mp4_path=mp4_path)
 
     print(
         f"  [OK] {clip_id}: frames={n_frames}, RH={clean_out['tracked_frames']}, "
@@ -436,7 +493,13 @@ def process_sliced_mp4(
         f"Yield={yield_audit['status']} (score={yield_audit['filter_score']})",
         flush=True,
     )
-    return {"clip_id": clip_id, "trajectory_path": out_traj_path, "obj_url": obj_url_out, "yield_audit": yield_audit}
+    return {
+        "clip_id": clip_id,
+        "trajectory_path": out_traj_path,
+        "obj_url": obj_url_out,
+        "yield_audit": yield_audit,
+        "cache_hit": False,
+    }
 
 
 def run_youtube_e2e(
