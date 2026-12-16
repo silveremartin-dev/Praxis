@@ -693,6 +693,10 @@
             <input type="checkbox" id="chk3dContacts" checked style="cursor:pointer; accent-color:#f59e0b;">
             <span>Contacts</span>
           </label>
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer; background:#1e293b; border:1px solid #c2785c; border-radius:4px; padding:3px 7px; font-size:10px; font-weight:600; color:#fed7aa;" title="Toggle 3D hand dermis skin envelope">
+            <input type="checkbox" id="chk3dSkin" checked style="cursor:pointer; accent-color:#fb923c;">
+            <span>Skin</span>
+          </label>
           <span style="width:1px; height:16px; background:#334155; margin:0 2px;"></span>
           <select id="meshVariantSelect" style="display:none; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:600; cursor:pointer;" title="Switch 3D object mesh plugin (Hunyuan3D / TRELLIS / TripoSG / CAD)"></select>
           <button id="btnCameraReset" class="btn btn-secondary" style="padding:3px 8px; font-size:10px;" title="Reset 3D camera (or double-click canvas)">⟲ Reset</button>
@@ -1303,17 +1307,17 @@
         color: isLeft ? 0xdca082 : 0xe2a88b,
         specular: 0x475569,
         shininess: 18,
-        transparent: showSkeleton,
-        opacity: showSkeleton ? 0.42 : 1.0,
-        depthWrite: !showSkeleton
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false
       });
       const tipMat = isGhost ? skinMat : new THREE.MeshPhongMaterial({
         color: 0xebb49a,
         specular: 0x64748b,
         shininess: 22,
-        transparent: showSkeleton,
-        opacity: showSkeleton ? 0.48 : 1.0,
-        depthWrite: !showSkeleton
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false
       });
       const boneMat = isGhost ? new THREE.MeshBasicMaterial({
         color: 0xa78bfa, // MoCap Lavender
@@ -1804,6 +1808,8 @@
             const roleColor = role === 'WORKPIECE' ? '#0891b2' : '#7c3aed';
             const nameTxt = vm.identified_name || sp.name || '—';
             const provTxt = vm.provider ? `${vm.provider}${vm.confidence ? ' (' + Math.round(vm.confidence * 100) + '%)' : ''}` : (sp.source || '—');
+            const kfIdx = (vm.keyframe_index !== undefined && vm.keyframe_index !== null) ? vm.keyframe_index : null;
+            const kfTxt = kfIdx !== null ? `Frame #${kfIdx} (${(kfIdx / (clip.fps || 30)).toFixed(2)}s)` : '—';
             const massTxt = sp.mass_g ? `${sp.mass_g} g${sp.material ? ' · ' + sp.material : ''}` : '—';
             const dimsTxt = (sp.dims_mm && sp.dims_mm.length === 3) ? `${sp.dims_mm[0]} × ${sp.dims_mm[1]} × ${sp.dims_mm[2]} mm` : '—';
             const gripTxt = sp.min_grip_force_n ? `${sp.min_grip_force_n} N` : '—';
@@ -1815,6 +1821,7 @@
                 <span style="background:${roleColor}; color:#fff; padding:1px 5px; border-radius:3px; font-size:8.5px; font-weight:700;">${role}</span>
               </div>
               <div class="meta-row"><span>Source:</span><span class="meta-val" style="color:#94a3b8;">${provTxt}</span></div>
+              <div class="meta-row"><span>Keyframe:</span><span class="meta-val" style="color:#38bdf8;">${kfTxt}</span></div>
               <div class="meta-row"><span>Weight:</span><span class="meta-val" style="color:#fbbf24;">${massTxt}</span></div>
               <div class="meta-row"><span>Dims:</span><span class="meta-val" style="color:#cbd5e1;">${dimsTxt}</span></div>
               <div class="meta-row"><span>Min Grip:</span><span class="meta-val" style="color:#34d399;">${gripTxt}</span></div>
@@ -3322,6 +3329,16 @@
         });
       }
 
+      const chk3dSkinEl = document.getElementById('chk3dSkin');
+      if (chk3dSkinEl) {
+        chk3dSkinEl.addEventListener('change', (e) => {
+          const vis = e.target.checked;
+          if (lhHandRig && lhHandRig.skinGroup) lhHandRig.skinGroup.visible = vis;
+          if (rhHandRig && rhHandRig.skinGroup) rhHandRig.skinGroup.visible = vis;
+          requestRender();
+        });
+      }
+
       document.getElementById('btnCameraReset').addEventListener('click', (e) => {
         resetCameraView(e);
       });
@@ -3909,17 +3926,20 @@
           }
         }
 
-        // Draw Articulated Joint Knuckles & Fingertips
+        // Draw Articulated Joint Knuckles & Distinct Color-Coded Fingertips
+        // Thumb (4)=Red, Index (8)=Amber, Middle (12)=Emerald, Ring (16)=Cyan, Pinky (20)=Magenta
+        const TIP_COLORS = { 4: '#ef4444', 8: '#f59e0b', 12: '#10b981', 16: '#06b6d4', 20: '#d946ef' };
         for (let k = 0; k < pts.length; k++) {
-          const isTip = (k === 4 || k === 8 || k === 12 || k === 16 || k === 20);
+          const tipColor = TIP_COLORS[k] || null;
+          const isTip = Boolean(tipColor);
           const isWrist = (k === 0);
-          const radius = (isTip || isWrist) ? Math.max(4.2, w * 0.0075) : Math.max(2.8, w * 0.005);
+          const radius = isTip ? Math.max(5.0, w * 0.0085) : (isWrist ? Math.max(4.4, w * 0.0075) : Math.max(2.6, w * 0.0046));
 
           ctx.beginPath();
           ctx.arc(pts[k][0], pts[k][1], radius, 0, Math.PI * 2);
-          ctx.fillStyle = isTip ? (isMoCap ? '#fbbf24' : '#38bdf8') : jointFill;
+          ctx.fillStyle = isTip ? tipColor : (isWrist ? '#ffffff' : jointFill);
           ctx.fill();
-          ctx.lineWidth = 1.0;
+          ctx.lineWidth = isTip ? 1.4 : 1.0;
           ctx.strokeStyle = '#050811';
           ctx.stroke();
         }
