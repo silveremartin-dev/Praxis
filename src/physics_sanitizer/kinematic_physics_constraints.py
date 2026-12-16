@@ -248,26 +248,27 @@ def enforce_tabletop_and_object_inertia(
             if min_hand_y < y_table:
                 h_arr[:, 1] += (y_table - min_hand_y)
 
-            # Law 5: When object is lifted (> 5 mm), gently snap near-contact fingertips (<= 8 mm shift)
+            # Law 5: When object is lifted (> 5 mm), rigidly shift the whole hand by <= 12 mm
+            # so the closest fingertip makes exact 0.5 mm surface contact (zero bone stretching!)
             if lifted_mm > 5.0:
-                for tip_idx in FINGERTIP_INDICES:
-                    p_local = (h_arr[tip_idx] - pos) @ rot_mat
-                    d_val = float(sdf_box(p_local[None, :], he)[0])
-                    if 0.5 < d_val <= 12.0:
-                        clamped = np.clip(p_local, -he, he)
-                        normal = p_local - clamped
-                        n_norm = float(np.linalg.norm(normal))
-                        if n_norm > 1e-6:
-                            snapped_local = clamped + (normal / n_norm) * 0.5
-                            snapped_world = snapped_local @ rot_mat.T + pos
-                            delta_tip = snapped_world - h_arr[tip_idx]
-                            d_norm = float(np.linalg.norm(delta_tip))
-                            if d_norm > 12.0:
-                                delta_tip = delta_tip * (12.0 / d_norm)
-                            h_arr[tip_idx] += delta_tip
-                            # Smoothly blend DIP and PIP joints to keep phalanx chain natural
-                            h_arr[tip_idx - 1] += 0.5 * delta_tip
-                            h_arr[tip_idx - 2] += 0.25 * delta_tip
+                tips = h_arr[FINGERTIP_INDICES]
+                local_tips = (tips - pos[None, :]) @ rot_mat
+                d_vals = sdf_box(local_tips, he)
+                best_k = int(np.argmin(d_vals))
+                d_min = float(d_vals[best_k])
+                if 0.5 < d_min <= 12.0:
+                    p_local = local_tips[best_k]
+                    clamped = np.clip(p_local, -he, he)
+                    normal = p_local - clamped
+                    n_norm = float(np.linalg.norm(normal))
+                    if n_norm > 1e-6:
+                        snapped_local = clamped + (normal / n_norm) * 0.5
+                        snapped_world = snapped_local @ rot_mat.T + pos
+                        delta_hand = snapped_world - tips[best_k]
+                        d_norm = float(np.linalg.norm(delta_hand))
+                        if d_norm > 12.0:
+                            delta_hand = delta_hand * (12.0 / d_norm)
+                        h_arr = h_arr + delta_hand[None, :]
 
             hand_list[i] = np.round(h_arr, 2).tolist()
 
@@ -379,6 +380,49 @@ def couple_hands_and_workpiece_depth(
             if float(np.linalg.norm(applied_shift)) > 0.2:
                 h_arr = h_arr + applied_shift[None, :]
                 hand_3d_list[i] = np.round(h_arr, 2).tolist()
+
+    # Bimanual 2D finger-touch coupling: when LH and RH fingertips visibly meet/touch
+    # in the video (min_tip_2d < 0.045) yet remain > 20 mm apart in 3D due to monocular
+    # depth drift, pull both hands symmetrically & rigidly to 12 mm bone-to-bone contact.
+    prev_bi_shift = np.zeros(3, dtype=np.float64)
+    for i in range(min(len(new_rh), len(new_lh), len(rh_2d), len(lh_2d))):
+        rh_a = np.asarray(new_rh[i], dtype=np.float64)
+        lh_a = np.asarray(new_lh[i], dtype=np.float64)
+        if not (_is_valid_hand(rh_a) and _is_valid_hand(lh_a)):
+            prev_bi_shift *= 0.8
+            continue
+        r2, l2 = rh_2d[i], lh_2d[i]
+        if not (r2 and l2 and len(r2) == 21 and len(l2) == 21 and r2[0][0] > -0.95 and l2[0][0] > -0.95):
+            prev_bi_shift *= 0.8
+            continue
+        r2_tips = np.asarray([r2[k] for k in FINGERTIP_INDICES], dtype=np.float64)
+        l2_tips = np.asarray([l2[k] for k in FINGERTIP_INDICES], dtype=np.float64)
+        d2_mat = np.linalg.norm(r2_tips[:, None, :] - l2_tips[None, :, :], axis=-1)
+        min_d2 = float(np.min(d2_mat))
+
+        target_bi = np.zeros(3, dtype=np.float64)
+        if min_d2 < 0.08:
+            w_bi = 1.0 if min_d2 <= 0.04 else (0.08 - min_d2) / 0.04
+            r3_tips = rh_a[FINGERTIP_INDICES]
+            l3_tips = lh_a[FINGERTIP_INDICES]
+            d3_mat = np.linalg.norm(r3_tips[:, None, :] - l3_tips[None, :, :], axis=-1)
+            flat_idx = int(np.argmin(d3_mat))
+            ri, li = divmod(flat_idx, len(FINGERTIP_INDICES))
+            min_d3 = float(d3_mat[ri, li])
+            if min_d3 > 14.0:
+                vec_rl = l3_tips[li] - r3_tips[ri]
+                v_norm = float(np.linalg.norm(vec_rl))
+                if v_norm > 1e-4:
+                    close_dist = 0.5 * w_bi * (min_d3 - 12.0)
+                    target_bi = (vec_rl / v_norm) * close_dist
+
+        applied_bi = 0.65 * target_bi + 0.35 * prev_bi_shift
+        prev_bi_shift = applied_bi
+        if float(np.linalg.norm(applied_bi)) > 0.2:
+            rh_a = rh_a + applied_bi[None, :]
+            lh_a = lh_a - applied_bi[None, :]
+            new_rh[i] = np.round(rh_a, 2).tolist()
+            new_lh[i] = np.round(lh_a, 2).tolist()
 
     return new_rh, new_lh
 

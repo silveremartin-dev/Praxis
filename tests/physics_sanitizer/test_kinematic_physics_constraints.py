@@ -102,3 +102,29 @@ def test_inter_hand_and_object_non_penetration_allows_contact_zero_overlap():
     assert audit["inter_hand_separations"] == 1
     # Hands separated from interpenetration
     assert float(np.linalg.norm(rh_a[9] - lh_a[9])) >= 8.0
+    # Zero thumb/finger bone stretching after SDF projection!
+    orig_thumb_len = float(np.linalg.norm(h_rh[4] - h_rh[3]))
+    after_thumb_len = float(np.linalg.norm(rh_a[4] - rh_a[3]))
+    assert np.isclose(orig_thumb_len, after_thumb_len, atol=0.1)
+
+
+def test_bimanual_finger_touch_closes_10cm_gap_rigidly():
+    he = [20.0, 20.0, 20.0]
+    wp = [
+        {"workpiece_pos": [0.0, 0.0, 0.0], "workpiece_quat": [0.0, 0.0, 0.0, 1.0], "wp_2d": [0.1, 0.1]}
+        for _ in range(8)
+    ]
+    # Hands 100mm apart in 3D, but their fingertips touch in 2D (0.50 vs 0.52)
+    h_rh = _canonical_hand(1.0) + np.array([50.0, 0.0, 0.0])
+    h_lh = _canonical_hand(1.0) + np.array([-50.0, 0.0, 0.0])
+    rh_3d = [h_rh.tolist() for _ in range(8)]
+    lh_3d = [h_lh.tolist() for _ in range(8)]
+    rh_2d = [[[0.52, 0.50]] * 21 for _ in range(8)]
+    lh_2d = [[[0.50, 0.50]] * 21 for _ in range(8)]
+
+    out_rh, out_lh = couple_hands_and_workpiece_depth(wp, rh_3d, lh_3d, rh_2d, lh_2d, he)
+    r_f = np.asarray(out_rh[-1], dtype=np.float64)
+    l_f = np.asarray(out_lh[-1], dtype=np.float64)
+    min_tip_d = float(np.min(np.linalg.norm(r_f[[4, 8, 12, 16, 20], None, :] - l_f[None, [4, 8, 12, 16, 20], :], axis=-1)))
+    assert min_tip_d < 20.0
+    assert np.isclose(float(np.linalg.norm(r_f[4] - r_f[3])), float(np.linalg.norm(h_rh[4] - h_rh[3])), atol=0.1)

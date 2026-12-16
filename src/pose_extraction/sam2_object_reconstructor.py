@@ -61,6 +61,59 @@ def find_initial_grasp_prompt(
     return best_frame, best_pt
 
 
+def _skin_fraction_in_mask(bgr_frame: np.ndarray, mask_bin: np.ndarray) -> float:
+    """Returns fraction of pixels inside `mask_bin` that match human skin (YCrCb + HSV)."""
+    if bgr_frame is None or mask_bin is None:
+        return 0.0
+    m = mask_bin > 0
+    area = int(np.count_nonzero(m))
+    if area < 20:
+        return 0.0
+    hsv = cv2.cvtColor(bgr_frame, cv2.COLOR_BGR2HSV)
+    ycrcb = cv2.cvtColor(bgr_frame, cv2.COLOR_BGR2YCrCb)
+    skin_y = cv2.inRange(ycrcb, np.array([40, 135, 82]), np.array([255, 178, 128]))
+    skin_h = cv2.inRange(hsv, np.array([0, 22, 42]), np.array([24, 220, 255]))
+    skin = (skin_y > 0) & (skin_h > 0)
+    return float(np.count_nonzero(skin & m)) / float(area)
+
+
+def _box_near_active_hands(
+    box: List[int],
+    rh_2d: List[List[List[float]]],
+    lh_2d: List[List[List[float]]],
+    img_w: int,
+    img_h: int,
+    max_dist_px: float = 140.0,
+) -> bool:
+    """
+    Physical manipulation criterion: an object is only considered manipulated if at least one
+    active hand approaches/contacts its bounding box during the clip (rejects static untouched
+    background clutter sitting in corners).
+    """
+    x0, y0, x1, y1 = [float(v) for v in box]
+    n = max(len(rh_2d), len(lh_2d))
+    step = max(1, n // 40)
+    hits = 0
+    for i in range(0, n, step):
+        for track in (rh_2d, lh_2d):
+            if i >= len(track):
+                continue
+            pts = track[i]
+            if not (pts and len(pts) == 21 and pts[0][0] > -0.95):
+                continue
+            for k in (4, 8, 9, 12):  # thumb tip, index tip, palm, middle tip
+                px = float(pts[k][0]) * img_w
+                py = float(pts[k][1]) * img_h
+                dx = max(0.0, x0 - px, px - x1)
+                dy = max(0.0, y0 - py, py - y1)
+                if np.hypot(dx, dy) <= max_dist_px:
+                    hits += 1
+                    break
+            if hits >= 2:
+                return True
+    return False
+
+
 def collect_negative_hand_points(
     rh_2d: List[List[List[float]]],
     lh_2d: List[List[List[float]]],
@@ -70,21 +123,26 @@ def collect_negative_hand_points(
     pos_pt: Tuple[int, int],
 ) -> List[List[int]]:
     """
-    Collects 2D negative prompt points (`label = 0`) on the operator's wrists and palms
-    so SAM 2 strictly excludes human hands and segments ONLY the manipulated workpiece.
+    Collects dense 2D negative prompt points (`label = 0`) across wrists, palms, knuckles,
+    and forearm entry stubs so SAM 2 strictly excludes human skin/arms and segments ONLY
+    the rigid object held between the fingers.
     """
     neg_pts: List[List[int]] = []
     px, py = pos_pt
     for track in (rh_2d, lh_2d):
         if frame_idx < len(track):
             pts = track[frame_idx]
-            if pts and len(pts) == 21 and pts[0][0] >= 0.0 and pts[0][1] >= 0.0:
-                for j_idx in (0, 9):  # Wrist and middle-MCP palm center
-                    nx = int(round(float(pts[j_idx][0]) * img_w))
-                    ny = int(round(float(pts[j_idx][1]) * img_h))
+            if pts and len(pts) == 21 and pts[0][0] > -0.95 and pts[9][0] > -0.95:
+                # Wrist, thumb MCP, index/middle/ring/pinky MCPs
+                cand_coords = [(float(pts[j][0]) * img_w, float(pts[j][1]) * img_h) for j in (0, 2, 5, 9, 13, 17)]
+                # Add forearm stub point behind wrist along (wrist - middle_mcp)
+                w_x, w_y = float(pts[0][0]) * img_w, float(pts[0][1]) * img_h
+                m_x, m_y = float(pts[9][0]) * img_w, float(pts[9][1]) * img_h
+                cand_coords.append((w_x + 0.55 * (w_x - m_x), w_y + 0.55 * (w_y - m_y)))
+                for fx_p, fy_p in cand_coords:
+                    nx, ny = int(round(fx_p)), int(round(fy_p))
                     if 0 <= nx < img_w and 0 <= ny < img_h:
-                        # Only add negative point if clearly separated (> 24 px) from positive object prompt
-                        if (nx - px) ** 2 + (ny - py) ** 2 > 24 * 24:
+                        if (nx - px) ** 2 + (ny - py) ** 2 > 18 * 18:
                             neg_pts.append([nx, ny])
     return neg_pts
 
@@ -268,16 +326,24 @@ def track_and_reconstruct_object_sam2(
     M_CV2GL = np.diag([1.0, -1.0, -1.0])
     half_extents = np.maximum(np.asarray(dims_mm, dtype=np.float64) * 0.5, 5.0)
 
-    # Grounded-SAM-2: prefer text-prompted GroundingDINO object box on clean early frames
-    # over blind grasp-midpoint clicks (eliminates hand-as-object segmentation!)
+    # Grounded-SAM-2: prefer text-prompted GroundingDINO object box ONLY IF it is actually
+    # approached/manipulated by an active hand (rejects static untouched corner clutter!).
     gd_box = None
     if object_name and object_name != "Manipulated Object":
         from src.pose_extraction.grounded_sam2_detector import detect_object_box_grounding_dino
         gd_res = detect_object_box_grounding_dino(video_path, object_name, device=device)
         if gd_res is not None:
-            prompt_f, gd_box, _ = gd_res
-            px = (gd_box[0] + gd_box[2]) // 2
-            py = (gd_box[1] + gd_box[3]) // 2
+            cand_f, cand_box, _ = gd_res
+            if _box_near_active_hands(cand_box, rh_2d, lh_2d, w, h, max_dist_px=140.0):
+                prompt_f, gd_box = cand_f, cand_box
+                px = (gd_box[0] + gd_box[2]) // 2
+                py = (gd_box[1] + gd_box[3]) // 2
+            else:
+                print(
+                    f"  [SAM2] Rejected static background GroundingDINO box {cand_box} (untouched by hands); "
+                    f"using active grasp-pocket contact prompt.",
+                    flush=True,
+                )
 
     if gd_box is None:
         prompt_f, (px, py) = find_initial_grasp_prompt(rh_2d, lh_2d, w, h)
@@ -338,10 +404,14 @@ def track_and_reconstruct_object_sam2(
                     centroids_2d.append((cu, cv_y))
                     angles_rad.append(float(np.deg2rad(ang_deg)))
                     all_masks.append(mask_bin)
-                    if area > best_area and res.orig_img is not None:
-                        best_area = area
-                        best_mask = mask_bin.copy()
-                        best_bgr = res.orig_img.copy()
+                    if res.orig_img is not None:
+                        # Strongly prefer non-skin object masks over accidentally segmented wrists/arms
+                        skin_frac = _skin_fraction_in_mask(res.orig_img, mask_bin)
+                        eff_area = area * (0.05 if skin_frac > 0.45 else (1.0 - 0.8 * skin_frac))
+                        if eff_area > best_area:
+                            best_area = eff_area
+                            best_mask = mask_bin.copy()
+                            best_bgr = res.orig_img.copy()
                     continue
             centroids_2d.append(None)
             angles_rad.append(0.0)

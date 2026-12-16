@@ -90,31 +90,51 @@ def project_joints_outside_box_sdf(
     sdf_before = sdf_box(local_pts, he)
     pen_before = float(max(0.0, -np.min(sdf_before)))
 
-    projected_count = 0
-    for j in range(local_pts.shape[0]):
-        d = float(sdf_before[j])
-        if d < min_clearance_mm:
-            p = local_pts[j]
-            # Distance to each of the 6 box faces along local X, Y, Z
-            gaps = he - np.abs(p)  # positive inside, negative outside
-            if np.all(gaps > 0):
-                # Strictly inside box: push out through the nearest face
-                axis = int(np.argmin(gaps))
-                sign = 1.0 if p[axis] >= 0.0 else -1.0
-                p[axis] = sign * (he[axis] + min_clearance_mm)
-            else:
-                # Just outside box (0 <= d < min_clearance_mm): push along outward normal
-                clamped = np.clip(p, -he, he)
-                normal = p - clamped
-                n_norm = float(np.linalg.norm(normal))
-                if n_norm > 1e-6:
-                    p = clamped + (normal / n_norm) * min_clearance_mm
-                else:
-                    axis = int(np.argmin(np.abs(gaps)))
-                    sign = 1.0 if p[axis] >= 0.0 else -1.0
-                    p[axis] = sign * (he[axis] + min_clearance_mm)
-            local_pts[j] = p
-            projected_count += 1
+    def _joint_escape_vec(p_j: np.ndarray) -> np.ndarray:
+        gaps = he - np.abs(p_j)
+        if np.all(gaps > 0):
+            axis = int(np.argmin(gaps))
+            sign = 1.0 if p_j[axis] >= 0.0 else -1.0
+            target = p_j.copy()
+            target[axis] = sign * (he[axis] + min_clearance_mm)
+            return target - p_j
+        clamped = np.clip(p_j, -he, he)
+        normal = p_j - clamped
+        n_norm = float(np.linalg.norm(normal))
+        if n_norm > 1e-6:
+            return (clamped + (normal / n_norm) * min_clearance_mm) - p_j
+        axis = int(np.argmin(np.abs(gaps)))
+        sign = 1.0 if p_j[axis] >= 0.0 else -1.0
+        target = p_j.copy()
+        target[axis] = sign * (he[axis] + min_clearance_mm)
+        return target - p_j
+
+    projected_count = int(np.sum(sdf_before < min_clearance_mm))
+    if projected_count > 0:
+        # Rigid whole-hand translation passes (preserves 100.0% of all rigid bone lengths —
+        # NEVER stretches individual phalanges or bends thumbs at 90 degrees!)
+        for _ in range(4):
+            cur_sdf = sdf_box(local_pts, he)
+            deepest_j = int(np.argmin(cur_sdf))
+            if float(cur_sdf[deepest_j]) >= min_clearance_mm - 1e-4:
+                break
+            shift = _joint_escape_vec(local_pts[deepest_j])
+            local_pts = local_pts + shift[None, :]
+
+        # If a straddling grasp still has residual penetration, shift rigidly along palm outward axis
+        cur_sdf = sdf_box(local_pts, he)
+        if float(np.min(cur_sdf)) < min_clearance_mm - 1e-4:
+            palm_idx = 9 if local_pts.shape[0] > 9 else 0
+            out_dir = local_pts[palm_idx].copy()
+            od_norm = float(np.linalg.norm(out_dir))
+            out_dir = (out_dir / od_norm) if od_norm > 1e-4 else np.array([1.0, 0.0, 0.0])
+            for _ in range(12):
+                cur_sdf = sdf_box(local_pts, he)
+                min_d = float(np.min(cur_sdf))
+                if min_d >= min_clearance_mm - 1e-4:
+                    break
+                step_mm = max(1.0, min_clearance_mm - min_d + 0.5)
+                local_pts = local_pts + out_dir[None, :] * step_mm
 
     sdf_after = sdf_box(local_pts, he)
     pen_after = float(max(0.0, -np.min(sdf_after)))
