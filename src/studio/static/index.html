@@ -697,6 +697,10 @@
             <input type="checkbox" id="chk3dSkin" checked style="cursor:pointer; accent-color:#fb923c;">
             <span>Skin</span>
           </label>
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer; background:#1e293b; border:1px solid #d97706; border-radius:4px; padding:3px 7px; font-size:10px; font-weight:600; color:#fde68a;" title="Toggle continuous 778-vertex watertight MANO hand surface mesh (exported by WiLoR GPU)">
+            <input type="checkbox" id="chk3dMano" checked style="cursor:pointer; accent-color:#f59e0b;">
+            <span>MANO Mesh</span>
+          </label>
           <span style="width:1px; height:16px; background:#334155; margin:0 2px;"></span>
           <select id="meshVariantSelect" style="display:none; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:600; cursor:pointer;" title="Switch 3D object mesh plugin (Hunyuan3D / TRELLIS / TripoSG / CAD)"></select>
           <button id="btnCameraReset" class="btn btn-secondary" style="padding:3px 8px; font-size:10px;" title="Reset 3D camera (or double-click canvas)">⟲ Reset</button>
@@ -940,10 +944,21 @@
         </div>
 
         <div style="background:#070b14; border:1px solid #1e293b; border-radius:6px; padding:10px;">
-          <div style="color:#e2e8f0; font-weight:700; margin-bottom:4px;">5. Studio Controls</div>
-          <strong>3D Viewport</strong>: Left-Drag = Rotate (default) &nbsp;|&nbsp; Scroll Wheel = Zoom &nbsp;|&nbsp; Right-Drag = Pan &nbsp;|&nbsp; Double-Click = Reset Camera.<br>
-          <strong>Playback</strong>: Space = Play/Pause &nbsp;|&nbsp; <code>-1f / +1f</code> = Single-frame step &nbsp;|&nbsp; <code>&times;1/10</code> = Slow-motion inspection.<br>
-          <strong>Unified Layers</strong>: Checkboxes in the 3D toolbar toggle <strong>MoCap GT</strong> and <strong>Praxis Solver</strong> simultaneously across both the 2D video overlay and 3D viewport.
+          <div style="color:#e2e8f0; font-weight:700; margin-bottom:4px;">5. Studio Controls &amp; 2D Fingertip Color Legend</div>
+          <strong>2D Video Fingertip Colors</strong>:
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin:5px 0 7px 0; font-family:monospace; font-size:10px;">
+            <span style="background:#450a0a; border:1px solid #ef4444; color:#fca5a5; padding:2px 6px; border-radius:4px;">● Thumb (4)</span>
+            <span style="background:#451a03; border:1px solid #f59e0b; color:#fde68a; padding:2px 6px; border-radius:4px;">● Index (8)</span>
+            <span style="background:#052e16; border:1px solid #10b981; color:#86efac; padding:2px 6px; border-radius:4px;">● Middle (12)</span>
+            <span style="background:#083344; border:1px solid #06b6d4; color:#67e8f9; padding:2px 6px; border-radius:4px;">● Ring (16)</span>
+            <span style="background:#4a044e; border:1px solid #d946ef; color:#f5d0fe; padding:2px 6px; border-radius:4px;">● Pinky (20)</span>
+            <span style="background:#1e293b; border:1px solid #cbd5e1; color:#ffffff; padding:2px 6px; border-radius:4px;">● Wrist (0)</span>
+          </div>
+          <strong>Hand Skeleton Colors</strong>: Emerald = Right Hand (RH) &nbsp;|&nbsp; Cyan = Left Hand (LH) &nbsp;|&nbsp; Purple = MoCap Ground Truth.<br>
+          <strong>3D Viewport Layers</strong>: <code>MoCap GT</code>, <code>Praxis Solver</code>, <code>3D Workpiece</code>, <code>Contacts</code>, <code>Skin</code> (capsule envelope), <code>MANO Mesh</code> (continuous 778-vertex watertight WiLoR surface), and <code>3D:</code> engine switcher (Hunyuan3D / SF3D-TripoSR / TripoSG / CAD).<br>
+          <strong>Navigation</strong>: Left-Drag = Rotate &nbsp;|&nbsp; Wheel = Zoom &nbsp;|&nbsp; Right-Drag = Pan &nbsp;|&nbsp; Double-Click = Reset.<br>
+          <strong>Playback</strong>: Space = Play/Pause &nbsp;|&nbsp; <code>-1f / +1f</code> = Single-frame step &nbsp;|&nbsp; <code>&times;1/10</code> = Slow-motion &nbsp;|&nbsp; <code>F</code> = Fullscreen.<br>
+          <strong>Quality Gates &amp; Object ID</strong>: Left tabs show <strong>Scene Info</strong> (5 Input Pre-Controls, 4 Output Post-Controls, and <strong>Florence-2 &rarr; Gemini Vision</strong> multi-object specs with keyframe &amp; lifecycle) and <strong>Quarantine</strong> (isolated rejected clips excluded from LeRobot exports).
         </div>
       </div>
 
@@ -1288,6 +1303,10 @@
     let dynamicWorkpieceGroup = null;
     let dynamicToolGroup = null;
     let secondarySceneObjects = []; // Multi-object 3D meshes synced to scene_objects[1..N]
+    let manoRhMesh = null;
+    let manoLhMesh = null;
+    let manoKfIndices = { rh: [], lh: [] };
+    let showManoMesh = true;
 
     function createSingleHandRig(isLeft, isGhost = false) {
       const skinGroup = new THREE.Group();
@@ -1993,6 +2012,89 @@
       }
     }
 
+    function rebuildManoMeshes(traj) {
+      if (manoRhMesh && sceneGroup) { sceneGroup.remove(manoRhMesh); manoRhMesh.geometry.dispose(); manoRhMesh = null; }
+      if (manoLhMesh && sceneGroup) { sceneGroup.remove(manoLhMesh); manoLhMesh.geometry.dispose(); manoLhMesh = null; }
+      manoKfIndices = { rh: [], lh: [] };
+      if (!traj || !Array.isArray(traj.mano_faces) || traj.mano_faces.length === 0) return;
+
+      const flatIdx = [];
+      for (let i = 0; i < traj.mano_faces.length; i++) {
+        const f = traj.mano_faces[i];
+        flatIdx.push(f[0], f[1], f[2]);
+      }
+
+      const makeMesh = (kfDict, colorHex) => {
+        if (!kfDict) return null;
+        const keys = Object.keys(kfDict).map(Number).sort((a, b) => a - b);
+        if (keys.length === 0) return null;
+        const firstV = kfDict[String(keys[0])];
+        if (!Array.isArray(firstV) || firstV.length !== 778) return null;
+        const geo = new THREE.BufferGeometry();
+        const pos = new Float32Array(778 * 3);
+        for (let i = 0; i < 778; i++) {
+          pos[i * 3] = firstV[i][0];
+          pos[i * 3 + 1] = firstV[i][1];
+          pos[i * 3 + 2] = firstV[i][2];
+        }
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setIndex(flatIdx);
+        geo.computeVertexNormals();
+        const mat = new THREE.MeshPhongMaterial({
+          color: colorHex,
+          specular: 0x334155,
+          shininess: 20,
+          transparent: true,
+          opacity: 0.78,
+          side: THREE.DoubleSide,
+        });
+        const m = new THREE.Mesh(geo, mat);
+        m.visible = false;
+        sceneGroup.add(m);
+        return { mesh: m, keys };
+      };
+
+      const rhObj = makeMesh(traj.mano_rh_keyframes, 0xe8b094);
+      if (rhObj) { manoRhMesh = rhObj.mesh; manoKfIndices.rh = rhObj.keys; }
+      const lhObj = makeMesh(traj.mano_lh_keyframes, 0xdca082);
+      if (lhObj) { manoLhMesh = lhObj.mesh; manoKfIndices.lh = lhObj.keys; }
+    }
+
+    function updateManoMeshForFrame(mesh, keys, kfDict, wristPos, frameIdx) {
+      if (!mesh || !keys || keys.length === 0 || !kfDict || !showManoMesh || !wristPos) {
+        if (mesh) mesh.visible = false;
+        return;
+      }
+      if (Math.abs(wristPos[0]) < 1e-3 && Math.abs(wristPos[1]) < 1e-3 && Math.abs(wristPos[2]) < 1e-3) {
+        mesh.visible = false;
+        return;
+      }
+      // Find bracketing sparse MANO keyframes around frameIdx for smooth interpolation
+      let k0 = keys[0], k1 = keys[keys.length - 1];
+      for (let i = 0; i < keys.length; i++) {
+        if (keys[i] <= frameIdx) k0 = keys[i];
+        if (keys[i] >= frameIdx) { k1 = keys[i]; break; }
+      }
+      if (Math.abs(frameIdx - k0) > 12 && Math.abs(k1 - frameIdx) > 12) {
+        mesh.visible = false;
+        return;
+      }
+      const v0 = kfDict[String(k0)];
+      const v1 = kfDict[String(k1)] || v0;
+      const t = (k1 > k0) ? Math.min(1, Math.max(0, (frameIdx - k0) / (k1 - k0))) : 0;
+      const posAttr = mesh.geometry.attributes.position;
+      const arr = posAttr.array;
+      for (let i = 0; i < 778; i++) {
+        arr[i * 3]     = v0[i][0] + (v1[i][0] - v0[i][0]) * t;
+        arr[i * 3 + 1] = v0[i][1] + (v1[i][1] - v0[i][1]) * t;
+        arr[i * 3 + 2] = v0[i][2] + (v1[i][2] - v0[i][2]) * t;
+      }
+      posAttr.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+      mesh.position.set(wristPos[0], wristPos[1], wristPos[2]);
+      mesh.visible = true;
+    }
+
     // ---------------- CLIP SELECTION & INSTANT 3D SWITCHING ----------------
     let clipSelectSeq = 0;
 
@@ -2080,6 +2182,7 @@
           currentTrajectory = await trajRes.json();
           renderQualityGateUI(currentClip, currentTrajectory);
           rebuildSecondarySceneObjects(currentTrajectory.scene_objects || []);
+          rebuildManoMeshes(currentTrajectory);
           if (currentTrajectory && currentTrajectory.workpiece_physics) {
             const p = currentTrajectory.workpiece_physics;
             const elMass = document.getElementById('lblPhysicalMass');
@@ -3339,6 +3442,20 @@
         });
       }
 
+      const chk3dManoEl = document.getElementById('chk3dMano');
+      if (chk3dManoEl) {
+        chk3dManoEl.addEventListener('change', (e) => {
+          showManoMesh = e.target.checked;
+          if (!showManoMesh) {
+            if (manoRhMesh) manoRhMesh.visible = false;
+            if (manoLhMesh) manoLhMesh.visible = false;
+          } else {
+            updateSceneForTime(currentPlayTime);
+          }
+          requestRender();
+        });
+      }
+
       document.getElementById('btnCameraReset').addEventListener('click', (e) => {
         resetCameraView(e);
       });
@@ -3748,6 +3865,14 @@
               entry.mesh.visible = false;
             }
           });
+        }
+
+        // 2c. Animate continuous 778-vertex watertight MANO hand meshes (when exported by WiLoR GPU)
+        if (currentTrajectory && (manoRhMesh || manoLhMesh)) {
+          const rhW = (f0.rh_joints && f0.rh_joints[0]) ? f0.rh_joints[0] : null;
+          const lhW = (f0.lh_joints && f0.lh_joints[0]) ? f0.lh_joints[0] : null;
+          updateManoMeshForFrame(manoRhMesh, manoKfIndices.rh, currentTrajectory.mano_rh_keyframes, rhW, fIdx0);
+          updateManoMeshForFrame(manoLhMesh, manoKfIndices.lh, currentTrajectory.mano_lh_keyframes, lhW, fIdx0);
         }
 
         // 3. Animate Tool (L-shaped Bypass Needle / Folding Drop-Key Link / Tweezers / Driver / WD-40 Nozzle / Singer Faceplate)

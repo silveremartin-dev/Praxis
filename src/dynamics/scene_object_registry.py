@@ -195,9 +195,81 @@ class DynamicSceneObjectRegistry:
             )
         ]
 
-        # Periodic contact-snapshot scan to detect secondary objects held by the complementary hand
-        # (enforcing `<= 1 object per hand`: if RH holds obj_0 and LH has independent structured contact,
-        # register obj_1 on LH with its exact appearance/disappearance window!)
+        # Stage A: Florence-2 zero-shot periodic multi-object discovery -> Gemini Vision grounding
+        # Discovers ALL objects across the clip (including objects appearing mid-clip or late-clip)
+        florence_objs = []
+        if video_path and os.path.isfile(video_path):
+            try:
+                from src.dynamics.florence2_detector import Florence2ObjectDetector
+                florence_objs = Florence2ObjectDetector().scan_video_objects(
+                    video_path, interval_sec=2.5, max_frames=12
+                )
+            except Exception:
+                florence_objs = []
+
+        if florence_objs:
+            palette = ["#a78bfa", "#f59e0b", "#34d399", "#f472b6", "#fb7185", "#60a5fa"]
+            seen_low = {primary_name.lower()}
+            comp_hand_default = "LH" if p_holder == "RH" else ("RH" if p_holder == "LH" else "LH")
+            for idx_f, fo in enumerate(florence_objs[:6]):
+                f_label = fo["label"]
+                f_prov = "florence2_od"
+                f_conf = 0.72
+                est_mass = None
+                est_dims = None
+                # Refine Florence-2 crop with Gemini Vision / Google Vision for exact model, weight & dims
+                live_m = (
+                    self.identifier._query_gemini_vision(fo["crop_jpeg"], fo["best_frame_idx"])
+                    or self.identifier._query_google_vision_web_detection(fo["crop_jpeg"], fo["best_frame_idx"])
+                )
+                if live_m:
+                    f_label = live_m.identified_name
+                    f_prov = f"florence2+{live_m.provider}"
+                    f_conf = live_m.confidence
+                    est_mass = live_m.estimated_mass_g
+                    est_dims = list(live_m.estimated_dims_mm) if live_m.estimated_dims_mm else None
+
+                if f_label.lower() in seen_low:
+                    continue
+                seen_low.add(f_label.lower())
+                spec = self.resolver.resolve(f_label, visual_dims_mm=est_dims)
+                final_mass = est_mass if (est_mass is not None and spec.source == "volumetric_density_estimate") else spec.mass_g
+                s_role, s_fn = infer_role_and_function(f_label, default_role="tool")
+                f_start = int(fo["frame_appear"])
+                f_end = int(fo["frame_disappear"])
+                if f_end <= f_start:
+                    f_end = min(n_frames - 1, f_start + int(fps * 2.5))
+                holder = comp_hand_default if idx_f == 0 else "TABLETOP"
+                h_track = (lh_3d if holder == "LH" else rh_3d) if holder in ("LH", "RH") else []
+                records.append(
+                    SceneObjectRecord(
+                        object_id=f"obj_{len(records)}",
+                        name=f_label,
+                        role=s_role,
+                        function=s_fn,
+                        held_by=holder,
+                        t_appear_sec=round(f_start / max(fps, 1.0), 2),
+                        t_disappear_sec=round(f_end / max(fps, 1.0), 2),
+                        frame_appear=f_start,
+                        frame_disappear=f_end,
+                        mass_g=round(float(final_mass), 1),
+                        dims_mm=[round(float(v), 1) for v in spec.dims_mm],
+                        material=spec.material,
+                        min_grip_force_n=round(float(final_mass) * 0.00981 / max(spec.friction_coeff, 0.15) * 1.5, 2),
+                        provider=f_prov,
+                        confidence=round(float(f_conf), 3),
+                        obj_url=None,
+                        color_hex=palette[idx_f % len(palette)],
+                        trajectory_6dof=(
+                            self._build_hand_coupled_trajectory(h_track, f_start, f_end, list(spec.dims_mm))
+                            if h_track else []
+                        ),
+                    )
+                )
+            return records
+
+        # Stage B (CPU / offline fallback): Periodic contact-snapshot scan to detect secondary objects
+        # held by the complementary hand (enforcing `<= 1 object per hand`)
         snapshots = []
         if video_path and os.path.isfile(video_path):
             try:

@@ -242,9 +242,15 @@ class WiLoRHandSolver:
         rh_raw_2d: List[Optional[np.ndarray]] = []
         lh_raw_3d: List[Optional[np.ndarray]] = []
         lh_raw_2d: List[Optional[np.ndarray]] = []
+        rh_raw_verts: List[Optional[np.ndarray]] = []
+        lh_raw_verts: List[Optional[np.ndarray]] = []
+        mano_faces_list: Optional[List[List[int]]] = None
+        if hasattr(self.pipe, "mano_faces") and self.pipe.mano_faces is not None:
+            mano_faces_list = np.asarray(self.pipe.mano_faces, dtype=np.int32).tolist()
 
         last_rh_c: Optional[np.ndarray] = None
         last_lh_c: Optional[np.ndarray] = None
+        f_counter = 0
 
         while True:
             ret, bgr = cap.read()
@@ -269,8 +275,20 @@ class WiLoRHandSolver:
                 pts_local_mm = (pts_local_m - pts_local_m[0:1]) * 1000.0
                 # Anchor local palm length to physiological adult scale (~86 mm)
                 cur_palm = float(np.linalg.norm(pts_local_mm[9] - pts_local_mm[0]))
-                if cur_palm > 5.0:
-                    pts_local_mm = pts_local_mm * (86.0 / cur_palm)
+                palm_scale = (86.0 / cur_palm) if cur_palm > 5.0 else 1.0
+                pts_local_mm = pts_local_mm * palm_scale
+
+                # Capture wrist-relative watertight MANO 778-vertex mesh every 3rd frame (10 Hz)
+                verts_local_three = None
+                if f_counter % 3 == 0:
+                    raw_v = preds.get("pred_vertices")
+                    if raw_v is not None:
+                        v_m = np.asarray(raw_v, dtype=np.float64).reshape(-1, 3)
+                        if v_m.shape[0] == 778:
+                            v_local_mm = (v_m - pts_local_m[0:1]) * 1000.0 * palm_scale
+                            verts_local_three = v_local_mm @ M_CV2GL.T
+                    if mano_faces_list is None and preds.get("mano_faces") is not None:
+                        mano_faces_list = np.asarray(preds["mano_faces"], dtype=np.int32).tolist()
 
                 kp2 = preds.get("pred_keypoints_2d")
                 if kp2 is not None:
@@ -327,12 +345,14 @@ class WiLoRHandSolver:
                         break
                 if is_dup:
                     continue
-                cands.append((pts_cam_mm, p2_norm, c2, is_right_bool))
+                cands.append((pts_cam_mm, p2_norm, c2, is_right_bool, verts_local_three))
 
             # Chirality assignment: respect WiLoR's explicit `is_right` classifier first,
             # falling back to egocentric horizontal ordering (u_LH < u_RH) when ambiguous.
             cur_rh = None
             cur_lh = None
+            cur_rh_v = None
+            cur_lh_v = None
             if len(cands) >= 2:
                 # Prefer a clean (LH, RH) pair when WiLoR explicitly distinguishes both sides
                 lh_cands = [c for c in cands if c[3] is False]
@@ -341,35 +361,40 @@ class WiLoRHandSolver:
                     c_l = min(lh_cands, key=lambda c: float(c[1][0, 0]))
                     c_r = max(rh_cands, key=lambda c: float(c[1][0, 0]))
                     cur_lh, cur_rh = (c_l[0], c_l[1]), (c_r[0], c_r[1])
+                    cur_lh_v, cur_rh_v = c_l[4], c_r[4]
                     last_lh_c, last_rh_c = c_l[2], c_r[2]
                 else:
                     c_sorted = sorted(cands[:2], key=lambda c: float(c[1][0, 0]))
                     cur_lh, cur_rh = (c_sorted[0][0], c_sorted[0][1]), (c_sorted[1][0], c_sorted[1][1])
+                    cur_lh_v, cur_rh_v = c_sorted[0][4], c_sorted[1][4]
                     last_lh_c, last_rh_c = c_sorted[0][2], c_sorted[1][2]
             elif len(cands) == 1:
                 c0 = cands[0]
                 if c0[3] is True:
-                    cur_rh, last_rh_c = (c0[0], c0[1]), c0[2]
+                    cur_rh, cur_rh_v, last_rh_c = (c0[0], c0[1]), c0[4], c0[2]
                 elif c0[3] is False:
-                    cur_lh, last_lh_c = (c0[0], c0[1]), c0[2]
+                    cur_lh, cur_lh_v, last_lh_c = (c0[0], c0[1]), c0[4], c0[2]
                 else:
                     wu = float(c0[1][0, 0])
                     if wu < 0.44:
-                        cur_lh, last_lh_c = (c0[0], c0[1]), c0[2]
+                        cur_lh, cur_lh_v, last_lh_c = (c0[0], c0[1]), c0[4], c0[2]
                     elif wu > 0.56:
-                        cur_rh, last_rh_c = (c0[0], c0[1]), c0[2]
+                        cur_rh, cur_rh_v, last_rh_c = (c0[0], c0[1]), c0[4], c0[2]
                     else:
                         d_rh = float(np.linalg.norm(c0[2] - last_rh_c)) if last_rh_c is not None else 9.9
                         d_lh = float(np.linalg.norm(c0[2] - last_lh_c)) if last_lh_c is not None else 9.9
                         if d_rh <= d_lh:
-                            cur_rh, last_rh_c = (c0[0], c0[1]), c0[2]
+                            cur_rh, cur_rh_v, last_rh_c = (c0[0], c0[1]), c0[4], c0[2]
                         else:
-                            cur_lh, last_lh_c = (c0[0], c0[1]), c0[2]
+                            cur_lh, cur_lh_v, last_lh_c = (c0[0], c0[1]), c0[4], c0[2]
 
             rh_raw_3d.append(cur_rh[0] if cur_rh else None)
             rh_raw_2d.append(cur_rh[1] if cur_rh else None)
             lh_raw_3d.append(cur_lh[0] if cur_lh else None)
             lh_raw_2d.append(cur_lh[1] if cur_lh else None)
+            rh_raw_verts.append(cur_rh_v)
+            lh_raw_verts.append(cur_lh_v)
+            f_counter += 1
 
         cap.release()
         n_frames = len(rh_raw_3d)
@@ -430,6 +455,18 @@ class WiLoRHandSolver:
 
         rh_o3, rh_o2 = _fmt(rh_s3, rh_s2)
         lh_o3, lh_o2 = _fmt(lh_s3, lh_s2)
+        # Pack sparse wrist-relative MANO 778-vertex keyframes (every 3rd frame -> ~10 Hz, compact JSON)
+        mano_rh_kf = {
+            str(i): np.round(v, 1).tolist()
+            for i, v in enumerate(rh_raw_verts)
+            if v is not None
+        }
+        mano_lh_kf = {
+            str(i): np.round(v, 1).tolist()
+            for i, v in enumerate(lh_raw_verts)
+            if v is not None
+        }
+
         return {
             "n_frames": n_frames,
             "width": w,
@@ -442,6 +479,9 @@ class WiLoRHandSolver:
             "rh_joints_2d": rh_o2,
             "lh_joints_3d": lh_o3,
             "lh_joints_2d": lh_o2,
+            "mano_faces": mano_faces_list,
+            "mano_rh_keyframes": mano_rh_kf,
+            "mano_lh_keyframes": mano_lh_kf,
             "sdf_audit": {
                 "enabled": use_sdf,
                 "max_penetration_before_mm": round(max_pen_before, 3),
