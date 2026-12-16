@@ -547,6 +547,12 @@ def run_youtube_e2e(
     max_clips: int = 1,
     use_sam2: bool = False,
     use_wilor: bool = False,
+    object_3d_plugin: str = "auto",
+    object_6dof_plugin: str = "auto",
+    cache_dir: str = "",
+    live_export_dir: str = "",
+    force_recompute: bool = False,
+    solver=None,
 ) -> list:
     raw_dir = os.path.join(REPO_ROOT, "data", "raw")
     print(f"[*] Step 1: Downloading & auto-slicing YouTube video: {url}", flush=True)
@@ -560,17 +566,17 @@ def run_youtube_e2e(
     if not clip_paths:
         raise RuntimeError("No continuous manipulation clips extracted from YouTube URL.")
 
-    solver = None
-    if use_wilor:
-        try:
-            from src.pose_extraction.wilor_hand_solver import WiLoRHandSolver
-            solver = WiLoRHandSolver(device="cuda")
-            print("[OK] Using WiLoR GPU RGB-to-3D Hand Mesh Solver!", flush=True)
-        except Exception as e:
-            print(f"[!] WiLoR unavailable ({e}), falling back to MediaPipe Temporal Solver.", flush=True)
+    if solver is None:
+        if use_wilor:
+            try:
+                from src.pose_extraction.wilor_hand_solver import WiLoRHandSolver
+                solver = WiLoRHandSolver(device="cuda")
+                print("[OK] Using WiLoR GPU RGB-to-3D Hand Mesh Solver!", flush=True)
+            except Exception as e:
+                print(f"[!] WiLoR unavailable ({e}), falling back to MediaPipe Temporal Solver.", flush=True)
+                solver = MonocularHandSolver(use_learned_lifter=True)
+        else:
             solver = MonocularHandSolver(use_learned_lifter=True)
-    else:
-        solver = MonocularHandSolver(use_learned_lifter=True)
     yfilter = AutomatedYieldFilter()
     return [
         process_sliced_mp4(
@@ -581,8 +587,13 @@ def run_youtube_e2e(
             source_url=url,
             use_sam2=use_sam2,
             use_wilor=use_wilor,
+            object_3d_plugin=object_3d_plugin,
+            object_6dof_plugin=object_6dof_plugin,
             solver=solver,
             yfilter=yfilter,
+            cache_dir=cache_dir,
+            live_export_dir=live_export_dir,
+            force_recompute=force_recompute,
         )
         for p in clip_paths
     ]
