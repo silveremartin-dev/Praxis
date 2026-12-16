@@ -18,21 +18,21 @@ Automated data-engineering engine transforming monocular in-the-wild web videos 
 
 Praxis executes a modular, zero-hardcoding pipeline runnable locally (CPU) or at scale on Google Colab GPU (`notebooks/praxis_youtube_ingestion_gpu.ipynb`):
 
-1. **Automated Action Slicing (`src/ingestion/automated_slicer.py`)**: Detects continuous bare-hand manipulation shots, trims dead leading/trailing handless frames, and splits long sequences only at low-motion boundaries.
+1. **Automated Action Slicing & 5-Gate Input Pre-Controls (`src/ingestion/automated_slicer.py`, `input_validator.py`)**: Detects continuous single-shot manipulation clips and validates 5 intake gates (`continuous_shot`, `hands_present`, `object_manipulated`, `hand_scale_framing`, `front_view_pov`).
 2. **RGB-to-3D Bimanual Hand Solver (`src/pose_extraction/wilor_hand_solver.py` + `monocular_hand_solver.py`)**:
-   - **WiLoR GPU** ViT 3D hand mesh solver with calibrated metric PnP perspective translation (`_solve_linear_perspective_translation`) and fixed adult palm scale (`86 mm`), paired with **MediaPipe + 7-frame `TemporalHandLifterNet`** CPU fallback.
-   - Enforces the 4 first-person POV laws (`u_LH < u_RH`, non-superposition, anti-teleportation, gap bridging).
+   - **WiLoR GPU** ViT 3D hand mesh solver with calibrated metric PnP perspective translation and adult palm scale anchoring (`86 mm`), paired with **MediaPipe + 7-frame `TemporalHandLifterNet`** CPU fallback.
+   - Enforces chirality-aware LH/RH tracking, bimanual 2D finger-touch depth coupling, anti-teleportation spike filtering, and occlusion gap bridging.
 3. **Grounded-SAM-2 + 3-Engine 360° 3D Object Reconstruction (`src/pose_extraction/grounded_sam2_detector.py`, `sam2_object_reconstructor.py`, `object_3d_plugins.py`)**:
-   - **GroundingDINO** + **SAM 2** with negative hand prompts (`label=0`) to isolate the manipulated workpiece from occluding fingers.
-   - **2-Level 3D Object Plugin Registry**:
-     - *Level 1 (`cad_catalog`)*: Verified CAD asset retrieval scaled to exact metric dimensions.
-     - *Level 2 (360° Generative Image-to-3D)*: Side-by-side GPU plugins for **`Hunyuan3D-2mini`**, **`TripoSG`**, and **`SF3D / TripoSR`**, auto-decimated to $\le 20,000$ triangles with clean photo-extracted textures and selectable live in Praxis Studio.
-4. **Rigid 6-DoF Object Tracking (`src/pose_extraction/object_6dof_tracker.py`)**: Plugin registry supporting `FoundationPose`, `BundleSDF`, and built-in 3-axis `ORB + cv2.solvePnPRansac` SE(3) tracking.
-5. **5 Physical Laws & Live SDF Barrier (`src/physics_sanitizer/`)**:
-   - Rigid bone-length & joint-limit invariance, wrist angular velocity bounds ($\le 10\text{ rad/s}$), solid tabletop support plane (rigid whole-hand vertical lift, zero finger squashing), analytical **SDF Non-Penetration Barrier** ($\text{SDF} \ge 0.0\text{ mm}$), and inter-hand separation ($\text{LH} \cap \text{RH} = \emptyset$).
-6. **Automated Yield Filter & Smart Dirty-Flag Cache (`src/feasibility/yield_filter.py`, `scripts/run_youtube_e2e_pipeline.py`)**:
-   - Deterministic `CERTIFIED` / `REJECTED` gating (`CameraStability × PenetrationConstraint × URDFFeasibility`).
-   - SHA-256 `pipeline_fingerprint` cache on Google Drive (`MyDrive/Praxis_Cache/clips/`) with automatic `dirty=True` invalidation on any code, plugin, or video change, plus persistent Drive Model Cache (`MyDrive/Praxis_Model_Cache/`).
+   - **GroundingDINO** + **SAM 2** with dense hand/forearm negative prompts (`label=0`), static-background box rejection, and YCrCb/HSV skin-mask rejection.
+   - **2-Level 3D Object Plugin Registry**: Level-1 CAD catalog + Level-2 360° generative GPU plugins (**`Hunyuan3D-2mini`**, **`SF3D / TripoSR`**, **`TripoSG`**) exported side-by-side and selectable live in Praxis Studio.
+4. **Grasp-Coupled 6-DoF & Dynamic Multi-Object Scene Registry (`src/physics_sanitizer/kinematic_physics_constraints.py`, `src/dynamics/scene_object_registry.py`, `visual_object_identifier.py`)**:
+   - Enforces `<= 1 active object per hand` and rigid grasp attachment (`T_obj(t) = T_hand(t) · T_offset`) so objects move in phase with the grasping hand and stay locked when released.
+   - Tracks multi-object lifecycles (`t_appear`, `t_disappear`, `held_by`, `role`, `function`, `mass_g`, `dims_mm`, `min_grip_force_n`) with pluggable **Gemini Vision / Google Vision / SerpApi Google Lens** + web physical grounding.
+5. **Rigid Whole-Hand SDF Barrier & Physical Laws (`src/physics_sanitizer/`)**:
+   - Rigid bone-length & joint-limit invariance (`0.00 mm` bone stretching), wrist angular velocity bounds ($\le 10\text{ rad/s}$), solid tabletop support plane, analytical **Rigid SDF Non-Penetration Barrier** ($\text{SDF} \ge 0.5\text{ mm}$), and inter-hand separation ($\text{LH} \cap \text{RH} = \emptyset$, $\ge 8\text{ mm}$).
+6. **4-Gate Output Quality Filter, Quarantine & Incremental Colab Drive Sync (`src/feasibility/yield_filter.py`, `scripts/run_youtube_e2e_pipeline.py`)**:
+   - Isolates clips failing input or output gates into **Quarantine** (`/api/clips/rejected`) so they never pollute active clips or LeRobot exports.
+   - CRLF-safe SHA-256 `pipeline_fingerprint` cache (`MyDrive/Praxis_Cache/clips/`), live per-clip export (`MyDrive/Praxis_Outputs/live/`), and atomic incremental `praxis_studio_bundle.zip` backup.
 
 ---
 
@@ -116,8 +116,7 @@ Praxis/
 ├── docs/
 │   ├── ARCHITECTURE.md                     # Technical specification & mathematical formulations
 │   ├── BENCHMARK.md                        # 10x DexYCB scaling & downstream ACT policy benchmarks
-│   ├── PROJECT_STATE.md                    # Current capabilities & test suite status
-│   ├── ROADMAP.md                          # Optimization, multi-dataset retraining & cloud scaling
+│   ├── ROADMAP.md                          # Merged project state, API key setup (.env) & technical roadmap
 │   ├── SOURCES_AND_PROVENANCE.md           # Curated video sources, 3D models & licenses
 │   └── THROUGHPUT_AND_UNIT_ECONOMICS.md    # Attrition funnel & unit economics analysis
 │

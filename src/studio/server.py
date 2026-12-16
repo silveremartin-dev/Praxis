@@ -323,6 +323,10 @@ def load_active_clips(include_rejected: bool = False) -> List[Dict]:
             visual_obj_id = meta.get("visual_object_id") or (tdata.get("visual_object_id") if isinstance(tdata, dict) else None)
             phys_spec = meta.get("physical_spec") or (tdata.get("physical_spec") if isinstance(tdata, dict) else None)
             visual_objects = meta.get("visual_objects") or (tdata.get("visual_objects") if isinstance(tdata, dict) else None)
+            scene_objects = meta.get("scene_objects") or (
+                [{k: v for k, v in o.items() if k != "trajectory_6dof"} for o in (tdata.get("scene_objects") or [])]
+                if isinstance(tdata, dict) and tdata.get("scene_objects") else None
+            )
 
             clips.append({
                 "id": clip_id,
@@ -357,6 +361,7 @@ def load_active_clips(include_rejected: bool = False) -> List[Dict]:
                 "visual_object_id": visual_obj_id,
                 "physical_spec": phys_spec,
                 "visual_objects": visual_objects,
+                "scene_objects": scene_objects,
                 "phases": phases,
             })
 

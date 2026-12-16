@@ -1283,6 +1283,7 @@
     let showHo3dGhost = false;
     let dynamicWorkpieceGroup = null;
     let dynamicToolGroup = null;
+    let secondarySceneObjects = []; // Multi-object 3D meshes synced to scene_objects[1..N]
 
     function createSingleHandRig(isLeft, isGhost = false) {
       const skinGroup = new THREE.Group();
@@ -1739,54 +1740,88 @@
         }
       }
 
-      // Render Multi-Object Visual ID & Web Physical Grounding list
+      // Render Multi-Object Dynamic Scene Registry & Physical Grounding list
       const objListEl = document.getElementById('visualObjectsList');
       if (objListEl) {
         objListEl.innerHTML = '';
-        let objs = clip.visual_objects || (traj && traj.visual_objects) || null;
-        if (!Array.isArray(objs) || objs.length === 0) {
-          const visId = clip.visual_object_id || (traj && traj.visual_object_id) || null;
-          const spec = clip.physical_spec || (traj && traj.physical_spec) || null;
-          const fallbackDims = (spec && spec.dims_mm) || (traj && traj.workpiece_dims_mm && [traj.workpiece_dims_mm.width, traj.workpiece_dims_mm.depth, traj.workpiece_dims_mm.height]) || null;
-          const fallbackMass = (spec && spec.mass_g) || (traj && traj.workpiece_physics && traj.workpiece_physics.estimated_mass_g) || null;
-          const fallbackGrip = (spec && spec.min_grip_force_n) || (traj && traj.workpiece_physics && traj.workpiece_physics.min_grip_force_n) || null;
-          objs = [{
-            role: 'workpiece',
-            visual_match: visId || { identified_name: (spec && spec.name) || clip.workpiece || 'Unknown', provider: (spec && spec.source) || 'catalog', confidence: 0.7 },
-            physical_spec: { name: (spec && spec.name) || clip.workpiece || 'Unknown', mass_g: fallbackMass, dims_mm: fallbackDims, material: spec && spec.material, min_grip_force_n: fallbackGrip, source: spec && spec.source }
-          }];
-          if (clip.tool && String(clip.tool).toLowerCase() !== 'none' && String(clip.tool).toLowerCase() !== 'unknown') {
-            objs.push({
-              role: 'tool',
-              visual_match: { identified_name: clip.tool, provider: 'scene_metadata', confidence: 0.6 },
-              physical_spec: { name: clip.tool, mass_g: null, dims_mm: null, material: null, min_grip_force_n: null }
-            });
+        let sceneObjs = (traj && Array.isArray(traj.scene_objects) && traj.scene_objects.length > 0)
+          ? traj.scene_objects
+          : (Array.isArray(clip.scene_objects) && clip.scene_objects.length > 0 ? clip.scene_objects : null);
+
+        if (sceneObjs) {
+          sceneObjs.forEach((o, idx) => {
+            const role = (o.role || (idx === 0 ? 'workpiece' : 'tool')).toUpperCase();
+            const roleColor = role === 'WORKPIECE' ? '#0891b2' : (role === 'CONTAINER' ? '#059669' : '#7c3aed');
+            const dimsTxt = (o.dims_mm && o.dims_mm.length === 3) ? `${o.dims_mm[0]} × ${o.dims_mm[1]} × ${o.dims_mm[2]} mm` : '—';
+            const massTxt = o.mass_g ? `${o.mass_g} g${o.material ? ' · ' + o.material : ''}` : '—';
+            const gripTxt = o.min_grip_force_n ? `${o.min_grip_force_n} N` : '—';
+            const lifeTxt = (o.t_appear_sec !== undefined && o.t_disappear_sec !== undefined)
+              ? `${o.t_appear_sec}s → ${o.t_disappear_sec}s (f${o.frame_appear ?? 0}–${o.frame_disappear ?? '—'})`
+              : 'Full clip';
+            const box = document.createElement('div');
+            box.style.cssText = 'background:#070b14; border:1px solid #1e293b; border-radius:5px; padding:6px 8px; display:flex; flex-direction:column; gap:3px; font-size:10px; font-family:monospace;';
+            box.innerHTML = `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; border-bottom:1px solid #1e293b; padding-bottom:3px; margin-bottom:2px;">
+                <span style="color:#22d3ee; font-weight:700;">${o.name || '—'}</span>
+                <div style="display:flex; gap:3px;">
+                  <span style="background:#1e293b; color:#fbbf24; padding:1px 5px; border-radius:3px; font-size:8.5px; font-weight:700;">${o.held_by || 'TABLETOP'}</span>
+                  <span style="background:${roleColor}; color:#fff; padding:1px 5px; border-radius:3px; font-size:8.5px; font-weight:700;">${role}</span>
+                </div>
+              </div>
+              <div class="meta-row"><span>Lifecycle:</span><span class="meta-val" style="color:#38bdf8;">${lifeTxt}</span></div>
+              <div class="meta-row"><span>Function:</span><span class="meta-val" style="color:#cbd5e1;">${o.function || 'rigid_manipulation'}</span></div>
+              <div class="meta-row"><span>Weight:</span><span class="meta-val" style="color:#fbbf24;">${massTxt}</span></div>
+              <div class="meta-row"><span>Dims:</span><span class="meta-val" style="color:#cbd5e1;">${dimsTxt}</span></div>
+              <div class="meta-row"><span>Min Grip:</span><span class="meta-val" style="color:#34d399;">${gripTxt}</span></div>
+            `;
+            objListEl.appendChild(box);
+          });
+        } else {
+          let objs = clip.visual_objects || (traj && traj.visual_objects) || null;
+          if (!Array.isArray(objs) || objs.length === 0) {
+            const visId = clip.visual_object_id || (traj && traj.visual_object_id) || null;
+            const spec = clip.physical_spec || (traj && traj.physical_spec) || null;
+            const fallbackDims = (spec && spec.dims_mm) || (traj && traj.workpiece_dims_mm && [traj.workpiece_dims_mm.width, traj.workpiece_dims_mm.depth, traj.workpiece_dims_mm.height]) || null;
+            const fallbackMass = (spec && spec.mass_g) || (traj && traj.workpiece_physics && traj.workpiece_physics.estimated_mass_g) || null;
+            const fallbackGrip = (spec && spec.min_grip_force_n) || (traj && traj.workpiece_physics && traj.workpiece_physics.min_grip_force_n) || null;
+            objs = [{
+              role: 'workpiece',
+              visual_match: visId || { identified_name: (spec && spec.name) || clip.workpiece || 'Unknown', provider: (spec && spec.source) || 'catalog', confidence: 0.7 },
+              physical_spec: { name: (spec && spec.name) || clip.workpiece || 'Unknown', mass_g: fallbackMass, dims_mm: fallbackDims, material: spec && spec.material, min_grip_force_n: fallbackGrip, source: spec && spec.source }
+            }];
+            if (clip.tool && String(clip.tool).toLowerCase() !== 'none' && String(clip.tool).toLowerCase() !== 'unknown') {
+              objs.push({
+                role: 'tool',
+                visual_match: { identified_name: clip.tool, provider: 'scene_metadata', confidence: 0.6 },
+                physical_spec: { name: clip.tool, mass_g: null, dims_mm: null, material: null, min_grip_force_n: null }
+              });
+            }
           }
+          objs.forEach((entry, idx) => {
+            const vm = entry.visual_match || {};
+            const sp = entry.physical_spec || {};
+            const role = (entry.role || (idx === 0 ? 'workpiece' : 'secondary')).toUpperCase();
+            const roleColor = role === 'WORKPIECE' ? '#0891b2' : '#7c3aed';
+            const nameTxt = vm.identified_name || sp.name || '—';
+            const provTxt = vm.provider ? `${vm.provider}${vm.confidence ? ' (' + Math.round(vm.confidence * 100) + '%)' : ''}` : (sp.source || '—');
+            const massTxt = sp.mass_g ? `${sp.mass_g} g${sp.material ? ' · ' + sp.material : ''}` : '—';
+            const dimsTxt = (sp.dims_mm && sp.dims_mm.length === 3) ? `${sp.dims_mm[0]} × ${sp.dims_mm[1]} × ${sp.dims_mm[2]} mm` : '—';
+            const gripTxt = sp.min_grip_force_n ? `${sp.min_grip_force_n} N` : '—';
+            const box = document.createElement('div');
+            box.style.cssText = 'background:#070b14; border:1px solid #1e293b; border-radius:5px; padding:6px 8px; display:flex; flex-direction:column; gap:3px; font-size:10px; font-family:monospace;';
+            box.innerHTML = `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; border-bottom:1px solid #1e293b; padding-bottom:3px; margin-bottom:2px;">
+                <span style="color:#22d3ee; font-weight:700;">${nameTxt}</span>
+                <span style="background:${roleColor}; color:#fff; padding:1px 5px; border-radius:3px; font-size:8.5px; font-weight:700;">${role}</span>
+              </div>
+              <div class="meta-row"><span>Source:</span><span class="meta-val" style="color:#94a3b8;">${provTxt}</span></div>
+              <div class="meta-row"><span>Weight:</span><span class="meta-val" style="color:#fbbf24;">${massTxt}</span></div>
+              <div class="meta-row"><span>Dims:</span><span class="meta-val" style="color:#cbd5e1;">${dimsTxt}</span></div>
+              <div class="meta-row"><span>Min Grip:</span><span class="meta-val" style="color:#34d399;">${gripTxt}</span></div>
+            `;
+            objListEl.appendChild(box);
+          });
         }
-        objs.forEach((entry, idx) => {
-          const vm = entry.visual_match || {};
-          const sp = entry.physical_spec || {};
-          const role = (entry.role || (idx === 0 ? 'workpiece' : 'secondary')).toUpperCase();
-          const roleColor = role === 'WORKPIECE' ? '#0891b2' : '#7c3aed';
-          const nameTxt = vm.identified_name || sp.name || '—';
-          const provTxt = vm.provider ? `${vm.provider}${vm.confidence ? ' (' + Math.round(vm.confidence * 100) + '%)' : ''}` : (sp.source || '—');
-          const massTxt = sp.mass_g ? `${sp.mass_g} g${sp.material ? ' · ' + sp.material : ''}` : '—';
-          const dimsTxt = (sp.dims_mm && sp.dims_mm.length === 3) ? `${sp.dims_mm[0]} × ${sp.dims_mm[1]} × ${sp.dims_mm[2]} mm` : '—';
-          const gripTxt = sp.min_grip_force_n ? `${sp.min_grip_force_n} N` : '—';
-          const box = document.createElement('div');
-          box.style.cssText = 'background:#070b14; border:1px solid #1e293b; border-radius:5px; padding:6px 8px; display:flex; flex-direction:column; gap:3px; font-size:10px; font-family:monospace;';
-          box.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; border-bottom:1px solid #1e293b; padding-bottom:3px; margin-bottom:2px;">
-              <span style="color:#22d3ee; font-weight:700;">${nameTxt}</span>
-              <span style="background:${roleColor}; color:#fff; padding:1px 5px; border-radius:3px; font-size:8.5px; font-weight:700;">${role}</span>
-            </div>
-            <div class="meta-row"><span>Source:</span><span class="meta-val" style="color:#94a3b8;">${provTxt}</span></div>
-            <div class="meta-row"><span>Weight:</span><span class="meta-val" style="color:#fbbf24;">${massTxt}</span></div>
-            <div class="meta-row"><span>Dims:</span><span class="meta-val" style="color:#cbd5e1;">${dimsTxt}</span></div>
-            <div class="meta-row"><span>Min Grip:</span><span class="meta-val" style="color:#34d399;">${gripTxt}</span></div>
-          `;
-          objListEl.appendChild(box);
-        });
       }
     }
 
@@ -1923,6 +1958,34 @@
       }
     }
 
+    function rebuildSecondarySceneObjects(sceneObjs) {
+      secondarySceneObjects.forEach(entry => {
+        if (entry.mesh && sceneGroup) sceneGroup.remove(entry.mesh);
+      });
+      secondarySceneObjects = [];
+      if (!Array.isArray(sceneObjs) || sceneObjs.length <= 1) return;
+      for (let idx = 1; idx < sceneObjs.length; idx++) {
+        const o = sceneObjs[idx];
+        const dims = (Array.isArray(o.dims_mm) && o.dims_mm.length === 3) ? o.dims_mm : [45, 45, 90];
+        const col = o.color_hex ? parseInt(o.color_hex.replace('#', ''), 16) : 0xa78bfa;
+        const geo = new THREE.BoxGeometry(dims[0], dims[2], dims[1]);
+        const mat = new THREE.MeshPhongMaterial({
+          color: col,
+          transparent: true,
+          opacity: 0.72,
+          shininess: 35,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.visible = false;
+        sceneGroup.add(mesh);
+        secondarySceneObjects.push({
+          mesh,
+          record: o,
+          traj: Array.isArray(o.trajectory_6dof) ? o.trajectory_6dof : [],
+        });
+      }
+    }
+
     // ---------------- CLIP SELECTION & INSTANT 3D SWITCHING ----------------
     let clipSelectSeq = 0;
 
@@ -2009,6 +2072,7 @@
         if (trajRes.ok) {
           currentTrajectory = await trajRes.json();
           renderQualityGateUI(currentClip, currentTrajectory);
+          rebuildSecondarySceneObjects(currentTrajectory.scene_objects || []);
           if (currentTrajectory && currentTrajectory.workpiece_physics) {
             const p = currentTrajectory.workpiece_physics;
             const elMass = document.getElementById('lblPhysicalMass');
@@ -2221,7 +2285,9 @@
             o.textContent = '3D: ' + v.label;
             meshVarSel.appendChild(o);
           });
-          meshVarSel.value = currentClip.obj_url || vars[0].url;
+          const matchedVar = vars.find(v => v.url === currentClip.obj_url);
+          meshVarSel.value = matchedVar ? matchedVar.url : vars[0].url;
+          currentClip.obj_url = meshVarSel.value;
           meshVarSel.style.display = 'inline-block';
           if (!meshVarSel.dataset.bound) {
             meshVarSel.dataset.bound = '1';
@@ -3648,6 +3714,23 @@
             const gLift = f0.gear_lift_mm + ((f1.gear_lift_mm || 0) - f0.gear_lift_mm) * alpha;
             dynamicWorkpieceGroup.userData.gear.position.y = 2.2 + gLift;
           }
+        }
+
+        // 2b. Animate secondary objects from DynamicSceneObjectRegistry (visible only in [frame_appear, frame_disappear])
+        if (secondarySceneObjects.length > 0) {
+          secondarySceneObjects.forEach(entry => {
+            const tr = entry.traj;
+            const st = (tr && fIdx0 < tr.length) ? tr[fIdx0] : null;
+            if (st && st.visible && Array.isArray(st.pos) && st.pos.length === 3) {
+              entry.mesh.visible = chk3dWorkpiece ? chk3dWorkpiece.checked : true;
+              entry.mesh.position.set(st.pos[0], st.pos[1], st.pos[2]);
+              if (Array.isArray(st.quat) && st.quat.length === 4) {
+                entry.mesh.quaternion.set(st.quat[0], st.quat[1], st.quat[2], st.quat[3]);
+              }
+            } else {
+              entry.mesh.visible = false;
+            }
+          });
         }
 
         // 3. Animate Tool (L-shaped Bypass Needle / Folding Drop-Key Link / Tweezers / Driver / WD-40 Nozzle / Singer Faceplate)

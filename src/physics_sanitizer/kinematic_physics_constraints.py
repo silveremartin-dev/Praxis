@@ -501,3 +501,135 @@ def enforce_inter_hand_and_object_non_penetration(
         "projected_joints_total": int(obj_projected_total),
         "inter_hand_separations": int(inter_hand_fixes),
     }
+
+
+def enforce_grasp_coupled_6dof(
+    wp_poses: List[Dict],
+    rh_three: List[List[List[float]]],
+    lh_three: List[List[List[float]]],
+    rh_2d: List[List[List[float]]],
+    lh_2d: List[List[List[float]]],
+    half_extents_mm: List[float],
+    contact_2d_thresh: float = 0.07,
+    contact_3d_thresh_mm: float = 35.0,
+) -> Tuple[List[Dict], Dict]:
+    """
+    Grasp-Coupled 6-DoF Rigid Attachment (Enforces 'Objects do not fly by themselves' &
+    '<= 1 object per hand'):
+      - While untouched by both hands, the object stays rigidly locked at its resting pose.
+      - While grasped by `RH` or `LH` (detected via 2D visual contact + 3D proximity), the
+        object's SE(3) pose `(pos, quat)` is rigidly attached to the grasping hand's palm
+        frame (`T_obj(t) = T_hand(t) * T_grasp_offset`), blended smoothly with visual 2D
+        tracking so the 3D object translates AND rotates in phase with the holding hand.
+    Returns `(coupled_wp_poses, grasp_summary)`.
+    """
+    n = len(wp_poses)
+    if n == 0:
+        return wp_poses, {"grasped_frames": 0, "primary_holder": "NONE", "grasp_ratio": 0.0}
+
+    he = np.maximum(np.asarray(half_extents_mm, dtype=np.float64), 5.0)
+    out_wp = [dict(f) for f in wp_poses]
+
+    active_holder: Optional[str] = None
+    grasp_local_pos: Optional[np.ndarray] = None
+    grasp_local_rot: Optional[Rot] = None
+    last_pos: Optional[np.ndarray] = None
+    last_rot: Optional[Rot] = None
+
+    rh_grasp_frames = 0
+    lh_grasp_frames = 0
+
+    for i in range(n):
+        vis_pos = np.asarray(out_wp[i].get("workpiece_pos", [0.0, 0.0, 0.0]), dtype=np.float64)
+        vis_quat = out_wp[i].get("workpiece_quat", [0.0, 0.0, 0.0, 1.0])
+        vis_rot = Rot.from_quat(vis_quat)
+
+        if last_pos is None:
+            last_pos = vis_pos.copy()
+            last_rot = vis_rot
+
+        # Evaluate which hand (RH or LH) is actively holding this object on frame i
+        best_holder = None
+        best_score = 999.0
+        best_palm_pos = None
+        best_palm_rot = None
+
+        for h_name, h3_list, h2_list in (("RH", rh_three, rh_2d), ("LH", lh_three, lh_2d)):
+            if i >= len(h3_list):
+                continue
+            h_arr = np.asarray(h3_list[i], dtype=np.float64)
+            if not _is_valid_hand(h_arr):
+                continue
+            p_rot = _compute_palm_rotation(h_arr)
+            if p_rot is None:
+                continue
+            p_pos = h_arr[9].copy()
+
+            # Check 3D surface proximity AND 2D screen proximity
+            tips = h_arr[FINGERTIP_INDICES]
+            d3_min = float(np.min(sdf_box((tips - last_pos[None, :]) @ last_rot.as_matrix(), he)))
+            h2 = h2_list[i] if i < len(h2_list) else None
+            d2_min = _min_2d_tip_to_workpiece_dist(h2, out_wp[i].get("wp_2d"), out_wp[i].get("wp_bbox_2d"))
+
+            if d3_min <= contact_3d_thresh_mm or d2_min <= contact_2d_thresh:
+                score = d3_min + d2_min * 200.0
+                # Slight hysteresis bonus for current holder so rapid oscillation never occurs
+                if h_name == active_holder:
+                    score -= 15.0
+                if score < best_score:
+                    best_score = score
+                    best_holder = h_name
+                    best_palm_pos = p_pos
+                    best_palm_rot = p_rot
+
+        if best_holder is not None and best_palm_pos is not None and best_palm_rot is not None:
+            if best_holder == "RH":
+                rh_grasp_frames += 1
+            else:
+                lh_grasp_frames += 1
+
+            # Capture rigid local grasp offset upon grasp acquisition / handoff
+            if active_holder != best_holder or grasp_local_pos is None or grasp_local_rot is None:
+                active_holder = best_holder
+                grasp_local_pos = best_palm_rot.inv().apply(last_pos - best_palm_pos)
+                grasp_local_rot = best_palm_rot.inv() * last_rot
+
+            # Compute hand-driven SE(3) workpiece pose: T_obj(t) = T_hand(t) * T_offset
+            coupled_pos = best_palm_pos + best_palm_rot.apply(grasp_local_pos)
+            coupled_rot = best_palm_rot * grasp_local_rot
+
+            # Smoothly blend 75% rigid hand motion + 25% visual tracker when visual pos is nearby
+            if float(np.linalg.norm(vis_pos - coupled_pos)) < 80.0:
+                final_pos = 0.75 * coupled_pos + 0.25 * vis_pos
+            else:
+                final_pos = coupled_pos
+            final_rot = coupled_rot
+        else:
+            # Untouched -> object stays at rest (cannot fly by itself!)
+            active_holder = None
+            grasp_local_pos = None
+            grasp_local_rot = None
+            final_pos = last_pos.copy()
+            final_rot = last_rot
+
+        out_wp[i]["workpiece_pos"] = [round(float(v), 2) for v in final_pos]
+        out_wp[i]["workpiece_quat"] = [round(float(v), 5) for v in final_rot.as_quat()]
+        out_wp[i]["held_by"] = active_holder or "TABLETOP"
+        last_pos = final_pos.copy()
+        last_rot = final_rot
+
+    total_grasped = rh_grasp_frames + lh_grasp_frames
+    primary_holder = "NONE"
+    if total_grasped > 0:
+        if rh_grasp_frames > 0 and lh_grasp_frames > 0 and min(rh_grasp_frames, lh_grasp_frames) / max(rh_grasp_frames, lh_grasp_frames) > 0.35:
+            primary_holder = "BIMANUAL"
+        else:
+            primary_holder = "RH" if rh_grasp_frames >= lh_grasp_frames else "LH"
+
+    return out_wp, {
+        "grasped_frames": int(total_grasped),
+        "rh_grasp_frames": int(rh_grasp_frames),
+        "lh_grasp_frames": int(lh_grasp_frames),
+        "primary_holder": primary_holder,
+        "grasp_ratio": round(total_grasped / float(max(n, 1)), 3),
+    }

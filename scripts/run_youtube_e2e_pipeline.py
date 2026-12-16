@@ -60,6 +60,7 @@ def compute_pipeline_fingerprint(
         "src/pose_extraction/object_6dof_tracker.py",
         "src/physics_sanitizer/kinematic_physics_constraints.py",
         "src/physics_sanitizer/sdf.py",
+        "src/dynamics/scene_object_registry.py",
         "src/dynamics/visual_object_identifier.py",
         "src/dynamics/web_physical_grounding.py",
         "src/feasibility/yield_filter.py",
@@ -387,11 +388,12 @@ def process_sliced_mp4(
         sdf_clearance_mm=0.5,
     )
 
-    # Pass 4: Joint Hand-Object Depth Coupling (eliminates 20-45cm floating hands when touching on screen)
-    # + Laws 1, 2 & 5 (Object Inertia/Rest Lock, Solid Tabletop Plane, Coulomb Grasp Contact Snap)
-    # + Final Hard Non-Penetration Barrier (LH ∩ RH = empty >= 8mm, Hand ∩ Object = empty >= 0.5mm)
+    # Pass 4: Joint Hand-Object Depth Coupling + Grasp-Coupled 6-DoF (object moves in phase with holding hand)
+    # + Laws 1, 2 & 5 (Object Inertia/Rest Lock, Solid Tabletop Plane, Rigid Contact Snap)
+    # + Final Hard Non-Penetration Barrier (LH ∩ RH = empty >= 8mm, Hand ∩ Object = empty >= 0.5mm, zero bone stretch)
     from src.physics_sanitizer.kinematic_physics_constraints import (
         couple_hands_and_workpiece_depth,
+        enforce_grasp_coupled_6dof,
         enforce_inter_hand_and_object_non_penetration,
         enforce_tabletop_and_object_inertia,
     )
@@ -399,6 +401,14 @@ def process_sliced_mp4(
         wp_poses,
         clean_out["rh_joints_3d"],
         clean_out["lh_joints_3d"],
+        clean_out["rh_joints_2d"],
+        clean_out["lh_joints_2d"],
+        half_extents,
+    )
+    wp_poses, grasp_summary = enforce_grasp_coupled_6dof(
+        wp_poses,
+        rh_coupled_3d,
+        lh_coupled_3d,
         clean_out["rh_joints_2d"],
         clean_out["lh_joints_2d"],
         half_extents,
@@ -411,7 +421,27 @@ def process_sliced_mp4(
     )
     clean_out["sdf_audit"] = final_sdf_audit
 
+    # Pass 5: Dynamic Multi-Object Scene Registry (<= 1 object per hand, lifecycle, function & specs)
+    from src.dynamics.scene_object_registry import DynamicSceneObjectRegistry
     n_frames = clean_out["n_frames"]
+    registry_records = DynamicSceneObjectRegistry(allow_web_lookup=True).build_registry(
+        video_path=mp4_path,
+        fps=fps,
+        n_frames=n_frames,
+        primary_name=workpiece_name,
+        primary_dims_mm=dims,
+        primary_mass_g=workpiece_mass_g,
+        primary_material=resolved_spec.material,
+        primary_obj_url=obj_url_out or None,
+        rh_3d=rh_final_3d,
+        lh_3d=lh_final_3d,
+        rh_2d=clean_out["rh_joints_2d"],
+        lh_2d=clean_out["lh_joints_2d"],
+        grasp_summary=grasp_summary,
+        visual_match=(visual_id_result["visual_match"] if visual_id_result else None),
+    )
+    scene_objects_full = [r.to_full_dict() for r in registry_records]
+    scene_objects_meta = [r.to_metadata_dict() for r in registry_records]
     frames = []
     for i in range(n_frames):
         wp_f = wp_poses[i] if i < len(wp_poses) else {}
@@ -446,6 +476,8 @@ def process_sliced_mp4(
         "input_validation": input_val_dict,
         "visual_object_id": visual_id_result["visual_match"] if visual_id_result else None,
         "physical_spec": resolved_spec.to_dict(),
+        "grasp_summary": grasp_summary,
+        "scene_objects": scene_objects_full,
         "obj_url": obj_url_out or None,
         "sdf_audit": clean_out["sdf_audit"],
         "frames": frames,
@@ -474,6 +506,7 @@ def process_sliced_mp4(
     c_meta["workpiece"] = workpiece_name
     c_meta["input_validation"] = input_val_dict
     c_meta["yield_audit"] = yield_audit
+    c_meta["scene_objects"] = scene_objects_meta
     if visual_id_result:
         c_meta["visual_object_id"] = visual_id_result["visual_match"]
         c_meta["physical_spec"] = visual_id_result["physical_spec"]

@@ -1,24 +1,21 @@
 🤖 Les robots humanoïdes manquent de démonstrations. YouTube en contient des millions d'heures.
-Comment passer de l'une à l'autre sans "halluciner" la physique ?
+Comment transformer une vidéo monoculaire en données d'entraînement physiques sans « halluciner » la physique ?
 
-C'est la question que j'explore avec Praxis, un projet open source (MIT) que je publie aujourd'hui.
+Voici où en est **Praxis**, mon projet open source (MIT) de moteur *Video-to-Physical-Digital-Twin* :
 
-Le problème : la téléopération (VR, ALOHA) ne passe pas à l'échelle, et entraîner directement sur les pixels de vidéos web pose trois soucis : des doigts qui traversent les objets en 3D monoculaire, aucune information de force, et l'écart entre une main humaine et une pince robotique.
+Le problème : la téléopération (VR, ALOHA) ne passe pas à l'échelle, et entraîner directement sur des vidéos web se heurte à trois murs — des doigts qui traversent les objets en 3D, aucune information de masse/force, et l'écart entre une main humaine et une pince robotique.
 
-L'approche : mettre l'outil et la pièce au centre (leur trajectoire est indépendante du robot), puis filtrer automatiquement tout ce qui n'est pas physiquement plausible. Un faible rendement est acceptable si le rejet se fait sans intervention humaine.
+Ce qui tourne aujourd'hui dans le dépôt (en local CPU et sur Google Colab GPU) :
+🔹 Découpage automatique + 5 pré-contrôles d'entrée & 4 post-contrôles de sortie avec **Quarantaine** isolée
+🔹 Reconstruction 3D bimanuelle **WiLoR GPU** + **TemporalHandLifterNet** entraîné sur 2 936 séquences DexYCB (`17,56 mm` MPJPE relatif sur 8 caméras jamais vues)
+🔹 Segmentation **Grounded-SAM-2** + plugins 360° **Hunyuan3D / SF3D-TripoSR / TripoSG** + registre dynamique multi-objets (≤ 1 objet par main, cycle de vie, poids & dimensions via Gemini Vision / Google Lens / Web)
+🔹 Couplage 6-DoF de prise (*Grasp-Coupled 6-DoF*), barrière SDF rigide sans étirement d'os (`0,00 mm` pénétration, `LH ∩ RH = ∅`), audit URDF et simulation physique **MuJoCo 3.x**
+🔹 Export batch **Hugging Face LeRobot** (Parquet : 2 936 épisodes / 90 393 frames) + policy *Action Chunking* (`15,68 mm` erreur pas-1, `98,2 %` stabilité boucle fermée, `100 %` MuJoCo)
+🔹 **Praxis Studio** (WebGL Three.js, superposition 2D/3D 1:1, retargeting Unitree H1 / Tesla Optimus / ALOHA / Franka), 68+ tests automatisés
 
-Ce que contient le dépôt :
-🔹 découpage de vidéos en clips d'action + métadonnées JSON
-🔹 contraintes de non-pénétration par SDF analytiques
-🔹 dynamique inverse (masse, inertie, frottement de Coulomb)
-🔹 audit de faisabilité IK (ALOHA ViperX, Unitree H1, Franka Panda ; seuil ≥ 85 %)
-🔹 vérification de stabilité sous MuJoCo
-🔹 export au format Hugging Face LeRobot (Parquet)
-🔹 4 jumeaux numériques de démonstration (cadenas, horlogerie, machine Singer), 31 tests
-
-Statut, en toute transparence : c'est un prototype de recherche. Les scènes 3D de démonstration sont des assemblages CAO paramétriques guidés par l'observation des vidéos, pas encore une reconstruction entièrement automatique. L'analyse des coûts est un modèle prospectif, pas une mesure sur un traitement en lot.
+En toute transparence sur ce qu'il reste à perfectionner : le suivi bimanuel des mains est déjà très solide sur des vidéos YouTube réelles, mais la reconstruction 3D multi-objets sur scènes denses (5–6 objets, unboxing, occultations fortes) et la validation MuJoCo des policies sur clips YouTube in-the-wild restent nos prochains chantiers actifs.
 
 Retours, critiques et contributions bienvenus 👇
 https://github.com/silveremartin-dev/Praxis
 
-#Robotique #RobotsHumanoides #OpenSource #VisionParOrdinateur #DigitalTwin #MachineLearning #LeRobot
+#Robotique #RobotsHumanoides #OpenSource #VisionParOrdinateur #DigitalTwin #MachineLearning #LeRobot #MuJoCo

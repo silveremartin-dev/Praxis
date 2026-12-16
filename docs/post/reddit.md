@@ -1,63 +1,46 @@
-# Reddit launch post — Praxis
+# Reddit post — Praxis
 
 ## Suggested subreddits
 
-- **r/robotics**: main audience. People working on imitation learning and data collection can judge the "workpiece primacy" idea and the rejection filters.
-- **r/MachineLearning**: post under the `[P]` tag. Focus on the data-quality question: physics-based filtering of web video for robot learning.
-- **r/LeRobot** / Hugging Face community forum: the export format is LeRobot Parquet, so feedback on schema compliance is valuable there.
-- **r/computervision**: monocular 3D hand/object pose, contact plausibility, SDF constraints.
-- **r/reinforcementlearning** (optional): shorter version, framed around demonstration quality rather than RL itself.
+- **r/robotics**: imitation learning, data-collection bottlenecks, physics-based rejection filters.
+- **r/MachineLearning**: `[P]` tag — monocular 3D hand-object reconstruction & physical filtering of web video.
+- **r/LeRobot** / Hugging Face community forum: LeRobot Parquet v2 export + ACT policy benchmarks.
+- **r/computervision**: bimanual 3D hand lifting (WiLoR + temporal lifter), Grounded-SAM-2 + 360° mesh plugins.
 
 ---
 
-**Title:** [P] Praxis: an early prototype for turning YouTube manipulation videos into physically-filtered robot demonstrations (SDF non-penetration, IK feasibility, MuJoCo check, LeRobot export)
+**Title:** [P] Praxis: open-source pipeline turning monocular YouTube manipulation videos into physics-filtered 3D digital twins & LeRobot Parquet datasets (WiLoR, Grounded-SAM-2, Hunyuan3D/TripoSR, MuJoCo 3.x)
 
 ---
 
 Hi all,
 
-I've open-sourced **Praxis**, a research prototype exploring one question: *can we mine web videos (lockpicking, watch repair, teardowns…) for robot manipulation demonstrations, while automatically throwing away everything that isn't physically plausible?* It's early, and I'm posting for critical feedback before scaling anything.
+I've been building **Praxis** (MIT license), an automated **Video-to-Physical-Digital-Twin (V2PDT)** engine exploring how to mine real monocular web videos for humanoid robot manipulation data while automatically rejecting anything physically implausible.
 
-### Motivation
+### What is actually implemented & benchmarked today
 
-Teleoperation (VR rigs, ALOHA) gives clean data but doesn't scale. Web video is effectively unlimited, but training on it directly runs into three well-known problems:
+1. **Automated Slicing + 5-Gate Input / 4-Gate Output Quality Filter & Quarantine**:
+   - Checks continuous shots (0 cuts), hand presence, manipulated object edges/motion, framing scale, and front/tabletop POV before processing; audits 3D hand pose, object model integrity, SDF penetration (`<= 1.0 mm`), and robot URDF feasibility after processing. Rejected clips are quarantined and excluded from LeRobot exports.
+2. **Bimanual 3D Hand Reconstruction (WiLoR GPU + 10× DexYCB Temporal Lifter)**:
+   - Trained a 7-frame `TemporalHandLifterNet` on **2,936 multi-view DexYCB sequences (90,393 frames, 8 cameras)** with strict zero-leakage splits: **`17.56 mm` root-relative MPJPE** (`14.06 mm` median) and **`26.39 mm` absolute median** on unseen sequences.
+   - On in-the-wild YouTube clips: WiLoR GPU with chirality-aware LH/RH tracking, bimanual 2D finger-touch depth coupling, and rigid whole-hand SDF projection (`0.00 mm` bone stretching, `0.00 mm` penetration, `LH ∩ RH = ∅`).
+3. **Multi-Object Discovery, Grasp-Coupled 6-DoF & 360° 3D Meshes**:
+   - Grounded-SAM-2 with dense hand/forearm negative prompts + static-background & skin-mask rejection, exporting side-by-side **`Hunyuan3D-2mini`**, **`SF3D / TripoSR`**, and **`TripoSG`** meshes on Colab GPU.
+   - `enforce_grasp_coupled_6dof` rigidly attaches held objects to the grasping hand (`<= 1 object per hand`) so objects move in phase with the hand and stay locked when released.
+   - `DynamicSceneObjectRegistry` + pluggable `VisualObjectIdentifier` (Gemini Vision / Google Vision / SerpApi / offline catalog) resolve per-object lifecycle (`t_appear → t_disappear`), function, weight (g), dimensions (mm), and min grip force (N).
+4. **LeRobot Parquet Export, Downstream ACT Policy & MuJoCo 3.x Verification**:
+   - Exports **2,936 episodes / 90,393 frames** (`70`-dim state, `63`-dim action) to LeRobot Parquet.
+   - Trained `PraxisActionChunkingPolicy` (H=8) on the exported Parquet: **`15.68 mm`** step-1 error, **`98.2%`** closed-loop stability, and **`100.0%`** MuJoCo 3.x stability on DexYCB.
+5. **Praxis Studio**: Three.js WebGL inspector with 1:1 2D/3D video superposition, live 3D mesh engine switcher, multi-object 3D rendering, live retargeting to **Unitree H1 / Tesla Optimus / ALOHA / Franka Panda**, and MuJoCo 3.x simulation. **68+ automated pytest tests.**
 
-1. **Kinematic illusions**: monocular 3D tracking puts fingers *through* tool handles or leaves objects floating.
-2. **Missing dynamics**: no forces, torques or friction in RGB.
-3. **Embodiment gap**: a 27-DoF human hand isn't a parallel gripper.
+### Honest limitations & active work
 
-### The approach
-
-- **Workpiece primacy**: focus on the 3D trajectory of the *tool and workpiece* (key insertion vector, screwdriver axis), which is largely robot-agnostic, rather than on the hand itself.
-- **Low yield is fine, if rejection is automatic**: the input reservoir is huge, so the pipeline aggressively discards clips and only keeps what passes every check, with no human review in the loop.
-
-### Pipeline (what's in the repo)
-
-1. **Ingestion**: video inspection (FPS, resolution, keyframes) and slicing into action clips with JSON task metadata.
-2. **Pose / scene**: OpenCV-based hand and marker tracking, an anatomical hand model with analytic 2-bone IK, a 5-finger robot hand model, and a parametric CAD builder for tools/objects.
-3. **Physics sanitizer**: analytic SDFs (box, cylinder, sphere) enforcing non-penetration (`SDF ≥ 0`).
-4. **Inverse dynamics**: mass from material density, inertia tensors, accelerations from the trajectory, Coulomb friction normal forces.
-5. **Feasibility**: IK audit against ALOHA ViperX, Unitree H1 and Franka Panda, with an automatic rejection threshold (≥ 85% reachable frames); forward simulation in MuJoCo to check stability.
-6. **Export**: Hugging Face LeRobot-style Parquet with schema validation.
-
-There are 4 demo twins (Master Lock No. 3, a drop-key lock, a watch gear extraction, a Singer faceplate removal), 255–390 frames each, and 31 tests. MIT licence.
-
-### What is *not* automatic yet (important)
-
-- **The 3D demo scenes are parametric CAD assemblies built by hand, guided by watching the videos.** They live as fixtures in `tests/pose_extraction/reconstruct_*_scene.py`. The generic `src/` modules (SDF, IK audit, inverse dynamics, MuJoCo check, export) run on them, but fully automatic video → 3D reconstruction is not there yet. The README visuals should be read in that light.
-- **The throughput/cost figures are a prospective model, not a measurement.** The README's 7-stage attrition funnel (≈0.62% net yield) and the "$0.15–0.30 per demo" estimate come from assumptions in `docs/THROUGHPUT_AND_UNIT_ECONOMICS.md`. No batch job has been run at scale.
-- Contact forces are *inferred* via inverse dynamics, not measured, so they're only as good as the mass/friction priors.
-- **Video rights**: the source videos belong to their creators. The repo extracts trajectories and geometry, but I haven't settled how (or whether) derived datasets can be published. Advice is welcome.
-
-### Feedback I'm looking for
-
-- Is "workpiece trajectory first" a sound abstraction for transfer, or does it throw away too much (grasp type, approach direction)?
-- Which automatic plausibility filters would you trust most? Is SDF + IK + a short MuJoCo rollout enough to reject garbage?
-- Best current options for monocular hand–object reconstruction to replace the hand-built CAD step (I'm looking at HaMeR / FoundationPose-style approaches)?
-- Has anyone validated LeRobot exports from synthetic/derived data in actual policy training? What went wrong?
+- Bimanual 3D hand tracking on real YouTube clips is already surprisingly robust, **but in-the-wild 3D object segmentation & multi-object 6-DoF on dense scenes (5–6 objects, unboxing, heavy finger occlusion) is still the main bottleneck.**
+- Policy + MuJoCo rollout benchmarks are verified on DexYCB; validating policies trained on *in-the-wild YouTube* clips in MuJoCo is our next milestone.
+- Throughput/unit-economics estimates (`docs/THROUGHPUT_AND_UNIT_ECONOMICS.md`) remain a prospective model.
 
 Repo: https://github.com/silveremartin-dev/Praxis
 
-Thanks for reading. Critical feedback is the most useful kind here.
+Critical feedback on multi-object 6-DoF tracking under heavy hand occlusion or zero-shot physical grounding is very welcome!
 
 — Silvère Martin-Michiellot
