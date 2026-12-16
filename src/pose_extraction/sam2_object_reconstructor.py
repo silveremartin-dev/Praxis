@@ -405,9 +405,21 @@ def track_and_reconstruct_object_sam2(
                     angles_rad.append(float(np.deg2rad(ang_deg)))
                     all_masks.append(mask_bin)
                     if res.orig_img is not None:
-                        # Strongly prefer non-skin object masks over accidentally segmented wrists/arms
+                        # Strongly prefer UNGRASPED, finger-free, non-skin object frames for 3D mesh
+                        # reconstruction (much cleaner geometry & photo texture than occluded grasps!)
                         skin_frac = _skin_fraction_in_mask(res.orig_img, mask_bin)
-                        eff_area = area * (0.05 if skin_frac > 0.45 else (1.0 - 0.8 * skin_frac))
+                        tips_on_mask = 0
+                        for _trk in (rh_2d, lh_2d):
+                            if f_i < len(_trk):
+                                _pts = _trk[f_i]
+                                if _pts and len(_pts) == 21 and _pts[0][0] > -0.95:
+                                    for _tk in (4, 8, 12, 16, 20):
+                                        _tx = int(round(float(_pts[_tk][0]) * w))
+                                        _ty = int(round(float(_pts[_tk][1]) * h))
+                                        if 0 <= _tx < w and 0 <= _ty < h and mask_bin[_ty, _tx] > 0:
+                                            tips_on_mask += 1
+                        ungrasped_bonus = 2.0 if tips_on_mask == 0 else (1.1 if tips_on_mask <= 1 else 0.55)
+                        eff_area = area * ungrasped_bonus * (0.05 if skin_frac > 0.45 else (1.0 - 0.8 * skin_frac))
                         if eff_area > best_area:
                             best_area = eff_area
                             best_mask = mask_bin.copy()

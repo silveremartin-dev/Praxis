@@ -29,6 +29,130 @@ _FLORENCE_PROCESSOR = None
 _FLORENCE_FAILED = False
 
 
+def _compute_crop_hsv_hist(bgr_crop: np.ndarray) -> np.ndarray:
+    """Computes a normalized 16x16 H-S histogram for visual identity matching across frames."""
+    hsv = cv2.cvtColor(bgr_crop, cv2.COLOR_BGR2HSV)
+    hist = cv2.calcHist([hsv], [0, 1], None, [16, 16], [0, 180, 0, 256])
+    cv2.normalize(hist, hist, alpha=0, beta=1, norm_type=cv2.NORM_MINMAX)
+    return hist
+
+
+def group_detections_into_object_tracks(
+    frame_detections: List[Dict],
+    fps: float,
+    reentry_gap_sec: float = 3.5,
+    hist_sim_thresh: float = 0.55,
+    max_multi_angles: int = 4,
+) -> List[Dict]:
+    """
+    Groups periodic per-frame detections into distinct physical object tracks while:
+    1. NEVER mixing two different objects of the same class (e.g. a blue WD-40 can vs a red can):
+       matches detections by label + HSV color histogram similarity (`>= hist_sim_thresh`) and
+       spatial continuity on adjacent samples.
+    2. Tracking MULTIPLE `[t_in, t_out]` appearance intervals per object when an object enters,
+       leaves the scene for `> reentry_gap_sec`, and re-enters later.
+    3. Retaining up to `max_multi_angles` distinct views (crops) per object for multi-angle
+       identification & web physical grounding.
+    """
+    tracks: List[Dict] = []
+    gap_frames = max(1, int(round(fps * reentry_gap_sec)))
+
+    for fd in sorted(frame_detections, key=lambda x: int(x["frame_idx"])):
+        f_idx = int(fd["frame_idx"])
+        used_track_ids = set()
+
+        for det in fd.get("detections", []):
+            lbl = str(det["label"]).strip()
+            lbl_low = lbl.lower()
+            hist = det.get("hsv_hist")
+            bbox = det.get("bbox", [0, 0, 0, 0])
+            cx = 0.5 * (bbox[0] + bbox[2])
+            cy = 0.5 * (bbox[1] + bbox[3])
+
+            best_tr = None
+            best_score = -1.0
+            for tr in tracks:
+                if tr["track_id"] in used_track_ids:
+                    continue
+                if tr["label"].lower() != lbl_low:
+                    continue
+                sim = 1.0
+                if hist is not None and tr.get("hsv_hist") is not None:
+                    sim = float(cv2.compareHist(tr["hsv_hist"], hist, cv2.HISTCMP_CORREL))
+                if sim < hist_sim_thresh:
+                    continue
+                # Bonus for spatial proximity on continuous adjacent frames
+                dt_f = f_idx - tr["last_frame"]
+                dist_px = float(np.hypot(cx - tr["last_cx"], cy - tr["last_cy"]))
+                spatial_bonus = 0.25 if (dt_f <= gap_frames and dist_px < 180.0) else 0.0
+                score = sim + spatial_bonus
+                if score > best_score:
+                    best_score = score
+                    best_tr = tr
+
+            if best_tr is None:
+                tr_id = len(tracks)
+                tracks.append({
+                    "track_id": tr_id,
+                    "label": lbl,
+                    "intervals": [{
+                        "frame_in": f_idx,
+                        "frame_out": f_idx,
+                        "t_in": round(f_idx / max(fps, 1.0), 2),
+                        "t_out": round(f_idx / max(fps, 1.0), 2),
+                    }],
+                    "frame_appear": f_idx,
+                    "frame_disappear": f_idx,
+                    "t_appear_sec": round(f_idx / max(fps, 1.0), 2),
+                    "t_disappear_sec": round(f_idx / max(fps, 1.0), 2),
+                    "last_frame": f_idx,
+                    "last_cx": cx,
+                    "last_cy": cy,
+                    "hsv_hist": hist,
+                    "best_area": det.get("area", 0),
+                    "best_frame_idx": f_idx,
+                    "best_bbox": bbox,
+                    "crop_jpeg": det.get("crop_jpeg", b""),
+                    "multi_angle_crops": [{"frame_idx": f_idx, "crop_jpeg": det.get("crop_jpeg", b"")}],
+                    "detections_count": 1,
+                })
+                used_track_ids.add(tr_id)
+            else:
+                used_track_ids.add(best_tr["track_id"])
+                # Start a NEW [t_in, t_out] interval if object was absent for > reentry_gap_sec
+                if (f_idx - best_tr["last_frame"]) > gap_frames:
+                    best_tr["intervals"].append({
+                        "frame_in": f_idx,
+                        "frame_out": f_idx,
+                        "t_in": round(f_idx / max(fps, 1.0), 2),
+                        "t_out": round(f_idx / max(fps, 1.0), 2),
+                    })
+                else:
+                    cur_iv = best_tr["intervals"][-1]
+                    cur_iv["frame_out"] = f_idx
+                    cur_iv["t_out"] = round(f_idx / max(fps, 1.0), 2)
+
+                best_tr["last_frame"] = f_idx
+                best_tr["last_cx"] = cx
+                best_tr["last_cy"] = cy
+                best_tr["frame_disappear"] = max(best_tr["frame_disappear"], f_idx)
+                best_tr["t_disappear_sec"] = round(best_tr["frame_disappear"] / max(fps, 1.0), 2)
+                best_tr["detections_count"] += 1
+                if det.get("area", 0) > best_tr["best_area"]:
+                    best_tr["best_area"] = det.get("area", 0)
+                    best_tr["best_frame_idx"] = f_idx
+                    best_tr["best_bbox"] = bbox
+                    best_tr["crop_jpeg"] = det.get("crop_jpeg", b"")
+                # Collect multi-angle views spread across time
+                if len(best_tr["multi_angle_crops"]) < max_multi_angles and det.get("crop_jpeg"):
+                    best_tr["multi_angle_crops"].append({"frame_idx": f_idx, "crop_jpeg": det["crop_jpeg"]})
+
+    # Drop internal numpy histogram before returning JSON-safe dicts
+    for tr in tracks:
+        tr.pop("hsv_hist", None)
+    return sorted(tracks, key=lambda x: (-x["detections_count"], -x["best_area"]))
+
+
 class Florence2ObjectDetector:
     """
     Periodic multi-object detector powered by `microsoft/Florence-2-base` on CUDA GPU.
@@ -124,6 +248,7 @@ class Florence2ObjectDetector:
                     "label": str(lbl).strip(),
                     "bbox": [x0, y0, x1, y1],
                     "area": bw * bh,
+                    "hsv_hist": _compute_crop_hsv_hist(crop),
                     "crop_jpeg": buf.tobytes(),
                 })
             return out
@@ -134,13 +259,13 @@ class Florence2ObjectDetector:
     def scan_video_objects(
         self,
         video_path: str,
-        interval_sec: float = 2.5,
-        max_frames: int = 12,
+        interval_sec: float = 2.0,
+        max_frames: int = 16,
     ) -> List[Dict]:
         """
-        Periodically scans `video_path` with Florence-2 `<OD>`, grouping repeated detections
-        by normalized label to track each object's `[frame_appear, frame_disappear]` lifecycle
-        and keeping its cleanest cropped JPEG for downstream Gemini Vision physical grounding.
+        Periodically scans `video_path` with Florence-2 `<OD>`, grouping detections via
+        spatial + HSV appearance continuity into distinct object tracks with multiple
+        `[t_in, t_out]` appearance intervals and multi-angle crops.
         """
         if not os.path.isfile(video_path) or not self._ensure_loaded():
             return []
@@ -154,37 +279,13 @@ class Florence2ObjectDetector:
         if total_frames // step > max_frames:
             step = max(1, total_frames // max_frames)
 
-        grouped: Dict[str, Dict] = {}
+        frame_detections: List[Dict] = []
         for idx in range(0, total_frames, step):
             cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
             ok, frame = cap.read()
             if not ok or frame is None:
                 continue
             dets = self.detect_frame(frame)
-            for d in dets:
-                key = d["label"].lower()
-                if key not in grouped:
-                    grouped[key] = {
-                        "label": d["label"],
-                        "frame_appear": idx,
-                        "frame_disappear": idx,
-                        "t_appear_sec": round(idx / fps, 2),
-                        "t_disappear_sec": round(idx / fps, 2),
-                        "best_area": d["area"],
-                        "best_frame_idx": idx,
-                        "best_bbox": d["bbox"],
-                        "crop_jpeg": d["crop_jpeg"],
-                        "detections_count": 1,
-                    }
-                else:
-                    g = grouped[key]
-                    g["frame_disappear"] = max(g["frame_disappear"], idx)
-                    g["t_disappear_sec"] = round(g["frame_disappear"] / fps, 2)
-                    g["detections_count"] += 1
-                    if d["area"] > g["best_area"]:
-                        g["best_area"] = d["area"]
-                        g["best_frame_idx"] = idx
-                        g["best_bbox"] = d["bbox"]
-                        g["crop_jpeg"] = d["crop_jpeg"]
+            frame_detections.append({"frame_idx": idx, "detections": dets})
         cap.release()
-        return sorted(grouped.values(), key=lambda x: (-x["detections_count"], -x["best_area"]))
+        return group_detections_into_object_tracks(frame_detections, fps=fps)

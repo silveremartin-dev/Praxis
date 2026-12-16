@@ -73,6 +73,8 @@ class SceneObjectRecord:
     confidence: float = 0.70
     obj_url: Optional[str] = None
     color_hex: str = "#38bdf8"
+    intervals: List[Dict] = field(default_factory=list)  # Multiple [{t_in, t_out, frame_in, frame_out}, ...]
+    multi_angle_count: int = 1
     trajectory_6dof: List[Dict] = field(default_factory=list)
 
     def to_metadata_dict(self) -> Dict:
@@ -191,6 +193,8 @@ class DynamicSceneObjectRegistry:
                 confidence=float((visual_match or {}).get("confidence", 0.75)),
                 obj_url=primary_obj_url,
                 color_hex="#38bdf8",
+                intervals=[{"t_in": 0.0, "t_out": dur_sec, "frame_in": 0, "frame_out": max(0, n_frames - 1)}],
+                multi_angle_count=1,
                 trajectory_6dof=[],  # Primary object uses top-level `frames[i].workpiece_pos/quat`
             )
         ]
@@ -260,6 +264,8 @@ class DynamicSceneObjectRegistry:
                         confidence=round(float(f_conf), 3),
                         obj_url=None,
                         color_hex=palette[idx_f % len(palette)],
+                        intervals=fo.get("intervals") or [{"t_in": round(f_start / max(fps, 1.0), 2), "t_out": round(f_end / max(fps, 1.0), 2), "frame_in": f_start, "frame_out": f_end}],
+                        multi_angle_count=len(fo.get("multi_angle_crops") or [1]),
                         trajectory_6dof=(
                             self._build_hand_coupled_trajectory(h_track, f_start, f_end, list(spec.dims_mm))
                             if h_track else []

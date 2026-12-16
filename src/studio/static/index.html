@@ -1778,9 +1778,12 @@
             const dimsTxt = (o.dims_mm && o.dims_mm.length === 3) ? `${o.dims_mm[0]} × ${o.dims_mm[1]} × ${o.dims_mm[2]} mm` : '—';
             const massTxt = o.mass_g ? `${o.mass_g} g${o.material ? ' · ' + o.material : ''}` : '—';
             const gripTxt = o.min_grip_force_n ? `${o.min_grip_force_n} N` : '—';
-            const lifeTxt = (o.t_appear_sec !== undefined && o.t_disappear_sec !== undefined)
-              ? `${o.t_appear_sec}s → ${o.t_disappear_sec}s (f${o.frame_appear ?? 0}–${o.frame_disappear ?? '—'})`
-              : 'Full clip';
+            const lifeTxt = (Array.isArray(o.intervals) && o.intervals.length > 0)
+              ? o.intervals.map(iv => `${iv.t_in}s→${iv.t_out}s`).join(', ')
+              : ((o.t_appear_sec !== undefined && o.t_disappear_sec !== undefined)
+                ? `${o.t_appear_sec}s → ${o.t_disappear_sec}s (f${o.frame_appear ?? 0}–${o.frame_disappear ?? '—'})`
+                : 'Full clip');
+            const viewsTxt = o.multi_angle_count && o.multi_angle_count > 1 ? ` · ${o.multi_angle_count} angles` : '';
             const box = document.createElement('div');
             box.style.cssText = 'background:#070b14; border:1px solid #1e293b; border-radius:5px; padding:6px 8px; display:flex; flex-direction:column; gap:3px; font-size:10px; font-family:monospace;';
             box.innerHTML = `
@@ -1791,7 +1794,7 @@
                   <span style="background:${roleColor}; color:#fff; padding:1px 5px; border-radius:3px; font-size:8.5px; font-weight:700;">${role}</span>
                 </div>
               </div>
-              <div class="meta-row"><span>Lifecycle:</span><span class="meta-val" style="color:#38bdf8;">${lifeTxt}</span></div>
+              <div class="meta-row"><span>Lifecycle:</span><span class="meta-val" style="color:#38bdf8;">${lifeTxt}${viewsTxt}</span></div>
               <div class="meta-row"><span>Function:</span><span class="meta-val" style="color:#cbd5e1;">${o.function || 'rigid_manipulation'}</span></div>
               <div class="meta-row"><span>Weight:</span><span class="meta-val" style="color:#fbbf24;">${massTxt}</span></div>
               <div class="meta-row"><span>Dims:</span><span class="meta-val" style="color:#cbd5e1;">${dimsTxt}</span></div>

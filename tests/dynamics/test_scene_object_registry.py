@@ -77,3 +77,29 @@ def test_dynamic_scene_object_registry_tracks_primary_and_secondary_objects():
     assert records[1].held_by == "LH"
     assert records[1].mass_g == 310.0
     assert len(records[1].trajectory_6dof) == n
+
+
+def test_multi_interval_reentry_and_distinct_hsv_objects_never_mixed():
+    from src.dynamics.florence2_detector import _compute_crop_hsv_hist, group_detections_into_object_tracks
+
+    blue_crop = np.full((60, 60, 3), (220, 40, 20), dtype=np.uint8)
+    red_crop = np.full((60, 60, 3), (20, 40, 220), dtype=np.uint8)
+    h_blue = _compute_crop_hsv_hist(blue_crop)
+    h_red = _compute_crop_hsv_hist(red_crop)
+
+    # Blue can appears at t=0s & 2s, leaves, then returns at t=8s & 10s (2 intervals!)
+    # Red can (same generic label "can") appears at t=4s -> MUST NOT be mixed with blue can!
+    frame_dets = [
+        {"frame_idx": 0,   "detections": [{"label": "can", "bbox": [100, 100, 160, 200], "area": 6000, "hsv_hist": h_blue, "crop_jpeg": b"b1"}]},
+        {"frame_idx": 60,  "detections": [{"label": "can", "bbox": [105, 100, 165, 200], "area": 6000, "hsv_hist": h_blue, "crop_jpeg": b"b2"}]},
+        {"frame_idx": 120, "detections": [{"label": "can", "bbox": [300, 100, 360, 200], "area": 6000, "hsv_hist": h_red,  "crop_jpeg": b"r1"}]},
+        {"frame_idx": 240, "detections": [{"label": "can", "bbox": [120, 110, 180, 210], "area": 6000, "hsv_hist": h_blue, "crop_jpeg": b"b3"}]},
+        {"frame_idx": 300, "detections": [{"label": "can", "bbox": [125, 110, 185, 210], "area": 6000, "hsv_hist": h_blue, "crop_jpeg": b"b4"}]},
+    ]
+    tracks = group_detections_into_object_tracks(frame_dets, fps=30.0, reentry_gap_sec=3.5)
+    assert len(tracks) == 2  # Blue can and Red can strictly separated!
+    blue_tr = tracks[0]
+    assert len(blue_tr["intervals"]) == 2
+    assert blue_tr["intervals"][0]["t_in"] == 0.0 and blue_tr["intervals"][0]["t_out"] == 2.0
+    assert blue_tr["intervals"][1]["t_in"] == 8.0 and blue_tr["intervals"][1]["t_out"] == 10.0
+    assert len(blue_tr["multi_angle_crops"]) == 4
