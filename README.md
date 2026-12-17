@@ -89,9 +89,9 @@ Praxis Studio provides side-by-side synchronized video playback, 1:1 2D/3D skele
 
 **2. Full Praxis Studio — Synchronized 2D Video, Textured 3D Workpiece & MuJoCo 3.x Inspector**
 
-| PS5 DualSense Controller (WiLoR GPU + Hunyuan3D 360° Mesh) | Drop Key Rim Cylinder (Bimanual LH/RH Tracking + 6-DoF) |
+| Drop Key Rim Cylinder (2D Skeleton Overlay + Centered 3D MANO Mesh) | American Lock 1100 (`Object Info` 3D Turntable Previews + Global Quarantine) |
 | :---: | :---: |
-| ![Praxis Studio — PS5 DualSense](docs/images/praxis_studio_dualsense.jpg) | ![Praxis Studio — Bimanual Drop Key](docs/images/praxis_studio_bimanual_dropkey.jpg) |
+| ![Praxis Studio — Bimanual Drop Key](docs/images/praxis_studio_bimanual_dropkey.jpg) | ![Praxis Studio — Object Info 3D Previews](docs/images/praxis_studio_object_info.jpg) |
 
 ### Launch
 * **Windows**: Double-click `start_web_browser.bat`
