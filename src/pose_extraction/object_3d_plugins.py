@@ -82,6 +82,18 @@ def _install_marching_cubes_shims() -> None:
                 def __init__(self, dtype=None):
                     self.dtype = dtype
 
+                def to(self, *args, **kwargs):
+                    return self
+
+                def cuda(self, *args, **kwargs):
+                    return self
+
+                def cpu(self):
+                    return self
+
+                def eval(self):
+                    return self
+
                 def __call__(self, sdf, isovalue=0.0, normalize=True, **kwargs):
                     import torch
                     v, f = _mc_fn(sdf, isovalue)
@@ -89,6 +101,9 @@ def _install_marching_cubes_shims() -> None:
                         shape = sdf.shape
                         scale = torch.tensor([max(s - 1, 1) for s in shape], dtype=torch.float32)
                         v = (v / scale) * 2.0 - 1.0
+                    if hasattr(sdf, "device"):
+                        v = v.to(sdf.device)
+                        f = f.to(sdf.device)
                     return v, f
 
             mod = types.ModuleType("diso")

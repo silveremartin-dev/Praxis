@@ -312,11 +312,6 @@ class VisualObjectIdentifier:
         if not self.gemini_api_key:
             return None
         try:
-            url = (
-                "https://generativelanguage.googleapis.com/v1beta/models/"
-                "gemini-2.5-flash:generateContent?key="
-                + urllib.parse.quote(self.gemini_api_key)
-            )
             prompt = (
                 "Identify the primary rigid physical object being manipulated by human hands in this image. "
                 "Return ONLY valid JSON with keys: "
@@ -343,14 +338,41 @@ class VisualObjectIdentifier:
                 ],
                 "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
             }
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            payload_bytes = json.dumps(payload).encode("utf-8")
+            env_model = os.environ.get("GEMINI_MODEL", "").strip()
+            model_candidates = [
+                m for m in (
+                    env_model,
+                    "gemini-3.5-flash-lite",
+                    "gemini-flash-lite-latest",
+                    "gemini-3.5-flash",
+                    "gemini-flash-latest",
+                )
+                if m
+            ]
+            data = None
+            last_err: Optional[Exception] = None
+            for model_name in model_candidates:
+                url = (
+                    f"https://generativelanguage.googleapis.com/v1beta/models/"
+                    f"{model_name}:generateContent?key="
+                    + urllib.parse.quote(self.gemini_api_key)
+                )
+                req = urllib.request.Request(
+                    url,
+                    data=payload_bytes,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
+                        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                    break
+                except Exception as req_err:
+                    last_err = req_err
+                    continue
+            if data is None:
+                raise last_err or RuntimeError("All Gemini model endpoints failed")
 
             text = (
                 (data.get("candidates") or [{}])[0]
