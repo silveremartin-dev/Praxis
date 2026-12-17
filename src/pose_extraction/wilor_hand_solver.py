@@ -245,8 +245,26 @@ class WiLoRHandSolver:
         rh_raw_verts: List[Optional[np.ndarray]] = []
         lh_raw_verts: List[Optional[np.ndarray]] = []
         mano_faces_list: Optional[List[List[int]]] = None
-        if hasattr(self.pipe, "mano_faces") and self.pipe.mano_faces is not None:
-            mano_faces_list = np.asarray(self.pipe.mano_faces, dtype=np.int32).tolist()
+        for _obj in (
+            self.pipe,
+            getattr(self.pipe, "wilor_model", None),
+            getattr(getattr(self.pipe, "wilor_model", None), "mano", None),
+            getattr(self.pipe, "mano", None),
+        ):
+            if _obj is None:
+                continue
+            for _attr in ("mano_faces", "faces", "faces_tensor"):
+                _f = getattr(_obj, _attr, None)
+                if _f is not None:
+                    try:
+                        _arr = _f.detach().cpu().numpy() if hasattr(_f, "detach") else np.asarray(_f)
+                        if _arr.ndim == 2 and _arr.shape[1] == 3 and _arr.shape[0] > 100:
+                            mano_faces_list = _arr.astype(np.int32).tolist()
+                            break
+                    except Exception:
+                        pass
+            if mano_faces_list is not None:
+                break
 
         last_rh_c: Optional[np.ndarray] = None
         last_lh_c: Optional[np.ndarray] = None
