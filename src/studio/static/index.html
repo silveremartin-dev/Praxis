@@ -1052,10 +1052,10 @@
 
     window.addEventListener('DOMContentLoaded', async () => {
       initThreeJS();
+      setupEventListeners();
       await loadRobots();
       await updateRobotPanel(robotSelect ? robotSelect.value : 'human');
       await loadClips();
-      setupEventListeners();
       window.addEventListener('resize', onWindowResize);
     });
 
@@ -2407,6 +2407,8 @@
       }
 
       load3DSceneCached(currentClip.id, currentClip.obj_url);
+      updateProgress(0.0);
+      requestRender();
     }
 
     function renderPhases(phases) {
