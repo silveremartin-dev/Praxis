@@ -603,6 +603,47 @@ def get_lerobot_info():
     return JSONResponse({"status": "not_exported"})
 
 
+@app.get("/api/lerobot/download-bundle")
+def download_complete_lerobot_bundle():
+    """
+    Packages the full LeRobot Parquet dataset (`frames.parquet`, `episodes.parquet`, `info.json`)
+    TOGETHER WITH every accepted scene's metadata, trajectory, and 3D `.obj/.mtl/.png` meshes
+    into a single downloadable ZIP archive (`praxis_lerobot_complete_bundle.zip`).
+    """
+    import zipfile
+
+    out_zip = os.path.join(DATA_PROCESSED_DIR, "praxis_lerobot_complete_bundle.zip")
+    os.makedirs(DATA_PROCESSED_DIR, exist_ok=True)
+    lerobot_dir = os.path.join(DATA_PROCESSED_DIR, "lerobot_dexycb_dataset")
+
+    accepted_clips = load_active_clips(include_rejected=False)
+    with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+        for fname in ("frames.parquet", "episodes.parquet", "info.json"):
+            fpath = os.path.join(lerobot_dir, fname)
+            if os.path.isfile(fpath):
+                zf.write(fpath, f"lerobot/{fname}")
+
+        for c in accepted_clips:
+            cid = c["id"]
+            if not cid.startswith("yt_"):
+                continue  # Include YouTube scenes' meshes & JSONs alongside the Parquet dataset
+            meta_p = os.path.join(DATA_CLIPS_DIR, f"{cid}.json")
+            traj_p = os.path.join(DATA_PROCESSED_DIR, f"{cid}_trajectory.json")
+            if os.path.isfile(meta_p):
+                zf.write(meta_p, f"scenes/{cid}/metadata.json")
+            if os.path.isfile(traj_p):
+                zf.write(traj_p, f"scenes/{cid}/trajectory.json")
+            for mfile in sorted(glob.glob(os.path.join(DATA_MODELS_DIR, f"{cid}_workpiece*"))):
+                if os.path.isfile(mfile):
+                    zf.write(mfile, f"scenes/{cid}/meshes/{os.path.basename(mfile)}")
+
+    return FileResponse(
+        out_zip,
+        media_type="application/zip",
+        filename="praxis_lerobot_complete_bundle.zip",
+    )
+
+
 @app.post("/api/ingest/youtube")
 def ingest_youtube_auto_slice(req: YouTubeIngestRequest):
     """
