@@ -261,13 +261,10 @@ def load_active_clips(include_rejected: bool = False) -> List[Dict]:
                     y_st = (tdata.get("yield_audit") or {}).get("status", "")
                     if y_st and y_st != "CERTIFIED":
                         y_tag = f" · {y_st}"
-                    clip_fp = tdata.get("pipeline_fingerprint", "")
-                    if not clip_fp or (latest_yt_mtime > 0 and (latest_yt_mtime - mtime) > 43200):
-                        y_tag += " · OUTDATED"
                 except Exception:
                     pass
                 dur_lbl = f"{int(round(dur_sec))}s"
-                display_title = f"{wp_clean} — Shot {shot_lbl} ({dur_lbl}{y_tag}" + (f" · {upd_tag})" if upd_tag else ")")
+                display_title = f"{wp_clean} — Shot {shot_lbl} ({dur_lbl}{y_tag})"
                 split_val = "youtube"
             else:
                 display_title = meta.get("title", clip_id)
