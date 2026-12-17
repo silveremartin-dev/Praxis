@@ -651,12 +651,12 @@
         </div>
       </div>
 
-      <!-- Left Tab 3: Object Info (Manipulated & Tabletop Objects with 3D Turntable Previews) -->
+      <!-- Left Tab 3: Object Info (Manipulated & Tabletop Objects with Interactive 3D Previews) -->
       <div id="panelLeftObjects" class="custom-scroll" style="display:none; flex-direction:column; flex:1; min-height:0; overflow-y:auto; padding:10px; gap:10px;">
         <div class="card" style="border-color:#0e7490;">
           <div class="card-title">
             <span>Manipulated Objects (3D Tracked)</span>
-            <span style="font-size:9px; color:#38bdf8; font-family:monospace;">Hover mesh for 3D popup</span>
+            <span style="font-size:9px; color:#94a3b8; font-family:monospace;">Drag: Rotate · Wheel: Zoom · Right: Pan · DblClick: Reset</span>
           </div>
           <div id="visualObjectsList" style="display:flex; flex-direction:column; gap:8px;"></div>
           <div id="staticObjectsSection" style="display:none; margin-top:6px; border-top:1px solid #1e293b; padding-top:6px;">
@@ -667,13 +667,6 @@
         </div>
       </div>
     </section>
-
-    <!-- Floating 3D Mesh Hover Preview Popup -->
-    <div id="meshHoverPopup" style="display:none; position:fixed; z-index:2500; pointer-events:none; background:#070b14; border:1px solid #38bdf8; border-radius:8px; padding:8px; box-shadow:0 16px 40px rgba(0,0,0,0.85); width:260px;">
-      <div id="meshHoverTitle" style="font-size:10.5px; font-weight:700; color:#38bdf8; font-family:monospace; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">3D Mesh Preview</div>
-      <canvas id="meshHoverCanvas" width="242" height="170" style="width:242px; height:170px; border-radius:5px; background:#0b1120; display:block;"></canvas>
-      <div id="meshHoverMeta" style="font-size:9.5px; color:#94a3b8; font-family:monospace; margin-top:4px;">—</div>
-    </div>
 
     <!-- CENTER PANEL: 3D Canvas -->
     <section class="col-center">
@@ -1858,7 +1851,7 @@
               <div class="meta-row"><span>Weight:</span><span class="meta-val" style="color:#fbbf24;">${massTxt}</span></div>
               <div class="meta-row"><span>Dims:</span><span class="meta-val" style="color:#cbd5e1;">${dimsTxt}</span></div>
               <div class="meta-row"><span>Min Grip:</span><span class="meta-val" style="color:#34d399;">${gripTxt}</span></div>
-              ${o.obj_url ? `<div class="meta-row"><span>3D Mesh:</span><a href="${o.obj_url}" download class="obj-preview-link" data-obj-url="${o.obj_url}" data-obj-title="${o.name || o.id}" data-obj-meta="${dimsTxt} · ${massTxt}" style="color:#38bdf8; text-decoration:underline;">${o.obj_url.split('/').pop()}</a></div><div style="margin-top:4px; display:flex; justify-content:center; background:#0b1120; border:1px solid #1e293b; border-radius:5px; padding:4px;"><canvas class="inline-obj-preview-canvas" data-obj-url="${o.obj_url}" width="210" height="126" style="width:210px; height:126px; display:block; border-radius:4px;"></canvas></div>` : ''}
+              ${o.obj_url ? `<div class="meta-row"><span>3D Mesh:</span><a href="${o.obj_url}" download style="color:#38bdf8; text-decoration:underline;">${o.obj_url.split('/').pop()}</a></div><div style="margin-top:4px; position:relative; display:flex; justify-content:center; background:#0b1120; border:1px solid #1e293b; border-radius:5px; padding:4px;"><canvas class="inline-obj-preview-canvas" data-obj-url="${o.obj_url}" width="240" height="148" style="width:240px; height:148px; display:block; border-radius:4px; cursor:grab;" title="Left-drag: Rotate (pauses spin) · Wheel: Zoom · Right-drag: Pan · Double-click: Reset &amp; Resume Spin"></canvas></div>` : ''}
             `;
             objListEl.appendChild(box);
           });
@@ -1909,7 +1902,7 @@
               <div class="meta-row"><span>Weight:</span><span class="meta-val" style="color:#fbbf24;">${massTxt}</span></div>
               <div class="meta-row"><span>Dims:</span><span class="meta-val" style="color:#cbd5e1;">${dimsTxt}</span></div>
               <div class="meta-row"><span>Min Grip:</span><span class="meta-val" style="color:#34d399;">${gripTxt}</span></div>
-              ${objUrlFb ? `<div class="meta-row"><span>3D Mesh:</span><a href="${objUrlFb}" download class="obj-preview-link" data-obj-url="${objUrlFb}" data-obj-title="${nameTxt}" data-obj-meta="${dimsTxt} · ${massTxt}" style="color:#38bdf8; text-decoration:underline;">${objUrlFb.split('/').pop()}</a></div><div style="margin-top:4px; display:flex; justify-content:center; background:#0b1120; border:1px solid #1e293b; border-radius:5px; padding:4px;"><canvas class="inline-obj-preview-canvas" data-obj-url="${objUrlFb}" width="210" height="126" style="width:210px; height:126px; display:block; border-radius:4px;"></canvas></div>` : ''}
+              ${objUrlFb ? `<div class="meta-row"><span>3D Mesh:</span><a href="${objUrlFb}" download style="color:#38bdf8; text-decoration:underline;">${objUrlFb.split('/').pop()}</a></div><div style="margin-top:4px; position:relative; display:flex; justify-content:center; background:#0b1120; border:1px solid #1e293b; border-radius:5px; padding:4px;"><canvas class="inline-obj-preview-canvas" data-obj-url="${objUrlFb}" width="240" height="148" style="width:240px; height:148px; display:block; border-radius:4px; cursor:grab;" title="Left-drag: Rotate (pauses spin) · Wheel: Zoom · Right-drag: Pan · Double-click: Reset &amp; Resume Spin"></canvas></div>` : ''}
             `;
             objListEl.appendChild(box);
           });
@@ -1918,28 +1911,24 @@
       }
     }
 
-    // ---------------- SHARED 3D OBJECT TURNTABLE PREVIEWER (INLINE + HOVER POPUP) ----------------
+    // ---------------- SHARED INTERACTIVE 3D OBJECT PREVIEWER (3-BUTTON MOUSE CONTROLS) ----------------
     const _meshPreviewCache = new Map(); // objUrl -> { group, loaded, error }
     let _previewRenderer = null;
     let _previewScene = null;
     let _previewCamera = null;
     let _previewAnimId = null;
-    let _previewAngle = 0;
-    let _activeHoverObjUrl = null;
     let _activeInlinePreviews = [];
 
     function _ensurePreviewRenderer() {
       if (_previewRenderer) return true;
       if (typeof THREE === 'undefined') return false;
       _previewRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-      _previewRenderer.setSize(242, 170);
+      _previewRenderer.setSize(240, 148);
       _previewRenderer.setPixelRatio(1);
       _previewScene = new THREE.Scene();
       _previewScene.background = new THREE.Color(0x0b1120);
-      _previewCamera = new THREE.PerspectiveCamera(36, 242 / 170, 0.1, 2000);
-      _previewCamera.position.set(0, 1.0, 2.8);
-      _previewCamera.lookAt(0, 0, 0);
-      _previewScene.add(new THREE.AmbientLight(0xffffff, 0.75));
+      _previewCamera = new THREE.PerspectiveCamera(36, 240 / 148, 0.1, 2000);
+      _previewScene.add(new THREE.AmbientLight(0xffffff, 0.78));
       const dl1 = new THREE.DirectionalLight(0xffffff, 0.9);
       dl1.position.set(2, 3, 4);
       _previewScene.add(dl1);
@@ -1985,19 +1974,22 @@
       return entry;
     }
 
-    function _renderPreviewToCanvas(objUrl, targetCanvas, angleRad) {
-      if (!targetCanvas || !_ensurePreviewRenderer()) return;
-      const entry = _loadPreviewMesh(objUrl);
+    function _renderPreviewItem(item) {
+      if (!item || !item.canvas || !_ensurePreviewRenderer()) return;
+      const entry = _loadPreviewMesh(item.url);
       if (!entry || !entry.loaded) return;
       _previewScene.children.slice().forEach(ch => { if (ch.userData && ch.userData.isPreviewModel) _previewScene.remove(ch); });
       entry.group.userData.isPreviewModel = true;
-      entry.group.rotation.set(0.25, angleRad, 0);
+      entry.group.rotation.set(item.pitch, item.yaw, 0);
+      entry.group.position.set(item.panX, item.panY, 0);
+      _previewCamera.position.set(0, 0.35 * item.dist, item.dist);
+      _previewCamera.lookAt(0, 0, 0);
       _previewScene.add(entry.group);
       _previewRenderer.render(_previewScene, _previewCamera);
-      const ctx = targetCanvas.getContext('2d');
+      const ctx = item.canvas.getContext('2d');
       if (ctx) {
-        ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
-        ctx.drawImage(_previewRenderer.domElement, 0, 0, targetCanvas.width, targetCanvas.height);
+        ctx.clearRect(0, 0, item.canvas.width, item.canvas.height);
+        ctx.drawImage(_previewRenderer.domElement, 0, 0, item.canvas.width, item.canvas.height);
       }
       _previewScene.remove(entry.group);
     }
@@ -2008,23 +2000,17 @@
       const tick = (ts) => {
         const panelObj = document.getElementById('panelLeftObjects');
         const objTabVisible = panelObj && panelObj.style.display !== 'none';
-        const popup = document.getElementById('meshHoverPopup');
-        const popupVisible = popup && popup.style.display !== 'none' && _activeHoverObjUrl;
-        if (!objTabVisible && !popupVisible) {
+        if (!objTabVisible) {
           _previewAnimId = null;
           return;
         }
         if (ts - lastTs >= 33) {
           lastTs = ts;
-          _previewAngle += 0.035;
-          if (objTabVisible) {
-            _activeInlinePreviews.forEach(({ canvas, url }) => {
-              if (document.body.contains(canvas)) _renderPreviewToCanvas(url, canvas, _previewAngle);
-            });
-          }
-          if (popupVisible) {
-            _renderPreviewToCanvas(_activeHoverObjUrl, document.getElementById('meshHoverCanvas'), _previewAngle);
-          }
+          _activeInlinePreviews.forEach((item) => {
+            if (!document.body.contains(item.canvas)) return;
+            if (item.autoSpin) item.yaw += 0.03;
+            _renderPreviewItem(item);
+          });
         }
         _previewAnimId = requestAnimationFrame(tick);
       };
@@ -2036,38 +2022,62 @@
       _activeInlinePreviews = [];
       containerEl.querySelectorAll('.inline-obj-preview-canvas').forEach(cv => {
         const url = cv.dataset.objUrl;
-        if (url) {
-          _loadPreviewMesh(url);
-          _activeInlinePreviews.push({ canvas: cv, url });
-        }
-      });
-      const popup = document.getElementById('meshHoverPopup');
-      const popupTitle = document.getElementById('meshHoverTitle');
-      const popupMeta = document.getElementById('meshHoverMeta');
-      containerEl.querySelectorAll('.obj-preview-link').forEach(link => {
-        const url = link.dataset.objUrl;
         if (!url) return;
-        link.addEventListener('mouseenter', (e) => {
-          _activeHoverObjUrl = url;
-          _loadPreviewMesh(url);
-          if (popupTitle) popupTitle.textContent = link.dataset.objTitle || url.split('/').pop();
-          if (popupMeta) popupMeta.textContent = link.dataset.objMeta || '';
-          if (popup) {
-            popup.style.display = 'block';
-            popup.style.left = `${Math.min(window.innerWidth - 280, e.clientX + 16)}px`;
-            popup.style.top = `${Math.max(12, Math.min(window.innerHeight - 240, e.clientY - 90))}px`;
-          }
-          _startPreviewLoop();
+        _loadPreviewMesh(url);
+        const item = { canvas: cv, url, yaw: 0.4, pitch: 0.25, dist: 2.8, panX: 0, panY: 0, autoSpin: true };
+        _activeInlinePreviews.push(item);
+
+        // Standard 3-button CAD mouse controls: Left=Rotate, Wheel=Zoom, Right=Pan, DblClick=Reset & Resume Spin
+        let dragMode = null; // 'rotate' | 'pan'
+        let lastX = 0, lastY = 0, moved = false;
+
+        cv.addEventListener('contextmenu', (e) => e.preventDefault());
+        cv.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          dragMode = (e.button === 2 || e.button === 1) ? 'pan' : 'rotate';
+          lastX = e.clientX;
+          lastY = e.clientY;
+          moved = false;
+          item.autoSpin = false; // Freeze rotation immediately on interaction
+          cv.style.cursor = 'grabbing';
         });
-        link.addEventListener('mousemove', (e) => {
-          if (popup && popup.style.display !== 'none') {
-            popup.style.left = `${Math.min(window.innerWidth - 280, e.clientX + 16)}px`;
-            popup.style.top = `${Math.max(12, Math.min(window.innerHeight - 240, e.clientY - 90))}px`;
+        window.addEventListener('mousemove', (e) => {
+          if (!dragMode) return;
+          const dx = e.clientX - lastX;
+          const dy = e.clientY - lastY;
+          if (Math.abs(dx) > 2 || Math.abs(dy) > 2) moved = true;
+          lastX = e.clientX;
+          lastY = e.clientY;
+          if (dragMode === 'rotate') {
+            item.yaw += dx * 0.015;
+            item.pitch = Math.max(-1.45, Math.min(1.45, item.pitch + dy * 0.015));
+          } else {
+            const panScale = 0.004 * item.dist;
+            item.panX += dx * panScale;
+            item.panY -= dy * panScale;
+          }
+          _renderPreviewItem(item);
+        });
+        window.addEventListener('mouseup', () => {
+          if (dragMode) {
+            dragMode = null;
+            cv.style.cursor = 'grab';
           }
         });
-        link.addEventListener('mouseleave', () => {
-          _activeHoverObjUrl = null;
-          if (popup) popup.style.display = 'none';
+        cv.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          item.dist = Math.max(1.1, Math.min(7.0, item.dist * (e.deltaY > 0 ? 1.12 : 0.89)));
+          _renderPreviewItem(item);
+        }, { passive: false });
+        cv.addEventListener('dblclick', (e) => {
+          e.preventDefault();
+          item.yaw = 0.4;
+          item.pitch = 0.25;
+          item.dist = 2.8;
+          item.panX = 0;
+          item.panY = 0;
+          item.autoSpin = true;
+          _renderPreviewItem(item);
         });
       });
       if (_activeInlinePreviews.length > 0) _startPreviewLoop();
