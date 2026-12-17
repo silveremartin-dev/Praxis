@@ -50,8 +50,9 @@ Benchmarked strictly on **2,936 real multi-view DexYCB sequences (`90,393` frame
 ![Praxis 10x Scaling Curve — 7-Frame Temporal Lifter on Unseen DexYCB Test Set](docs/benchmarks/scaling_curve.png)
 
 * **Full 10× scaling report & per-object tables**: [`docs/BENCHMARK.md`](docs/BENCHMARK.md)
-* **Mass LeRobot Parquet Export**: All **2,936 episodes (`90,393` frames, `70`-dim state, `63`-dim action, `72.52 MB`)** export in `39.57 s` via `scripts/export_lerobot_dataset.py`.
+* **Mass LeRobot Parquet Export**: Exports **DexYCB (2,936 episodes / 90,393 frames) + all certified YouTube clips** (excluding Quarantine) into unified Parquet (`frames.parquet`, `episodes.parquet`, `info.json`) + complete `.zip` bundle with per-scene `.obj/.mtl/.png` meshes.
 * **Downstream Robot Imitation Policy (`PraxisActionChunkingPolicy`, H=8)**: Trained on the exported LeRobot Parquet dataset — **15.68 mm** step-1 open-loop action error, **98.2%** closed-loop rollout stability, **16.95 mm** median grasp aperture match, and **100.0%** MuJoCo 3.x forward physics stability.
+* **In-the-Wild YouTube Multi-Robot MuJoCo 3.x Replay (`scripts/evaluate_youtube_policy_mujoco.py`)**: Full-scene dynamic replay under gravity + `0.5 N` impulse across **Unitree H1**, **Tesla Optimus Gen-2**, **ALOHA ViperX**, and **Franka Panda** — **`100%` grasp survival** ([`docs/benchmarks/youtube_policy_mujoco_results.json`](docs/benchmarks/youtube_policy_mujoco_results.json)).
 
 ---
 

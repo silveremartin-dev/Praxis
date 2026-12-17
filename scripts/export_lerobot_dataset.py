@@ -132,73 +132,79 @@ def export_batch_lerobot(output_dir: str = OUT_DIR, include_10x_shards: bool = T
                     frame_mpjpe.append(-1.0)
 
                 ep_counter += 1
-    else:
-        # 2. Fallback: Export all Studio trajectory JSONs (300 DexYCB + any certified YouTube clips)
-        traj_files = sorted(glob.glob(os.path.join(PROCESSED_DIR, "*_trajectory.json")))
-        if not traj_files:
-            raise RuntimeError("No trajectories found to export.")
 
-        for tf in traj_files:
-            with open(tf, "r", encoding="utf-8") as f:
-                traj = json.load(f)
+    # 2. Always export certified YouTube trajectories (and fallback DexYCB trajectories when no shards)
+    traj_pattern = "yt_*_trajectory.json" if shard_paths else "*_trajectory.json"
+    traj_files = sorted(glob.glob(os.path.join(PROCESSED_DIR, traj_pattern)))
+    if not shard_paths and not traj_files:
+        raise RuntimeError("No trajectories found to export.")
 
-            cid = traj.get("clip_id", os.path.basename(tf).replace("_trajectory.json", ""))
-            seq_code = cid.replace("dexycb_real_", "")
-            split = "test" if seq_code in test_codes else "train"
-            frames = traj.get("frames", [])
-            sm = traj.get("solver_metrics", {})
-            in_val = traj.get("input_validation")
-            input_ok = True if not isinstance(in_val, dict) else bool(in_val.get("passed", True))
-            ya = traj.get("yield_audit") or yfilter.audit_trajectory(traj)
+    for tf in traj_files:
+        with open(tf, "r", encoding="utf-8") as f:
+            traj = json.load(f)
 
-            if input_ok and ya.get("status") == "CERTIFIED":
-                certified_count += 1
-            else:
-                rejected_count += 1
-                # Quarantine rejected clips: never pollute the exported LeRobot training dataset
-                continue
+        cid = traj.get("clip_id", os.path.basename(tf).replace("_trajectory.json", ""))
+        seq_code = cid.replace("dexycb_real_", "")
+        split = "youtube" if cid.startswith("yt_") else ("test" if seq_code in test_codes else "train")
+        frames = traj.get("frames", [])
+        sm = traj.get("solver_metrics", {})
+        in_val = traj.get("input_validation")
+        input_ok = True if not isinstance(in_val, dict) else bool(in_val.get("passed", True))
+        ya = traj.get("yield_audit") or yfilter.audit_trajectory(traj)
 
-            ep_rows.append({
-                "episode_index": ep_counter,
-                "clip_id": cid,
-                "split": split,
-                "workpiece_name": traj.get("workpiece_name", "Unknown"),
-                "workpiece_mass_g": float(traj.get("workpiece_mass_g", 0.0)),
-                "fps": float(traj.get("fps", 30.0)),
-                "num_frames": len(frames),
-                "mean_mpjpe_3d_mm": float(sm.get("mean_mpjpe_3d_mm") or -1.0),
-                "mean_root_rel_mpjpe_mm": float(sm.get("mean_root_rel_mpjpe_mm") or -1.0),
-                "mean_error_2d_px": float(sm.get("mean_error_2d_px") or -1.0),
-                "yield_status": ya.get("status", "CERTIFIED"),
-                "yield_score": float(ya.get("filter_score", 1.0)),
-            })
+        if input_ok and ya.get("status") == "CERTIFIED":
+            certified_count += 1
+        else:
+            rejected_count += 1
+            # Quarantine rejected clips: never pollute the exported LeRobot training dataset
+            continue
 
-            for k, fr in enumerate(frames):
-                m_j = fr.get("mocap_rh_joints") or fr.get("rh_joints")
-                s_j = fr.get("rh_joints")
-                m_flat = [float(v) for pt in m_j for v in pt] if (m_j and len(m_j) == 21) else zeros_63
-                s_flat = [float(v) for pt in s_j for v in pt] if (s_j and len(s_j) == 21) else zeros_63
-                wp_pos = [float(v) for v in fr.get("workpiece_pos", [0.0, 0.0, 0.0])]
-                wp_quat = [float(v) for v in fr.get("workpiece_quat", [0.0, 0.0, 0.0, 1.0])]
-                wp_7d = wp_pos + wp_quat
+        phys_mass = float(
+            (traj.get("physical_spec") or {}).get("mass_g")
+            or (traj.get("workpiece_physics") or {}).get("estimated_mass_g")
+            or traj.get("workpiece_mass_g", 0.0)
+        )
+        ep_rows.append({
+            "episode_index": ep_counter,
+            "clip_id": cid,
+            "split": split,
+            "workpiece_name": traj.get("workpiece_name", "Unknown"),
+            "workpiece_mass_g": phys_mass,
+            "fps": float(traj.get("fps", 30.0)),
+            "num_frames": len(frames),
+            "mean_mpjpe_3d_mm": float(sm.get("mean_mpjpe_3d_mm") or -1.0),
+            "mean_root_rel_mpjpe_mm": float(sm.get("mean_root_rel_mpjpe_mm") or -1.0),
+            "mean_error_2d_px": float(sm.get("mean_error_2d_px") or -1.0),
+            "yield_status": ya.get("status", "CERTIFIED"),
+            "yield_score": float(ya.get("filter_score", 1.0)),
+        })
 
-                nxt = frames[min(k + 1, len(frames) - 1)]
-                nxt_m = nxt.get("mocap_rh_joints") or nxt.get("rh_joints")
-                act_flat = [float(v) for pt in nxt_m for v in pt] if (nxt_m and len(nxt_m) == 21) else m_flat
+        for k, fr in enumerate(frames):
+            m_j = fr.get("mocap_rh_joints") or fr.get("rh_joints") or fr.get("lh_joints")
+            s_j = fr.get("rh_joints") or fr.get("lh_joints")
+            m_flat = [float(v) for pt in m_j for v in pt] if (m_j and len(m_j) == 21) else zeros_63
+            s_flat = [float(v) for pt in s_j for v in pt] if (s_j and len(s_j) == 21) else zeros_63
+            wp_pos = [float(v) for v in fr.get("workpiece_pos", [0.0, 0.0, 0.0])]
+            wp_quat = [float(v) for v in fr.get("workpiece_quat", [0.0, 0.0, 0.0, 1.0])]
+            wp_7d = wp_pos + wp_quat
 
-                frame_ep_idx.append(ep_counter)
-                frame_idx_list.append(int(fr.get("frame_idx", k)))
-                frame_time.append(float(fr.get("time_sec", k / 30.0)))
-                frame_split.append(split)
-                frame_obs_state.append(m_flat + wp_7d)
-                frame_action.append(act_flat)
-                frame_solver_3d.append(s_flat)
-                frame_mocap_3d.append(m_flat)
-                frame_wp_pose.append(wp_7d)
-                mpjpe_v = fr.get("mpjpe_3d_mm")
-                frame_mpjpe.append(float(mpjpe_v) if mpjpe_v is not None else -1.0)
+            nxt = frames[min(k + 1, len(frames) - 1)]
+            nxt_m = nxt.get("mocap_rh_joints") or nxt.get("rh_joints") or nxt.get("lh_joints")
+            act_flat = [float(v) for pt in nxt_m for v in pt] if (nxt_m and len(nxt_m) == 21) else m_flat
 
-            ep_counter += 1
+            frame_ep_idx.append(ep_counter)
+            frame_idx_list.append(int(fr.get("frame_idx", k)))
+            frame_time.append(float(fr.get("time_sec", fr.get("t", k / 30.0))))
+            frame_split.append(split)
+            frame_obs_state.append(m_flat + wp_7d)
+            frame_action.append(act_flat)
+            frame_solver_3d.append(s_flat)
+            frame_mocap_3d.append(m_flat)
+            frame_wp_pose.append(wp_7d)
+            mpjpe_v = fr.get("mpjpe_3d_mm")
+            frame_mpjpe.append(float(mpjpe_v) if mpjpe_v is not None else -1.0)
+
+        ep_counter += 1
 
     # Write episodes.parquet
     ep_table = pa.Table.from_pylist(ep_rows)

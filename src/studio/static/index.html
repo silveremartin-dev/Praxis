@@ -3482,16 +3482,6 @@
         });
       }
 
-      const chk3dSkinEl = document.getElementById('chk3dSkin');
-      if (chk3dSkinEl) {
-        chk3dSkinEl.addEventListener('change', (e) => {
-          const vis = e.target.checked;
-          if (lhHandRig && lhHandRig.skinGroup) lhHandRig.skinGroup.visible = vis;
-          if (rhHandRig && rhHandRig.skinGroup) rhHandRig.skinGroup.visible = vis;
-          requestRender();
-        });
-      }
-
       const chk3dManoEl = document.getElementById('chk3dMano');
       if (chk3dManoEl) {
         chk3dManoEl.addEventListener('change', (e) => {
