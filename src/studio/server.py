@@ -179,6 +179,54 @@ def _synthesize_output_checks(ya: Dict) -> List[Dict]:
     ]
 
 
+_YT_TRAJ_META_CACHE: Dict[str, tuple] = {}
+_CLIPS_CATALOG_CACHE: Dict[bool, tuple] = {}
+
+
+def _get_yt_traj_meta(traj_file: str) -> Optional[Dict]:
+    """Reads only lightweight metadata from a YouTube trajectory JSON, cached by (mtime, size)."""
+    try:
+        st = os.stat(traj_file)
+        sig = (st.st_mtime_ns, st.st_size)
+        cached = _YT_TRAJ_META_CACHE.get(traj_file)
+        if cached and cached[0] == sig:
+            return cached[1]
+        with open(traj_file, "r", encoding="utf-8") as tf:
+            tdata = json.load(tf)
+        summary = {
+            "yield_audit": tdata.get("yield_audit"),
+            "input_validation": tdata.get("input_validation"),
+            "visual_object_id": tdata.get("visual_object_id"),
+            "physical_spec": tdata.get("physical_spec"),
+            "visual_objects": tdata.get("visual_objects"),
+            "scene_objects": (
+                [{k: v for k, v in o.items() if k != "trajectory_6dof"} for o in (tdata.get("scene_objects") or [])]
+                if tdata.get("scene_objects") else None
+            ),
+        }
+        _YT_TRAJ_META_CACHE[traj_file] = (sig, summary)
+        return summary
+    except Exception:
+        return None
+
+
+def _compute_clips_dir_signature() -> tuple:
+    """Fast stat-only signature over data/clips and yt_* trajectories for O(1) cache validation."""
+    items = []
+    for pat in (
+        os.path.join(DATA_CLIPS_DIR, "dexycb_real_*.json"),
+        os.path.join(DATA_CLIPS_DIR, "yt_*.json"),
+        os.path.join(DATA_PROCESSED_DIR, "yt_*_trajectory.json"),
+    ):
+        for p in sorted(glob.glob(pat)):
+            try:
+                st = os.stat(p)
+                items.append((p, st.st_mtime_ns, st.st_size))
+            except OSError:
+                pass
+    return tuple(items)
+
+
 def load_active_clips(include_rejected: bool = False) -> List[Dict]:
     """
     Dynamically discovers all DexYCB real MoCap sequences and auto-sliced YouTube clips.
@@ -186,6 +234,11 @@ def load_active_clips(include_rejected: bool = False) -> List[Dict]:
     input pre-controls or post-processing output quality gates) are excluded so they
     do not pollute the active dataset or clip selector.
     """
+    dir_sig = _compute_clips_dir_signature()
+    cached = _CLIPS_CATALOG_CACHE.get(include_rejected)
+    if cached and cached[0] == dir_sig:
+        return cached[1]
+
     clips: List[Dict] = []
     patterns = [
         os.path.join(DATA_CLIPS_DIR, "dexycb_real_*.json"),
@@ -196,21 +249,6 @@ def load_active_clips(include_rejected: bool = False) -> List[Dict]:
     # Pre-compute deterministic 80/20 split across all DexYCB clips (matches TemporalHandLifterNet split)
     dex_meta_files = sorted(glob.glob(os.path.join(DATA_CLIPS_DIR, "dexycb_real_*.json")))
     dex_test_files = {p for i, p in enumerate(dex_meta_files) if i % 5 == 0}
-
-    # Determine the newest YouTube trajectory's pipeline_fingerprint so any older/stale clip is clearly flagged
-    latest_yt_fp = ""
-    latest_yt_mtime = -1.0
-    for _tp in glob.glob(os.path.join(DATA_PROCESSED_DIR, "yt_*_trajectory.json")):
-        try:
-            _mt = os.path.getmtime(_tp)
-            if _mt > latest_yt_mtime:
-                with open(_tp, "r", encoding="utf-8") as _f:
-                    _fp = json.load(_f).get("pipeline_fingerprint", "")
-                if _fp:
-                    latest_yt_mtime = _mt
-                    latest_yt_fp = _fp
-        except Exception:
-            pass
 
     for pat in patterns:
         for meta_path in sorted(glob.glob(pat)):
@@ -248,21 +286,13 @@ def load_active_clips(include_rejected: bool = False) -> List[Dict]:
             if is_yt:
                 wp_clean = meta.get("workpiece", "YouTube Object")
                 shot_lbl = clip_id.split("_shot")[-1].split("_")[0] if "_shot" in clip_id else "1"
-                # Read yield status & trajectory update timestamp so user immediately sees what was updated
                 traj_file = os.path.join(DATA_PROCESSED_DIR, f"{clip_id}_trajectory.json")
                 y_tag = ""
-                upd_tag = ""
-                try:
-                    import datetime as _dt
-                    mtime = os.path.getmtime(traj_file)
-                    upd_tag = _dt.datetime.fromtimestamp(mtime).strftime("%d/%m %H:%M")
-                    with open(traj_file, "r", encoding="utf-8") as tf:
-                        tdata = json.load(tf)
+                tdata = _get_yt_traj_meta(traj_file)
+                if isinstance(tdata, dict):
                     y_st = (tdata.get("yield_audit") or {}).get("status", "")
                     if y_st and y_st != "CERTIFIED":
                         y_tag = f" · {y_st}"
-                except Exception:
-                    pass
                 dur_lbl = f"{int(round(dur_sec))}s"
                 display_title = f"{wp_clean} — Shot {shot_lbl} ({dur_lbl}{y_tag})"
                 split_val = "youtube"
@@ -365,6 +395,7 @@ def load_active_clips(include_rejected: bool = False) -> List[Dict]:
     # Order: 1. YouTube (Colab GPU), 2. Unseen Test (DexYCB), 3. Training Split (DexYCB)
     order_map = {"youtube": 0, "test": 1, "train": 2}
     clips.sort(key=lambda c: (order_map.get(c.get("split"), 3), c["id"]))
+    _CLIPS_CATALOG_CACHE[include_rejected] = (dir_sig, clips)
     return clips
 
 

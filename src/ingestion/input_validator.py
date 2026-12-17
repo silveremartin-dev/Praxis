@@ -70,7 +70,7 @@ class VideoInputValidator:
     def __init__(
         self,
         sample_interval_sec: float = 0.5,
-        max_samples: int = 40,
+        max_samples: int = 120,
         cut_correlation_threshold: float = 0.55,
         min_duration_sec: float = 1.5,
         min_hand_presence_ratio: float = 0.55,

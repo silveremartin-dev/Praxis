@@ -118,6 +118,56 @@ def _restore_clip_from_cache_dir(clip_id: str, expected_fp: str, cache_dir: str)
         return False
 
 
+def load_cached_hands(clip_id: str, cache_dir: str = "") -> Optional[Dict]:
+    """
+    Loads pre-computed bimanual hand trajectories + MANO meshes for `clip_id`
+    from either local `data/processed/<clip_id>_trajectory.json` or
+    `<cache_dir>/<clip_id>/<clip_id>_trajectory.json`, allowing object-only
+    re-runs (`reuse_hands=True`) to skip WiLoR / MediaPipe completely (0s GPU on hands).
+    """
+    candidates = [os.path.join(PROCESSED_DIR, f"{clip_id}_trajectory.json")]
+    if cache_dir:
+        candidates.append(os.path.join(cache_dir, clip_id, f"{clip_id}_trajectory.json"))
+    for path in candidates:
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                t = json.load(f)
+            frames = t.get("frames") or []
+            if not frames:
+                continue
+            rh_3d = [fr.get("rh_joints") or [[0.0, 0.0, 0.0]] * 21 for fr in frames]
+            lh_3d = [fr.get("lh_joints") or [[0.0, 0.0, 0.0]] * 21 for fr in frames]
+            rh_2d = [fr.get("rh_2d") or [[-1.0, -1.0]] * 21 for fr in frames]
+            lh_2d = [fr.get("lh_2d") or [[-1.0, -1.0]] * 21 for fr in frames]
+            has_any = any(
+                any(abs(v) > 1e-3 for pt in fr for v in pt)
+                for fr in rh_3d + lh_3d
+            )
+            if not has_any:
+                continue
+            tracked_rh = sum(1 for fr in rh_3d if any(abs(v) > 1e-3 for pt in fr for v in pt))
+            tracked_lh = sum(1 for fr in lh_3d if any(abs(v) > 1e-3 for pt in fr for v in pt))
+            return {
+                "n_frames": len(frames),
+                "rh_joints_3d": rh_3d,
+                "lh_joints_3d": lh_3d,
+                "rh_joints_2d": rh_2d,
+                "lh_joints_2d": lh_2d,
+                "mano_faces": t.get("mano_faces"),
+                "mano_rh_keyframes": t.get("mano_rh_keyframes"),
+                "mano_lh_keyframes": t.get("mano_lh_keyframes"),
+                "tracked_frames": tracked_rh,
+                "lh_tracked_frames": tracked_lh,
+                "camera_intrinsics": t.get("camera_intrinsics"),
+                "source_path": path,
+            }
+        except Exception:
+            continue
+    return None
+
+
 def _save_clip_to_cache_dir(clip_id: str, fp: str, cache_dir: str) -> None:
     """Persists a freshly computed clip's outputs + clean fingerprint manifest to Drive cache."""
     import glob as _glob
@@ -208,6 +258,8 @@ def process_sliced_mp4(
     cache_dir: str = "",
     live_export_dir: str = "",
     force_recompute: bool = False,
+    skip_gpu_on_input_reject: bool = True,
+    reuse_hands: bool = False,
 ) -> dict:
     """
     Runs the full Praxis GPU/CPU pipeline on an already-sliced local MP4 clip
@@ -273,6 +325,56 @@ def process_sliced_mp4(
         f"(score={input_val_report.score:.2f}, reasons={input_val_report.rejection_reasons})",
         flush=True,
     )
+
+    if skip_gpu_on_input_reject and not input_val_report.passed:
+        print(
+            f"  [SKIP GPU] {clip_id} rejected at Stage 0A input pre-controls "
+            f"({input_val_report.rejection_reasons}) — skipping WiLoR/SAM-2/3D reconstruction.",
+            flush=True,
+        )
+        os.makedirs(PROCESSED_DIR, exist_ok=True)
+        out_traj_path = os.path.join(PROCESSED_DIR, f"{clip_id}_trajectory.json")
+        rejected_audit = {
+            "status": "REJECTED",
+            "filter_score": 0.0,
+            "rejection_reasons": list(input_val_report.rejection_reasons),
+            "rejected_at_stage": "input_validation",
+        }
+        stub_traj = {
+            "clip_id": clip_id,
+            "source_type": "youtube_in_the_wild",
+            "youtube_url": source_url,
+            "fps": float(input_val_dict.get("metrics", {}).get("fps", 30.0)),
+            "workpiece_name": workpiece_name,
+            "pipeline_fingerprint": current_fp,
+            "input_validation": input_val_dict,
+            "yield_audit": rejected_audit,
+            "frames": [],
+        }
+        with open(out_traj_path, "w", encoding="utf-8") as wf:
+            json.dump(stub_traj, wf, indent=2)
+        meta_json_path = os.path.join(CLIPS_DIR, f"{clip_id}.json")
+        if os.path.isfile(meta_json_path):
+            try:
+                with open(meta_json_path, "r", encoding="utf-8") as mf:
+                    meta_obj = json.load(mf)
+                meta_obj["input_validation"] = input_val_dict
+                meta_obj["yield_audit"] = rejected_audit
+                with open(meta_json_path, "w", encoding="utf-8") as mf:
+                    json.dump(meta_obj, mf, indent=2)
+            except Exception:
+                pass
+        _save_clip_to_cache_dir(clip_id, current_fp, cache_dir)
+        _export_clip_to_live_drive(clip_id, current_fp, live_export_dir, mp4_path=mp4_path)
+        return {
+            "clip_id": clip_id,
+            "trajectory_path": out_traj_path,
+            "obj_url": "",
+            "yield_audit": rejected_audit,
+            "input_validation": input_val_dict,
+            "rejected_at_input": True,
+            "cache_hit": False,
+        }
 
     # Stage 0B: Visual Object Identification (Google Lens / Vision / Gemini) + Web Physical Grounding
     from src.dynamics.visual_object_identifier import VisualObjectIdentifier
@@ -341,12 +443,48 @@ def process_sliced_mp4(
             fx, fy, cx, cy, z_med_mm = dp
             origin_cam = np.array([0.0, 0.0, z_med_mm], dtype=np.float64)
 
-    # Pass 1: Bimanual 3D hand reconstruction
-    raw_out = solver.solve_video(
-        mp4_path, fx=fx, fy=fy, cx=cx, cy=cy, origin_wp_cam_mm=origin_cam, num_hands=2
-    )
+    # Pass 1: Bimanual 3D hand reconstruction (or instant reuse from decoupled hand cache)
+    cached_hands = load_cached_hands(clip_id, cache_dir=cache_dir) if reuse_hands else None
+    if cached_hands is not None:
+        print(
+            f"  [HANDS CACHE HIT] Reusing pre-computed hands for {clip_id} "
+            f"({cached_hands['n_frames']} frames, RH={cached_hands['tracked_frames']}, "
+            f"LH={cached_hands['lh_tracked_frames']}) — 0s spent on WiLoR!",
+            flush=True,
+        )
+        raw_out = cached_hands
+    else:
+        raw_out = solver.solve_video(
+            mp4_path, fx=fx, fy=fy, cx=cx, cy=cy, origin_wp_cam_mm=origin_cam, num_hands=2
+        )
 
-    # Pass 2: Visual 6-DoF workpiece tracking (SAM 2 + Depth-Anything-V2 on GPU, or grasp-anchored fallback)
+    # Pass 2A: Dedicated 3D Object Solver — Full-clip multi-object discovery & multi-angle unoccluded crop harvest
+    from src.pose_extraction.object_solver import (
+        apply_lifecycle_gated_sdf,
+        bake_multiview_texture_onto_obj,
+        discover_scene_object_tracks,
+    )
+    object_tracks = []
+    try:
+        object_tracks = discover_scene_object_tracks(
+            mp4_path,
+            rh_2d_seq=raw_out.get("rh_joints_2d"),
+            lh_2d_seq=raw_out.get("lh_joints_2d"),
+            sample_interval_sec=1.0,
+            max_objects=6,
+        )
+        print(
+            f"  [OBJECT SOLVER] Discovered {len(object_tracks)} scene object track(s): "
+            + ", ".join(
+                f"{tr.track_id}({tr.held_by}, f={tr.frame_appear}..{tr.frame_disappear}, views={len(tr.harvested_views)})"
+                for tr in object_tracks
+            ),
+            flush=True,
+        )
+    except Exception as _oe:
+        print(f"  [!] Dedicated object track discovery skipped ({_oe})", flush=True)
+
+    # Pass 2B: Visual 6-DoF workpiece tracking (SAM 2 + 3-engine 3D mesh reconstruction, or grasp-anchored fallback)
     obj_url_out = ""
     wp_poses = None
     if use_sam2:
@@ -365,6 +503,25 @@ def process_sliced_mp4(
                 object_6dof_plugin=object_6dof_plugin,
             )
             obj_url_out = f"/data/models/{clip_id}_workpiece.obj"
+            # Multi-view 6-face photographic texture baking + exact metric rescaling from harvested views
+            primary_track = next((tr for tr in object_tracks if tr.is_manipulated and tr.harvested_views), None)
+            if primary_track and os.path.isfile(out_obj):
+                try:
+                    crops = [v.crop_rgba for v in primary_track.harvested_views if v.crop_rgba is not None]
+                    if crops:
+                        bake_info = bake_multiview_texture_onto_obj(
+                            obj_path=out_obj,
+                            crops_rgba=crops,
+                            target_dims_mm=dims,
+                            out_obj_path=out_obj,
+                        )
+                        print(
+                            f"  [MULTIVIEW BAKE] {clip_id}_workpiece.obj textured from "
+                            f"{bake_info['num_views_baked']} angles ({bake_info['metric_dims_mm']} mm)",
+                            flush=True,
+                        )
+                except Exception as _be:
+                    print(f"  [!] Multi-view texture bake skipped ({_be})", flush=True)
         except Exception as e:
             print(f"  [!] SAM 2 visual tracker fallback ({e}), using grasp-anchored 6-DoF.", flush=True)
             wp_poses = None
@@ -378,16 +535,36 @@ def process_sliced_mp4(
             origin_cam_mm=origin_cam,
         )
 
-    # Pass 3: Enforce live SDF Non-Penetration Contact Barrier against tracked workpiece
-    clean_out = solver.solve_video(
-        mp4_path,
-        fx=fx, fy=fy, cx=cx, cy=cy,
-        origin_wp_cam_mm=origin_cam,
-        num_hands=2,
-        workpiece_poses=wp_poses,
-        workpiece_half_extents_mm=half_extents,
-        sdf_clearance_mm=0.5,
-    )
+    # Pass 3: Enforce live SDF Non-Penetration Contact Barrier against active workpiece
+    if cached_hands is not None:
+        primary_tr = next((tr for tr in object_tracks if tr.is_manipulated), None)
+        p_appear = primary_tr.frame_appear if primary_tr else 0
+        p_disappear = primary_tr.frame_disappear if primary_tr else (len(wp_poses) - 1)
+        rh_sdf, lh_sdf, sdf_info = apply_lifecycle_gated_sdf(
+            raw_out["rh_joints_3d"],
+            raw_out["lh_joints_3d"],
+            [{
+                "frame_appear": p_appear,
+                "frame_disappear": p_disappear,
+                "half_extents_mm": half_extents,
+                "positions": [p.get("workpiece_pos", [0.0, 0.0, 0.0]) for p in wp_poses],
+            }],
+            clearance_mm=0.5,
+        )
+        clean_out = dict(raw_out)
+        clean_out["rh_joints_3d"] = rh_sdf
+        clean_out["lh_joints_3d"] = lh_sdf
+        clean_out["sdf_audit"] = sdf_info
+    else:
+        clean_out = solver.solve_video(
+            mp4_path,
+            fx=fx, fy=fy, cx=cx, cy=cy,
+            origin_wp_cam_mm=origin_cam,
+            num_hands=2,
+            workpiece_poses=wp_poses,
+            workpiece_half_extents_mm=half_extents,
+            sdf_clearance_mm=0.5,
+        )
 
     # Pass 4: Joint Hand-Object Depth Coupling + Grasp-Coupled 6-DoF (object moves in phase with holding hand)
     # + Laws 1, 2 & 5 (Object Inertia/Rest Lock, Solid Tabletop Plane, Rigid Contact Snap)

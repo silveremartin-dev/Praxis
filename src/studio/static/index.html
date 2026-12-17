@@ -455,7 +455,24 @@
     </div>
 
     <!-- Actions -->
-    <div style="display: flex; align-items: center; gap: 8px;">
+    <div style="display: flex; align-items: center; gap: 8px; position: relative;">
+      <div id="quarantineDropdownWrap" style="position: relative;">
+        <button id="btnQuarantineDropdown" class="btn btn-secondary" style="border-color:#7f1d1d; color:#fca5a5; display:flex; align-items:center; gap:5px;" title="Global Quarantine: clips rejected by Input Pre-Controls or Output Quality Gates (excluded from LeRobot exports)">
+          <span>Quarantine</span>
+          <span id="quarantineCountBadge" style="background:#991b1b; color:#fecaca; padding:0 5px; border-radius:999px; font-size:9px; font-weight:700;">0</span>
+          <span style="font-size:9px; opacity:0.8;">▾</span>
+        </button>
+        <div id="quarantineDropdownMenu" class="custom-scroll" style="display:none; position:absolute; right:0; top:calc(100% + 6px); width:400px; max-height:70vh; overflow-y:auto; background:#0b1120; border:1px solid #7f1d1d; border-radius:8px; padding:10px; box-shadow:0 16px 40px rgba(0,0,0,0.75); z-index:2000; flex-direction:column; gap:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1e293b; padding-bottom:6px;">
+            <span style="color:#fca5a5; font-weight:800; font-size:11px; text-transform:uppercase;">Global Quarantined Clips</span>
+            <span id="quarantineSummaryBadge" class="qg-badge fail">0 rejected</span>
+          </div>
+          <div style="font-size:10px; color:#94a3b8; line-height:1.35;">
+            Rejected clips across all scenes (excluded from active catalog &amp; LeRobot exports). Click any clip to inspect it in Studio.
+          </div>
+          <div id="quarantineList" style="display:flex; flex-direction:column; gap:6px;"></div>
+        </div>
+      </div>
       <button id="btnOpenHelpModal" class="btn btn-secondary" style="border-color:#0891b2; color:#38bdf8;" title="About Praxis Studio, Architecture, Data Sources & Benchmarks">
         <span>? Help &amp; About</span>
       </button>
@@ -465,13 +482,13 @@
   <!-- ================= WORKSPACE ================= -->
   <main>
     
-    <!-- LEFT PANEL: 3 Tabs (Video & Metrics | Scene Info | Quarantine) -->
+    <!-- LEFT PANEL: 3 Scene-Specific Tabs (Video & Metrics | Scene Info | Object Info) -->
     <section class="col-left">
       <div class="tabs-header" style="justify-content: space-between; align-items: center;">
         <div style="display:flex; flex:1;">
           <button id="tabLeftVideoBtn" class="tab-btn active">Video &amp; Metrics</button>
           <button id="tabLeftInfoBtn" class="tab-btn">Scene Info</button>
-          <button id="tabLeftQuarantineBtn" class="tab-btn" title="Clips rejected by Input Pre-Controls or Output Quality Gates">Quarantine <span id="quarantineCountBadge" style="background:#334155; color:#e2e8f0; padding:0 5px; border-radius:999px; font-size:9px; margin-left:2px;">0</span></button>
+          <button id="tabLeftObjectsBtn" class="tab-btn" title="3D Tracked Manipulated & Scene Objects with Live 3D Previews">Object Info</button>
         </div>
         <span id="datasetBadge" style="display:none;"></span>
         <span id="videoCodecBadge" style="display:none;"></span>
@@ -598,19 +615,6 @@
           <div id="gateRejectionBox" style="display:none; background:#450a0a; border:1px solid #dc2626; border-radius:5px; padding:6px 8px; font-size:9.5px; font-family:monospace; color:#fecaca; margin-top:4px;"></div>
         </div>
 
-        <!-- Multi-Object Dynamic Scene Registry (Populated at Clip Computation Time) -->
-        <div class="card" style="border-color:#0e7490;">
-          <div class="card-title">
-            <span>Manipulated Objects (3D Tracked)</span>
-          </div>
-          <div id="visualObjectsList" style="display:flex; flex-direction:column; gap:6px;"></div>
-          <div id="staticObjectsSection" style="display:none; margin-top:4px; border-top:1px solid #1e293b; padding-top:5px;">
-            <div style="font-size:9px; color:#64748b; font-weight:700; text-transform:uppercase; margin-bottom:4px;">Static Tabletop Context (Unmanipulated)</div>
-            <div id="staticObjectsList" style="display:flex; flex-wrap:wrap; gap:4px; font-family:monospace; font-size:9.5px;"></div>
-          </div>
-          <div id="visualIdStatus" style="display:none;"></div>
-        </div>
-
         <div class="card">
           <div class="card-title">Scene Properties</div>
           <div style="display:flex; flex-direction:column; gap:5px; font-size:10.5px;">
@@ -647,20 +651,29 @@
         </div>
       </div>
 
-      <!-- Left Tab 3: Quarantine (Rejected Clips Excluded from Active Dataset) -->
-      <div id="panelLeftQuarantine" class="custom-scroll" style="display:none; flex-direction:column; flex:1; min-height:0; overflow-y:auto; padding:10px; gap:8px;">
-        <div class="card" style="border-color:#7f1d1d;">
+      <!-- Left Tab 3: Object Info (Manipulated & Tabletop Objects with 3D Turntable Previews) -->
+      <div id="panelLeftObjects" class="custom-scroll" style="display:none; flex-direction:column; flex:1; min-height:0; overflow-y:auto; padding:10px; gap:10px;">
+        <div class="card" style="border-color:#0e7490;">
           <div class="card-title">
-            <span style="color:#fca5a5;">Quarantined / Rejected Clips</span>
-            <span id="quarantineSummaryBadge" class="qg-badge fail">0 rejected</span>
+            <span>Manipulated Objects (3D Tracked)</span>
+            <span style="font-size:9px; color:#38bdf8; font-family:monospace;">Hover mesh for 3D popup</span>
           </div>
-          <div class="card-desc">
-            Clips that failed either <strong>Input Pre-Controls</strong> (cuts, missing hands/object, bad framing, wrong POV) or <strong>Output Post-Controls</strong> (poor 3D hand pose, degenerate object model, SDF penetration, or URDF limits) are isolated here so they never pollute the certified active catalog or LeRobot exports.
+          <div id="visualObjectsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+          <div id="staticObjectsSection" style="display:none; margin-top:6px; border-top:1px solid #1e293b; padding-top:6px;">
+            <div style="font-size:9px; color:#64748b; font-weight:700; text-transform:uppercase; margin-bottom:4px;">Static Tabletop Context (Unmanipulated)</div>
+            <div id="staticObjectsList" style="display:flex; flex-wrap:wrap; gap:4px; font-family:monospace; font-size:9.5px;"></div>
           </div>
+          <div id="visualIdStatus" style="display:none;"></div>
         </div>
-        <div id="quarantineList" style="display:flex; flex-direction:column; gap:6px;"></div>
       </div>
     </section>
+
+    <!-- Floating 3D Mesh Hover Preview Popup -->
+    <div id="meshHoverPopup" style="display:none; position:fixed; z-index:2500; pointer-events:none; background:#070b14; border:1px solid #38bdf8; border-radius:8px; padding:8px; box-shadow:0 16px 40px rgba(0,0,0,0.85); width:260px;">
+      <div id="meshHoverTitle" style="font-size:10.5px; font-weight:700; color:#38bdf8; font-family:monospace; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">3D Mesh Preview</div>
+      <canvas id="meshHoverCanvas" width="242" height="170" style="width:242px; height:170px; border-radius:5px; background:#0b1120; display:block;"></canvas>
+      <div id="meshHoverMeta" style="font-size:9.5px; color:#94a3b8; font-family:monospace; margin-top:4px;">—</div>
+    </div>
 
     <!-- CENTER PANEL: 3D Canvas -->
     <section class="col-center">
@@ -693,7 +706,6 @@
           </label>
           <span style="width:1px; height:16px; background:#334155; margin:0 2px;"></span>
           <select id="meshVariantSelect" style="display:none; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:600; cursor:pointer;" title="Switch 3D object mesh plugin"></select>
-          <button id="btnCameraReset" class="btn btn-secondary" style="padding:3px 8px; font-size:10px;" title="Reset 3D camera view (or double-click canvas)">⟲ Reset View</button>
         </div>
       </div>
     </section>
@@ -891,25 +903,26 @@
       <div style="display:flex; flex-direction:column; gap:10px; font-size:11.5px; color:#cbd5e1; line-height:1.5;">
         <div style="background:#070b14; border:1px solid #1e293b; border-radius:6px; padding:10px;">
           <div style="color:#38bdf8; font-weight:700; margin-bottom:4px;">1. What is Praxis?</div>
-          Praxis is an automated <strong>Video-to-Physical-Digital-Twin (V2PDT)</strong> engine that converts monocular RGB hand-object manipulation videos into collision-free, contact-certified 3D trajectories and <strong>Hugging Face LeRobot</strong> training datasets for humanoid robots (Unitree H1, Tesla Optimus, Franka Panda, ALOHA ViperX).
+          Praxis is an automated <strong>Video-to-Physical-Digital-Twin (V2PDT)</strong> engine that converts monocular RGB hand-object manipulation videos into collision-free, contact-certified 3D trajectories and <strong>Hugging Face LeRobot</strong> training datasets for humanoid robots (Unitree H1, Tesla Optimus, Franka Panda, ALOHA ViperX).<br>
+          <span style="color:#94a3b8; font-size:10.5px;"><strong>Praxis Studio</strong> is the interactive human inspection &amp; debugging laboratory. For 10,000-video headless production runs, use the standalone CLI (<code>scripts/praxis_cli.py</code>).</span>
         </div>
 
         <div style="background:#070b14; border:1px solid #1e293b; border-radius:6px; padding:10px;">
           <div style="color:#34d399; font-weight:700; margin-bottom:4px;">2. How the Pipeline Works (End-to-End)</div>
           <ol style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:3px;">
-            <li><strong>Video Ingestion &amp; Auto-Slicing</strong>: Detects shot cuts (0-cut invariant) and extracts continuous H.264 manipulation clips.</li>
-            <li><strong>Blind Monocular 2D&rarr;3D Vision Solver</strong>: Extracts 21-joint hand landmarks via MediaPipe (bimanual LH + RH) and lifts them to metric 3D camera coordinates (mm) using a MoCap-supervised 7-frame <code>TemporalHandLifterNet</code>.</li>
-            <li><strong>Live SDF Contact Barrier</strong>: Projects any penetrating hand joint strictly outside the workpiece surface (<code>SDF &ge; 0.5 mm</code>, zero interpenetration).</li>
-            <li><strong>MuJoCo 3.x Forward Dynamics &amp; Yield Filter</strong>: Verifies physical stability under gravity/friction and automatically rejects infeasible clips (<code>CameraStability &times; PenetrationConstraint &times; URDFFeasibility</code>).</li>
-            <li><strong>Robot Retargeting &amp; Mass LeRobot Export</strong>: Retargets 21-joint hand trajectories live onto 5-finger dexterous hands &amp; 2-jaw parallel grippers, and batch-exports unified Parquet tables (<code>frames.parquet</code>, <code>episodes.parquet</code>, <code>info.json</code>).</li>
+            <li><strong>0-Cut Auto-Slicing &amp; Stage 0A Pre-Controls</strong>: Slices raw videos into continuous single-shot H.264 clips (&plusmn;0.15s boundary trim) and validates 5 intake gates (<code>continuous_shot</code>, <code>hands_present</code>, <code>object_manipulated</code>, <code>hand_scale_framing</code>, <code>front_view_pov</code>) — immediately short-circuiting GPU work on rejected clips.</li>
+            <li><strong>RGB-to-3D Bimanual Hand Solver</strong>: Runs <strong>WiLoR GPU</strong> (778-vertex watertight MANO mesh + 21 joints) with <strong>MediaPipe + 7-frame <code>TemporalHandLifterNet</code></strong> CPU fallback under strict POV chirality and anti-spike invariants.</li>
+            <li><strong>Grounded-SAM-2 &amp; 3-Engine 360&deg; 3D Object Reconstruction</strong>: Isolates primary &amp; secondary manipulated objects with hand-negative prompts and reconstructs textured metric 3D meshes (<code>Hunyuan3D</code>, <code>SF3D / TripoSR</code>, <code>TripoSG</code>, <code>CAD</code>) + VLM/web physical grounding (dimensions, mass, friction).</li>
+            <li><strong>Grasp-Coupled 6-DoF &amp; Rigid SDF Contact Barrier</strong>: Enforces rigid grasp attachment and projects any penetrating hand joint strictly outside object surfaces (<code>SDF &ge; 0.5 mm</code>, zero interpenetration).</li>
+            <li><strong>MuJoCo 3.x Forward Dynamics, Yield Filter &amp; LeRobot Export</strong>: Verifies physical stability under gravity/impulse, isolates failures into <strong>Quarantine</strong>, retargets live onto humanoid robot hands, and exports per-clip or merged <strong>LeRobot Apache Parquet</strong> datasets (<code>frames.parquet</code>, <code>episodes.parquet</code>, <code>info.json</code>).</li>
           </ol>
         </div>
 
         <div style="background:#070b14; border:1px solid #1e293b; border-radius:6px; padding:10px;">
-          <div style="color:#a78bfa; font-weight:700; margin-bottom:4px;">3. Data Sources &amp; Ground Truth</div>
+          <div style="color:#a78bfa; font-weight:700; margin-bottom:4px;">3. Data Sources &amp; Headless Batch CLI</div>
           <ul style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:3px;">
             <li><strong>DexYCB Multi-View Benchmark (NVIDIA / UW)</strong>: 2,936 calibrated monocular sequences across 4 human subjects &times; 8 RealSense cameras &times; 20 official centered YCB CAD objects (<code>90,393</code> MediaPipe+MoCap frames).</li>
-            <li><strong>In-the-Wild YouTube Demonstrations</strong>: Automated ingestion, focal estimation, bimanual tracking, and 6-DoF workpiece tracking via <code>scripts/run_youtube_e2e_pipeline.py</code>.</li>
+            <li><strong>Headless YouTube-to-Parquet Factory CLI</strong>: Run <code>python scripts/praxis_cli.py process &lt;URL&gt; --out-dir ./parquets</code> (or <code>--url-file urls.txt</code> for 10,000-URL batches) to validate, solve, and emit one atomic <code>&lt;clip_id&gt;.parquet</code> per certified shot, with <code>praxis_cli.py merge</code> to consolidate.</li>
           </ul>
         </div>
 
@@ -1065,14 +1078,45 @@
       window.addEventListener('resize', onWindowResize);
     });
 
-    // Reset 3D camera to exact 1:1 optical video frustum viewpoint
+    // Compute median 3D centroid of active hands + workpiece for YouTube clips so the viewport is centered 1:1 with the video
+    function computeTrajectorySceneCenter(traj) {
+      if (!traj || !Array.isArray(traj.frames) || traj.frames.length === 0) {
+        return [0, 0, 490];
+      }
+      const xs = [], ys = [], zs = [];
+      const step = Math.max(1, Math.floor(traj.frames.length / 40));
+      for (let i = 0; i < traj.frames.length; i += step) {
+        const f = traj.frames[i];
+        const pts = [];
+        if (Array.isArray(f.workpiece_pos) && f.workpiece_pos.length === 3) pts.push(f.workpiece_pos);
+        if (Array.isArray(f.rh_joints) && f.rh_joints[0]) pts.push(f.rh_joints[0], f.rh_joints[9] || f.rh_joints[0]);
+        if (Array.isArray(f.lh_joints) && f.lh_joints[0]) pts.push(f.lh_joints[0], f.lh_joints[9] || f.lh_joints[0]);
+        for (const p of pts) {
+          if (Math.abs(p[0]) > 1e-3 || Math.abs(p[1]) > 1e-3 || Math.abs(p[2]) > 1e-3) {
+            xs.push(p[0]); ys.push(p[1]); zs.push(p[2]);
+          }
+        }
+      }
+      if (xs.length === 0) return [0, 0, 490];
+      const med = (arr) => { const s = arr.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+      return [med(xs), med(ys), med(zs)];
+    }
+
+    // Reset 3D camera to exact 1:1 optical video frustum viewpoint (shared by initial load & double-click reset)
     function resetCameraView(e) {
       if (e) {
         if (e.preventDefault) e.preventDefault();
         if (e.stopPropagation) e.stopPropagation();
       }
       if (!camera || !controls) return;
-      if (currentClip && currentClip.id && currentClip.id.startsWith('dexycb_')) {
+      if (currentClip && currentClip.id && currentClip.id.startsWith('yt_')) {
+        const [cx, cy, cz] = computeTrajectorySceneCenter(currentTrajectory);
+        const fovY = (currentTrajectory && currentTrajectory.camera_three && currentTrajectory.camera_three.fov_y_deg) || 42.0;
+        controls.target.set(cx, cy, cz);
+        camera.position.set(cx, cy, cz + 560);
+        camera.fov = fovY;
+        camera.updateProjectionMatrix();
+      } else if (currentClip && currentClip.id && currentClip.id.startsWith('dexycb_')) {
         if (currentTrajectory && currentTrajectory.camera_pos && currentTrajectory.camera_lookat) {
           const cp = currentTrajectory.camera_pos;
           const cl = currentTrajectory.camera_lookat;
@@ -1092,6 +1136,20 @@
         controls.target.set(10, 55, 0);
         camera.fov = 42.0;
         camera.updateProjectionMatrix();
+      } else if (currentClip && currentClip.id && (currentClip.id.startsWith('ho3d_') || currentClip.id.startsWith('oakink_') || currentClip.id.startsWith('grab_') || currentClip.id.startsWith('arctic_'))) {
+        if (currentTrajectory && currentTrajectory.camera_pos && currentTrajectory.camera_lookat) {
+          const cp = currentTrajectory.camera_pos;
+          const cl = currentTrajectory.camera_lookat;
+          camera.position.set(cp[0], cp[2], cp[1]);
+          controls.target.set(cl[0], cl[2], cl[1]);
+          camera.fov = 42.0;
+          camera.updateProjectionMatrix();
+        } else {
+          camera.position.set(25, 160, 480);
+          controls.target.set(0, 75, 0);
+          camera.fov = 42.0;
+          camera.updateProjectionMatrix();
+        }
       } else {
         const camDist = (currentTrajectory && currentTrajectory.camera_distance_mm) ? currentTrajectory.camera_distance_mm : 315;
         camera.position.set(0, 0, camDist);
@@ -1800,10 +1858,11 @@
               <div class="meta-row"><span>Weight:</span><span class="meta-val" style="color:#fbbf24;">${massTxt}</span></div>
               <div class="meta-row"><span>Dims:</span><span class="meta-val" style="color:#cbd5e1;">${dimsTxt}</span></div>
               <div class="meta-row"><span>Min Grip:</span><span class="meta-val" style="color:#34d399;">${gripTxt}</span></div>
-              ${o.obj_url ? `<div class="meta-row"><span>3D Mesh:</span><a href="${o.obj_url}" download style="color:#38bdf8; text-decoration:underline;">${o.obj_url.split('/').pop()}</a></div>` : ''}
+              ${o.obj_url ? `<div class="meta-row"><span>3D Mesh:</span><a href="${o.obj_url}" download class="obj-preview-link" data-obj-url="${o.obj_url}" data-obj-title="${o.name || o.id}" data-obj-meta="${dimsTxt} · ${massTxt}" style="color:#38bdf8; text-decoration:underline;">${o.obj_url.split('/').pop()}</a></div><div style="margin-top:4px; display:flex; justify-content:center; background:#0b1120; border:1px solid #1e293b; border-radius:5px; padding:4px;"><canvas class="inline-obj-preview-canvas" data-obj-url="${o.obj_url}" width="210" height="126" style="width:210px; height:126px; display:block; border-radius:4px;"></canvas></div>` : ''}
             `;
             objListEl.appendChild(box);
           });
+          initObjectMeshPreviews(objListEl);
         } else {
           let objs = clip.visual_objects || (traj && traj.visual_objects) || null;
           if (!Array.isArray(objs) || objs.length === 0) {
@@ -1839,6 +1898,7 @@
             const gripTxt = sp.min_grip_force_n ? `${sp.min_grip_force_n} N` : '—';
             const box = document.createElement('div');
             box.style.cssText = 'background:#070b14; border:1px solid #1e293b; border-radius:5px; padding:6px 8px; display:flex; flex-direction:column; gap:3px; font-size:10px; font-family:monospace;';
+            const objUrlFb = (idx === 0 && clip.obj_url) ? clip.obj_url : (entry.obj_url || '');
             box.innerHTML = `
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; border-bottom:1px solid #1e293b; padding-bottom:3px; margin-bottom:2px;">
                 <span style="color:#22d3ee; font-weight:700;">${nameTxt}</span>
@@ -1849,12 +1909,168 @@
               <div class="meta-row"><span>Weight:</span><span class="meta-val" style="color:#fbbf24;">${massTxt}</span></div>
               <div class="meta-row"><span>Dims:</span><span class="meta-val" style="color:#cbd5e1;">${dimsTxt}</span></div>
               <div class="meta-row"><span>Min Grip:</span><span class="meta-val" style="color:#34d399;">${gripTxt}</span></div>
-              ${o.obj_url ? `<div class="meta-row"><span>3D Mesh:</span><a href="${o.obj_url}" download style="color:#38bdf8; text-decoration:underline;">${o.obj_url.split('/').pop()}</a></div>` : ''}
+              ${objUrlFb ? `<div class="meta-row"><span>3D Mesh:</span><a href="${objUrlFb}" download class="obj-preview-link" data-obj-url="${objUrlFb}" data-obj-title="${nameTxt}" data-obj-meta="${dimsTxt} · ${massTxt}" style="color:#38bdf8; text-decoration:underline;">${objUrlFb.split('/').pop()}</a></div><div style="margin-top:4px; display:flex; justify-content:center; background:#0b1120; border:1px solid #1e293b; border-radius:5px; padding:4px;"><canvas class="inline-obj-preview-canvas" data-obj-url="${objUrlFb}" width="210" height="126" style="width:210px; height:126px; display:block; border-radius:4px;"></canvas></div>` : ''}
             `;
             objListEl.appendChild(box);
           });
+          initObjectMeshPreviews(objListEl);
         }
       }
+    }
+
+    // ---------------- SHARED 3D OBJECT TURNTABLE PREVIEWER (INLINE + HOVER POPUP) ----------------
+    const _meshPreviewCache = new Map(); // objUrl -> { group, loaded, error }
+    let _previewRenderer = null;
+    let _previewScene = null;
+    let _previewCamera = null;
+    let _previewAnimId = null;
+    let _previewAngle = 0;
+    let _activeHoverObjUrl = null;
+    let _activeInlinePreviews = [];
+
+    function _ensurePreviewRenderer() {
+      if (_previewRenderer) return true;
+      if (typeof THREE === 'undefined') return false;
+      _previewRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      _previewRenderer.setSize(242, 170);
+      _previewRenderer.setPixelRatio(1);
+      _previewScene = new THREE.Scene();
+      _previewScene.background = new THREE.Color(0x0b1120);
+      _previewCamera = new THREE.PerspectiveCamera(36, 242 / 170, 0.1, 2000);
+      _previewCamera.position.set(0, 1.0, 2.8);
+      _previewCamera.lookAt(0, 0, 0);
+      _previewScene.add(new THREE.AmbientLight(0xffffff, 0.75));
+      const dl1 = new THREE.DirectionalLight(0xffffff, 0.9);
+      dl1.position.set(2, 3, 4);
+      _previewScene.add(dl1);
+      const dl2 = new THREE.DirectionalLight(0x38bdf8, 0.45);
+      dl2.position.set(-3, -1, -2);
+      _previewScene.add(dl2);
+      return true;
+    }
+
+    function _loadPreviewMesh(objUrl) {
+      if (!objUrl) return null;
+      if (_meshPreviewCache.has(objUrl)) return _meshPreviewCache.get(objUrl);
+      const entry = { group: new THREE.Group(), loaded: false, error: false };
+      _meshPreviewCache.set(objUrl, entry);
+      if (typeof THREE.OBJLoader !== 'function') { entry.error = true; return entry; }
+      const loader = new THREE.OBJLoader();
+      const pngUrl = objUrl.replace(/\.obj$/i, '.png');
+      const tex = new THREE.TextureLoader().load(pngUrl);
+      loader.load(objUrl, (obj) => {
+        const box = new THREE.Box3().setFromObject(obj);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z, 1e-4);
+        const scale = 1.65 / maxDim;
+        obj.position.sub(center).multiplyScalar(scale);
+        obj.scale.setScalar(scale);
+        obj.traverse((child) => {
+          if (child.isMesh) {
+            child.material = new THREE.MeshPhongMaterial({
+              map: tex,
+              color: 0xffffff,
+              specular: 0x334155,
+              shininess: 35,
+              side: THREE.DoubleSide,
+            });
+          }
+        });
+        entry.group.add(obj);
+        entry.loaded = true;
+      }, undefined, () => {
+        entry.error = true;
+      });
+      return entry;
+    }
+
+    function _renderPreviewToCanvas(objUrl, targetCanvas, angleRad) {
+      if (!targetCanvas || !_ensurePreviewRenderer()) return;
+      const entry = _loadPreviewMesh(objUrl);
+      if (!entry || !entry.loaded) return;
+      _previewScene.children.slice().forEach(ch => { if (ch.userData && ch.userData.isPreviewModel) _previewScene.remove(ch); });
+      entry.group.userData.isPreviewModel = true;
+      entry.group.rotation.set(0.25, angleRad, 0);
+      _previewScene.add(entry.group);
+      _previewRenderer.render(_previewScene, _previewCamera);
+      const ctx = targetCanvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+        ctx.drawImage(_previewRenderer.domElement, 0, 0, targetCanvas.width, targetCanvas.height);
+      }
+      _previewScene.remove(entry.group);
+    }
+
+    function _startPreviewLoop() {
+      if (_previewAnimId) return;
+      let lastTs = 0;
+      const tick = (ts) => {
+        const panelObj = document.getElementById('panelLeftObjects');
+        const objTabVisible = panelObj && panelObj.style.display !== 'none';
+        const popup = document.getElementById('meshHoverPopup');
+        const popupVisible = popup && popup.style.display !== 'none' && _activeHoverObjUrl;
+        if (!objTabVisible && !popupVisible) {
+          _previewAnimId = null;
+          return;
+        }
+        if (ts - lastTs >= 33) {
+          lastTs = ts;
+          _previewAngle += 0.035;
+          if (objTabVisible) {
+            _activeInlinePreviews.forEach(({ canvas, url }) => {
+              if (document.body.contains(canvas)) _renderPreviewToCanvas(url, canvas, _previewAngle);
+            });
+          }
+          if (popupVisible) {
+            _renderPreviewToCanvas(_activeHoverObjUrl, document.getElementById('meshHoverCanvas'), _previewAngle);
+          }
+        }
+        _previewAnimId = requestAnimationFrame(tick);
+      };
+      _previewAnimId = requestAnimationFrame(tick);
+    }
+
+    function initObjectMeshPreviews(containerEl) {
+      if (!containerEl) return;
+      _activeInlinePreviews = [];
+      containerEl.querySelectorAll('.inline-obj-preview-canvas').forEach(cv => {
+        const url = cv.dataset.objUrl;
+        if (url) {
+          _loadPreviewMesh(url);
+          _activeInlinePreviews.push({ canvas: cv, url });
+        }
+      });
+      const popup = document.getElementById('meshHoverPopup');
+      const popupTitle = document.getElementById('meshHoverTitle');
+      const popupMeta = document.getElementById('meshHoverMeta');
+      containerEl.querySelectorAll('.obj-preview-link').forEach(link => {
+        const url = link.dataset.objUrl;
+        if (!url) return;
+        link.addEventListener('mouseenter', (e) => {
+          _activeHoverObjUrl = url;
+          _loadPreviewMesh(url);
+          if (popupTitle) popupTitle.textContent = link.dataset.objTitle || url.split('/').pop();
+          if (popupMeta) popupMeta.textContent = link.dataset.objMeta || '';
+          if (popup) {
+            popup.style.display = 'block';
+            popup.style.left = `${Math.min(window.innerWidth - 280, e.clientX + 16)}px`;
+            popup.style.top = `${Math.max(12, Math.min(window.innerHeight - 240, e.clientY - 90))}px`;
+          }
+          _startPreviewLoop();
+        });
+        link.addEventListener('mousemove', (e) => {
+          if (popup && popup.style.display !== 'none') {
+            popup.style.left = `${Math.min(window.innerWidth - 280, e.clientX + 16)}px`;
+            popup.style.top = `${Math.max(12, Math.min(window.innerHeight - 240, e.clientY - 90))}px`;
+          }
+        });
+        link.addEventListener('mouseleave', () => {
+          _activeHoverObjUrl = null;
+          if (popup) popup.style.display = 'none';
+        });
+      });
+      if (_activeInlinePreviews.length > 0) _startPreviewLoop();
     }
 
     async function loadRejectedClips() {
@@ -1894,6 +2110,8 @@
           `;
           card.addEventListener('click', () => {
             selectClip(c.id);
+            const qMenu = document.getElementById('quarantineDropdownMenu');
+            if (qMenu) qMenu.style.display = 'none';
             const infoBtn = document.getElementById('tabLeftInfoBtn');
             if (infoBtn) infoBtn.click();
           });
@@ -2011,8 +2229,16 @@
           const pngUrl = o.obj_url.replace(/\.obj$/i, '.png');
           const tex = new THREE.TextureLoader().load(pngUrl, () => requestRender());
           loader.load(o.obj_url, (objMesh) => {
+            const sampled = [];
             objMesh.traverse(child => {
               if (child.isMesh) {
+                if (child.geometry && child.geometry.attributes && child.geometry.attributes.position && sampled.length === 0) {
+                  const pos = child.geometry.attributes.position;
+                  const step = Math.max(1, Math.floor(pos.count / 300));
+                  for (let k = 0; k < pos.count; k += step) {
+                    sampled.push(new THREE.Vector3(pos.getX(k), pos.getY(k), pos.getZ(k)));
+                  }
+                }
                 child.material = new THREE.MeshPhongMaterial({
                   map: tex,
                   color: 0xffffff,
@@ -2022,6 +2248,7 @@
                 });
               }
             });
+            holderGroup.userData.surfacePts = sampled;
             holderGroup.add(objMesh);
             requestRender();
           }, undefined, () => {
@@ -2450,7 +2677,8 @@
               if (currentClip) {
                 currentClip.obj_url = meshVarSel.value;
                 load3DSceneCached(currentClip.id, currentClip.obj_url);
-                updateSceneForTime(currentPlayTime);
+                const dur = videoPlayer.duration || (currentClip ? currentClip.duration_sec : 10.0);
+                updateProgress((currentPlayTime || videoPlayer.currentTime || 0) / dur);
               }
             });
           }
@@ -2506,51 +2734,13 @@
       sceneGroup.add(dynamicWorkpieceGroup);
       sceneGroup.add(dynamicToolGroup);
 
-      // Hide artificial floor grid for camera-aligned benchmark clips (which makes camera-tilted scenes look crooked)
+      // Hide artificial floor grid for camera-aligned clips (DexYCB & YouTube optical frames)
       if (gridHelper) {
-        gridHelper.visible = !clipId.startsWith('dexycb_');
+        gridHelper.visible = !clipId.startsWith('dexycb_') && !clipId.startsWith('yt_');
       }
 
-      // Unified 1:1 Camera Viewpoint across all clips so Left Hand (-X), Workpiece (Center), and Right Hand (+X)
-      // match the video screen border directly
-      if (currentClip && currentClip.id && (currentClip.id.startsWith('sim_') || currentClip.id.startsWith('ho3d_') || currentClip.id.startsWith('dexycb_') || currentClip.id.startsWith('oakink_') || currentClip.id.startsWith('grab_') || currentClip.id.startsWith('arctic_'))) {
-        if (currentTrajectory && currentTrajectory.camera_pos && currentTrajectory.camera_lookat) {
-          const cp = currentTrajectory.camera_pos;
-          const cl = currentTrajectory.camera_lookat;
-          if (currentClip.id.startsWith('dexycb_')) {
-            camera.position.set(cp[0], cp[1], cp[2]);
-            controls.target.set(cl[0], cl[1], cl[2]);
-            camera.fov = currentTrajectory.camera_fov || 42.6;
-            camera.updateProjectionMatrix();
-          } else {
-            camera.position.set(cp[0], cp[2], cp[1]);
-            controls.target.set(cl[0], cl[2], cl[1]);
-            camera.fov = 42.0;
-            camera.updateProjectionMatrix();
-          }
-        } else if (currentClip.id.startsWith('sim_')) {
-          camera.position.set(0, 130, 380);
-          controls.target.set(10, 55, 0);
-          camera.fov = 42.0;
-          camera.updateProjectionMatrix();
-        } else if (currentClip.id.startsWith('dexycb_')) {
-          camera.position.set(114.59, 208.66, 926.11);
-          controls.target.set(0, 0, 0);
-          camera.fov = 42.6;
-          camera.updateProjectionMatrix();
-        } else {
-          camera.position.set(25, 160, 480);
-          controls.target.set(0, 75, 0);
-          camera.fov = 42.0;
-          camera.updateProjectionMatrix();
-        }
-      } else {
-        const camDist = (currentTrajectory && currentTrajectory.camera_distance_mm) ? currentTrajectory.camera_distance_mm : 315;
-        camera.position.set(0, 0, camDist);
-        controls.target.set(0, 0, 0);
-        camera.fov = 42.0;
-        camera.updateProjectionMatrix();
-      }
+      // Unified 1:1 Camera Viewpoint across all clips (identical to double-click reset)
+      resetCameraView();
 
       if (clipId.startsWith('sim_01') || (clipId.includes('masterlock') && !clipId.startsWith('ho3d_'))) {
         const objLoader = new THREE.OBJLoader();
@@ -3069,71 +3259,75 @@
       contactMarkersGroup.clear();
       if (!showContacts) return;
 
-      const markerGeo = new THREE.SphereGeometry(5.0, 14, 14);
-      const ringGeo = new THREE.SphereGeometry(8.5, 14, 14);
+      const markerGeo = new THREE.SphereGeometry(4.2, 14, 14);
+      const ringGeo = new THREE.SphereGeometry(7.8, 14, 14);
 
-      // 1. If explicit contact coordinates are provided in JSON, render them
-      if (contacts && contacts.length > 0) {
-        const markerMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
-        contacts.forEach(pt => {
-          const m = new THREE.Mesh(markerGeo, markerMat);
-          if (currentClip && currentClip.id && currentClip.id.startsWith('dexycb_')) {
-            m.position.set(pt[0], pt[1], pt[2]);
-          } else {
-            m.position.set(pt[0], pt[2], pt[1]);
-          }
-          contactMarkersGroup.add(m);
+      // 1. Collect all visible 3D object groups with sampled surface vertices (primary + secondary)
+      const targetGroups = [];
+      if (dynamicWorkpieceGroup && dynamicWorkpieceGroup.visible && dynamicWorkpieceGroup.userData.surfacePts && dynamicWorkpieceGroup.userData.surfacePts.length > 0) {
+        dynamicWorkpieceGroup.updateMatrixWorld(true);
+        targetGroups.push({
+          surfPts: dynamicWorkpieceGroup.userData.surfacePts,
+          worldMat: dynamicWorkpieceGroup.matrixWorld,
+          invMat: new THREE.Matrix4().copy(dynamicWorkpieceGroup.matrixWorld).invert(),
         });
-        return;
       }
+      for (const entry of secondarySceneObjects) {
+        if (entry.mesh && entry.mesh.visible && entry.mesh.userData.surfacePts && entry.mesh.userData.surfacePts.length > 0) {
+          entry.mesh.updateMatrixWorld(true);
+          targetGroups.push({
+            surfPts: entry.mesh.userData.surfacePts,
+            worldMat: entry.mesh.matrixWorld,
+            invMat: new THREE.Matrix4().copy(entry.mesh.matrixWorld).invert(),
+          });
+        }
+      }
+      if (targetGroups.length === 0) return;
 
-      // 2. Live geometric 3D fingertip-to-workpiece surface contact detection
-      if (!dynamicWorkpieceGroup || !dynamicWorkpieceGroup.userData.surfacePts) return;
-      const surfPts = dynamicWorkpieceGroup.userData.surfacePts;
-      dynamicWorkpieceGroup.updateMatrixWorld(true);
-      const invMat = new THREE.Matrix4().copy(dynamicWorkpieceGroup.matrixWorld).invert();
-      const worldMat = dynamicWorkpieceGroup.matrixWorld;
-
-      const contactJoints = [4, 8, 12, 16, 20, 3, 7, 11, 15, 19]; // Fingertips + DIP joints
+      // 2. Real-time geometric fingertip-to-object contact glow (fingertips only: Thumb, Index, Middle, Ring, Pinky)
+      const contactJoints = [4, 8, 12, 16, 20];
       const activeRigs = [];
       if (ho3dGhostRig && ho3dGhostRig.skinGroup && ho3dGhostRig.skinGroup.visible) {
-        activeRigs.push({ rig: ho3dGhostRig, color: 0xf59e0b }); // Amber for MoCap contacts
+        activeRigs.push({ rig: ho3dGhostRig, coreColor: 0xfef08a, haloColor: 0xf59e0b });
       }
       if (rhHandRig && rhHandRig.skinGroup && rhHandRig.skinGroup.visible) {
-        activeRigs.push({ rig: rhHandRig, color: 0x10b981 }); // Emerald for RH contacts
+        activeRigs.push({ rig: rhHandRig, coreColor: 0xfef08a, haloColor: 0x10b981 });
       }
       if (lhHandRig && lhHandRig.skinGroup && lhHandRig.skinGroup.visible) {
-        activeRigs.push({ rig: lhHandRig, color: 0x06b6d4 }); // Cyan for LH contacts
+        activeRigs.push({ rig: lhHandRig, coreColor: 0xfef08a, haloColor: 0x06b6d4 });
       }
 
       const localPt = new THREE.Vector3();
-      const worldContact = new THREE.Vector3();
-      const CONTACT_THRESH_SQ = 12.0 * 12.0; // Strict 12 mm real fingertip-to-object contact threshold
+      const worldSurf = new THREE.Vector3();
+      const CONTACT_THRESH_SQ = 16.0 * 16.0; // Real-time fingertip-to-object contact glow (<= 16 mm)
 
-      activeRigs.forEach(({ rig, color }) => {
-        const matCore = new THREE.MeshBasicMaterial({ color, depthTest: false });
-        const matHalo = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthTest: false });
+      activeRigs.forEach(({ rig, coreColor, haloColor }) => {
+        const matCore = new THREE.MeshBasicMaterial({ color: coreColor, depthTest: false });
+        const matHalo = new THREE.MeshBasicMaterial({ color: haloColor, transparent: true, opacity: 0.42, depthTest: false });
         for (const jIdx of contactJoints) {
           const node = rig.nodes[jIdx];
           if (!node) continue;
-          localPt.copy(node).applyMatrix4(invMat);
           let bestDistSq = Infinity;
-          let bestSurf = null;
-          for (let k = 0; k < surfPts.length; k++) {
-            const dSq = localPt.distanceToSquared(surfPts[k]);
-            if (dSq < bestDistSq) {
-              bestDistSq = dSq;
-              bestSurf = surfPts[k];
+          let bestWorld = null;
+          for (const tg of targetGroups) {
+            localPt.copy(node).applyMatrix4(tg.invMat);
+            for (let k = 0; k < tg.surfPts.length; k++) {
+              const dSq = localPt.distanceToSquared(tg.surfPts[k]);
+              if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                bestWorld = worldSurf.copy(tg.surfPts[k]).applyMatrix4(tg.worldMat).clone();
+              }
             }
           }
-          if (bestSurf && bestDistSq <= CONTACT_THRESH_SQ) {
-            worldContact.copy(bestSurf).applyMatrix4(worldMat);
+          if (bestWorld && bestDistSq <= CONTACT_THRESH_SQ) {
+            // Place glowing contact right between the fingertip and the object surface
+            const contactPt = bestWorld.lerp(node, 0.35);
             const m = new THREE.Mesh(markerGeo, matCore);
-            m.position.copy(worldContact);
+            m.position.copy(contactPt);
             m.renderOrder = 999;
             contactMarkersGroup.add(m);
             const halo = new THREE.Mesh(ringGeo, matHalo);
-            halo.position.copy(worldContact);
+            halo.position.copy(contactPt);
             halo.renderOrder = 998;
             contactMarkersGroup.add(halo);
           }
@@ -3266,7 +3460,7 @@
       const leftTabs = [
         { btn: 'tabLeftVideoBtn', panel: 'panelLeftVideo' },
         { btn: 'tabLeftInfoBtn', panel: 'panelLeftInfo' },
-        { btn: 'tabLeftQuarantineBtn', panel: 'panelLeftQuarantine' }
+        { btn: 'tabLeftObjectsBtn', panel: 'panelLeftObjects' }
       ];
       leftTabs.forEach(t => {
         const btnEl = document.getElementById(t.btn);
@@ -3284,8 +3478,26 @@
               p.style.display = 'none';
             }
           });
+          if (t.btn === 'tabLeftObjectsBtn' && _activeInlinePreviews.length > 0) {
+            _startPreviewLoop();
+          }
         });
       });
+
+      // Global Quarantine Dropdown in Top Header Bar
+      const btnQDrop = document.getElementById('btnQuarantineDropdown');
+      const qMenu = document.getElementById('quarantineDropdownMenu');
+      if (btnQDrop && qMenu) {
+        btnQDrop.addEventListener('click', (e) => {
+          e.stopPropagation();
+          qMenu.style.display = (qMenu.style.display === 'none' || !qMenu.style.display) ? 'flex' : 'none';
+        });
+        document.addEventListener('click', (e) => {
+          if (!qMenu.contains(e.target) && e.target !== btnQDrop && !btnQDrop.contains(e.target)) {
+            qMenu.style.display = 'none';
+          }
+        });
+      }
 
       const clipQualityStrip = document.getElementById('clipQualityStrip');
       if (clipQualityStrip) {
@@ -3490,15 +3702,14 @@
             if (manoRhMesh) manoRhMesh.visible = false;
             if (manoLhMesh) manoLhMesh.visible = false;
           } else {
-            updateSceneForTime(currentPlayTime);
+            const dur = videoPlayer.duration || (currentClip ? currentClip.duration_sec : 10.0);
+            updateProgress((currentPlayTime || videoPlayer.currentTime || 0) / dur);
           }
           requestRender();
         });
       }
 
-      document.getElementById('btnCameraReset').addEventListener('click', (e) => {
-        resetCameraView(e);
-      });
+      // Double-click on 3D canvas resets camera view (no separate Reset View button needed)
 
       function zoomCameraByFactor(factor) {
         if (!camera || !controls) return;
@@ -3894,9 +4105,9 @@
         if (secondarySceneObjects.length > 0) {
           secondarySceneObjects.forEach(entry => {
             const tr = entry.traj;
-            const st = (tr && fIdx0 < tr.length) ? tr[fIdx0] : null;
+            const st = (tr && idx0 < tr.length) ? tr[idx0] : null;
             if (st && st.visible && Array.isArray(st.pos) && st.pos.length === 3) {
-              entry.mesh.visible = chk3dWorkpiece ? chk3dWorkpiece.checked : true;
+              entry.mesh.visible = showWorkpiece3D;
               entry.mesh.position.set(st.pos[0], st.pos[1], st.pos[2]);
               if (Array.isArray(st.quat) && st.quat.length === 4) {
                 entry.mesh.quaternion.set(st.quat[0], st.quat[1], st.quat[2], st.quat[3]);
@@ -3911,8 +4122,8 @@
         if (currentTrajectory && (manoRhMesh || manoLhMesh)) {
           const rhW = (f0.rh_joints && f0.rh_joints[0]) ? f0.rh_joints[0] : null;
           const lhW = (f0.lh_joints && f0.lh_joints[0]) ? f0.lh_joints[0] : null;
-          updateManoMeshForFrame(manoRhMesh, manoKfIndices.rh, currentTrajectory.mano_rh_keyframes, rhW, fIdx0);
-          updateManoMeshForFrame(manoLhMesh, manoKfIndices.lh, currentTrajectory.mano_lh_keyframes, lhW, fIdx0);
+          updateManoMeshForFrame(manoRhMesh, manoKfIndices.rh, currentTrajectory.mano_rh_keyframes, rhW, idx0);
+          updateManoMeshForFrame(manoLhMesh, manoKfIndices.lh, currentTrajectory.mano_lh_keyframes, lhW, idx0);
         }
 
         // 3. Animate Tool (L-shaped Bypass Needle / Folding Drop-Key Link / Tweezers / Driver / WD-40 Nozzle / Singer Faceplate)
@@ -3981,10 +4192,8 @@
           }
         }
 
-        // 4. Animate Certified Real Contact Points
-        if (f0.contacts) {
-          updateContactMarkers(f0.contacts);
-        }
+        // 4. Animate Real-Time Glowing Fingertip-to-Object Contacts
+        updateContactMarkers(f0.contacts || null);
 
         // 5. Render 1:1 Video-to-3D Superposition Overlay on Video Player
         renderVideoCanvasOverlay(f0, f1, alpha);
@@ -4373,13 +4582,21 @@
             }
 
             if (target && b.pos_mm) {
-              if (currentClip && currentClip.id && currentClip.id.startsWith('dexycb_')) {
+              if (currentClip && currentClip.id && currentClip.id.startsWith('yt_')) {
+                target.position.set(b.pos_mm[0], b.pos_mm[1], b.pos_mm[2]);
+                if (b.quat) {
+                  target.quaternion.set(b.quat[1], b.quat[2], b.quat[3], b.quat[0]);
+                }
+              } else if (currentClip && currentClip.id && currentClip.id.startsWith('dexycb_')) {
                 target.position.set(b.pos_mm[0], b.pos_mm[2] - 25.0, b.pos_mm[1]);
+                if (b.quat) {
+                  target.quaternion.set(b.quat[1], b.quat[3], b.quat[2], b.quat[0]);
+                }
               } else {
                 target.position.set(b.pos_mm[0], b.pos_mm[2] * 0.5 + 5, b.pos_mm[1]);
-              }
-              if (b.quat) {
-                target.quaternion.set(b.quat[1], b.quat[3], b.quat[2], b.quat[0]);
+                if (b.quat) {
+                  target.quaternion.set(b.quat[1], b.quat[3], b.quat[2], b.quat[0]);
+                }
               }
             }
           });

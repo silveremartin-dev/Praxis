@@ -168,9 +168,17 @@ class AutomatedVideoSlicer:
         for i in range(len(unique_cuts) - 1):
             s_start = unique_cuts[i]
             s_end = unique_cuts[i + 1]
+            # Trim 0.15s safety margin at internal cut boundaries so transition frames never leak across shots
+            if i > 0:
+                s_start = round(s_start + 0.15, 2)
+            if i < len(unique_cuts) - 2:
+                s_end = round(s_end - 0.15, 2)
+            if s_end <= s_start:
+                continue
             shot_dur = round(s_end - s_start, 2)
 
-            shot_samples = [r for r in sample_records if s_start <= r["t"] <= s_end]
+            # Strictly exclude samples at or past the next cut timestamp
+            shot_samples = [r for r in sample_records if s_start <= r["t"] < s_end]
             if not shot_samples:
                 continue
 

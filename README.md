@@ -18,13 +18,15 @@ Automated data-engineering engine transforming monocular in-the-wild web videos 
 
 Praxis executes a modular, zero-hardcoding pipeline runnable locally (CPU) or at scale on Google Colab GPU (`notebooks/praxis_youtube_ingestion_gpu.ipynb`):
 
-1. **Automated Action Slicing & 5-Gate Input Pre-Controls (`src/ingestion/automated_slicer.py`, `input_validator.py`)**: Detects continuous single-shot manipulation clips and validates 5 intake gates (`continuous_shot`, `hands_present`, `object_manipulated`, `hand_scale_framing`, `front_view_pov`).
-2. **RGB-to-3D Bimanual Hand Solver (`src/pose_extraction/wilor_hand_solver.py` + `monocular_hand_solver.py`)**:
-   - **WiLoR GPU** ViT 3D hand mesh solver with calibrated metric PnP perspective translation and adult palm scale anchoring (`86 mm`), paired with **MediaPipe + 7-frame `TemporalHandLifterNet`** CPU fallback.
-   - Enforces chirality-aware LH/RH tracking, bimanual 2D finger-touch depth coupling, anti-teleportation spike filtering, and occlusion gap bridging.
-3. **Grounded-SAM-2 + 3-Engine 360° 3D Object Reconstruction (`src/pose_extraction/grounded_sam2_detector.py`, `sam2_object_reconstructor.py`, `object_3d_plugins.py`)**:
-   - **GroundingDINO** + **SAM 2** with dense hand/forearm negative prompts (`label=0`), static-background box rejection, and YCrCb/HSV skin-mask rejection.
-   - **2-Level 3D Object Plugin Registry**: Level-1 CAD catalog + Level-2 360° generative GPU plugins (**`Hunyuan3D-2mini`**, **`SF3D / TripoSR`**, **`TripoSG`**) exported side-by-side and selectable live in Praxis Studio.
+1. **0-Cut Auto-Slicing & Stage 0A GPU Short-Circuit (`src/ingestion/automated_slicer.py`, `input_validator.py`)**: Slices raw videos into continuous single-shot clips (`±0.15 s` boundary trim, strict `0.5 s` cut detection) and validates 5 intake gates (`continuous_shot`, `hands_present`, `object_manipulated`, `hand_scale_framing`, `front_view_pov`). Clips failing Stage 0A are immediately quarantined before any GPU work runs.
+2. **RGB-to-3D Bimanual Hand Solver & Decoupled Hand Cache (`src/pose_extraction/wilor_hand_solver.py`, `monocular_hand_solver.py`, `--reuse-hands`)**:
+   - **WiLoR GPU** ViT 3D hand mesh solver (778-vertex watertight MANO mesh + 21 joints) with calibrated metric PnP perspective translation and adult palm scale anchoring (`86 mm`), paired with **MediaPipe + 7-frame `TemporalHandLifterNet`** CPU fallback.
+   - Supports **`--reuse-hands` / `REUSE_HANDS_CACHE`** to reuse cached hand trajectories (`0 s` GPU on hands) when iterating on 3D object reconstruction.
+3. **Dedicated 3D Object Solver & 3-Engine 360° Reconstruction (`src/pose_extraction/object_solver.py`, `grounded_sam2_detector.py`, `object_3d_plugins.py`)**:
+   - **Stage 1 (Full-Clip Multi-Object Discovery)**: Periodically scans the entire clip with hand-skin subtraction to discover all manipulated and static objects (including mid-clip entrants) with exact `[frame_appear, frame_disappear]` lifecycles.
+   - **Stage 2 (Multi-Angle Unoccluded Crop Harvester)**: Scores every observation by `area × (1 − hand_overlap) × sharpness` and greedily harvests 4–6 viewpoint-diverse RGBA crops as the object rotates in-hand.
+   - **Stage 3 (VLM Grounding + Multi-View 6-Face Texture Baking)**: Identifies objects via **Gemini Vision (`3.5-flash-lite` / `2.5-flash`)** + web physical grounding, reconstructs 360° meshes (**`Hunyuan3D-2mini`**, **`TripoSG`**, **`SF3D / TripoSR`**), enforces verified metric `[W, D, H]` mm scale, and bakes a 3×2 multi-view photographic texture atlas across all 6 canonical face directions.
+   - **Stage 4 (Lifecycle-Gated SDF Barrier)**: Enforces `SDF >= 0.5 mm` strictly against objects active on frame `t`, preventing phantom-object finger repulsion when objects enter or exit mid-clip.
 4. **Grasp-Coupled 6-DoF & Dynamic Multi-Object Scene Registry (`src/physics_sanitizer/kinematic_physics_constraints.py`, `src/dynamics/scene_object_registry.py`, `visual_object_identifier.py`)**:
    - Enforces `<= 1 active object per hand` and rigid grasp attachment (`T_obj(t) = T_hand(t) · T_offset`) so objects move in phase with the grasping hand and stay locked when released.
    - Tracks multi-object lifecycles (`t_appear`, `t_disappear`, `held_by`, `role`, `function`, `mass_g`, `dims_mm`, `min_grip_force_n`) with pluggable **Gemini Vision / Google Vision / SerpApi Google Lens** + web physical grounding.
@@ -56,9 +58,29 @@ Benchmarked strictly on **2,936 real multi-view DexYCB sequences (`90,393` frame
 
 ---
 
-## Praxis Studio — Interactive 3D Web Studio & Physics Verifier
+## Headless Batch Factory CLI (`scripts/praxis_cli.py`)
 
-Praxis Studio provides side-by-side synchronized video playback, 1:1 2D/3D skeleton superposition, interactive Three.js 3D digital twin inspection, live 3D object engine comparison (`Hunyuan3D` / `TripoSG` / `SF3D` / `CAD`), robot hand retargeting (**Unitree H1**, **Tesla Optimus**, **ALOHA**, **Franka Panda**), and native **MuJoCo 3.x** forward physics verification.
+While **Praxis Studio** is a human inspection laboratory, **`scripts/praxis_cli.py`** is the production headless CLI designed to process anywhere from 1 to **10,000+ YouTube URLs** in parallel (`xargs`, GNU parallel, Slurm, Colab, Ray), emitting one atomic, self-contained **Hugging Face LeRobot `.parquet`** file per certified clip (plus an append-only `manifest.jsonl` audit log and automatic resume):
+
+```bash
+# 1. Single YouTube URL -> per-clip certified LeRobot Parquet(s)
+python scripts/praxis_cli.py process "https://www.youtube.com/watch?v=RRunwAI7N5Q" --out-dir ./parquets
+
+# 2. Batch file of 10,000 YouTube URLs (one URL per line, GPU WiLoR + SAM-2)
+python scripts/praxis_cli.py process --url-file urls.txt --out-dir ./parquets --use-wilor --use-sam2
+
+# 3. Object-only re-run reusing cached hand trajectories (0s GPU on hands)
+python scripts/praxis_cli.py process --mp4 data/clips/yt_RRunwAI7N5Q_shot2_36s_73s.mp4 --out-dir ./parquets --use-sam2 --reuse-hands
+
+# 4. Consolidate any directory of per-clip *.parquet files into one unified LeRobot dataset
+python scripts/praxis_cli.py merge ./parquets --out ./merged_lerobot_dataset
+```
+
+---
+
+## Praxis Studio — Interactive 3D Human Laboratory & Physics Verifier
+
+Praxis Studio provides side-by-side synchronized video playback, 1:1 2D/3D skeleton superposition, centered Three.js 3D digital twin inspection (`MANO Mesh`, real-time glowing fingertip-to-object contacts), a dedicated **`Object Info`** tab with live 360° rotating 3D previews (inline + hover popup), a global header **`Quarantine`** dropdown, live 3D object engine comparison (`Hunyuan3D` / `TripoSG` / `SF3D` / `CAD`), robot hand retargeting (**Unitree H1**, **Tesla Optimus**, **ALOHA**, **Franka Panda**), and native **MuJoCo 3.x** forward physics verification.
 
 ### Live Visual Showcase (YouTube In-the-Wild → 3D Digital Twin)
 
@@ -122,15 +144,16 @@ Praxis/
 │   └── THROUGHPUT_AND_UNIT_ECONOMICS.md    # Attrition funnel & unit economics analysis
 │
 ├── scripts/
-│   ├── run_youtube_e2e_pipeline.py         # End-to-end YouTube -> 3D twin CLI with dirty-flag cache
+│   ├── praxis_cli.py                       # Headless batch factory CLI (YouTube URL / 10k-file -> per-clip Parquet + merge)
+│   ├── run_youtube_e2e_pipeline.py         # End-to-end YouTube -> 3D twin pipeline with dirty-flag & --reuse-hands cache
 │   ├── export_lerobot_dataset.py           # Hugging Face LeRobot Parquet exporter
 │   ├── train_temporal_lifter_10x.py        # 7-frame TemporalHandLifterNet trainer
 │   ├── train_lerobot_policy.py             # Action Chunking Policy (ACT) trainer & MuJoCo evaluator
 │   └── ingest_dexycb_10x_multiview.py      # 10x multi-view DexYCB shard builder
 │
 ├── src/                                    # Generic, reusable engine modules (zero video hardcoding)
-│   ├── ingestion/                          # Automated video slicer & quality auditor
-│   ├── pose_extraction/                    # WiLoR GPU, Temporal Lifter, Grounded-SAM-2, 3D plugins, 6-DoF
+│   ├── ingestion/                          # Automated 0-cut video slicer & 5-gate input validator
+│   ├── pose_extraction/                    # WiLoR GPU, Temporal Lifter, Dedicated 3D Object Solver, Grounded-SAM-2, 3D plugins
 │   ├── physics_sanitizer/                  # Analytical SDF barrier & 5 physical laws
 │   ├── dynamics/                           # Web/manifest physical grounding & inverse dynamics
 │   ├── feasibility/                        # URDF IK auditor, MuJoCo 3.x verifier & Yield Filter
