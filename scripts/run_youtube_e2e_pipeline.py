@@ -111,7 +111,7 @@ def _restore_clip_from_cache_dir(clip_id: str, expected_fp: str, cache_dir: str)
         os.makedirs(models_dir, exist_ok=True)
         _shutil.copy2(traj_src, os.path.join(PROCESSED_DIR, f"{clip_id}_trajectory.json"))
         _shutil.copy2(meta_src, os.path.join(CLIPS_DIR, f"{clip_id}.json"))
-        for fpath in _glob.glob(os.path.join(cdir, f"{clip_id}_workpiece*")):
+        for fpath in _glob.glob(os.path.join(cdir, f"{clip_id}_workpiece*")) + _glob.glob(os.path.join(cdir, f"{clip_id}_obj*")):
             _shutil.copy2(fpath, os.path.join(models_dir, os.path.basename(fpath)))
         return True
     except Exception:
@@ -132,7 +132,7 @@ def _save_clip_to_cache_dir(clip_id: str, fp: str, cache_dir: str) -> None:
         for src in [
             os.path.join(PROCESSED_DIR, f"{clip_id}_trajectory.json"),
             os.path.join(CLIPS_DIR, f"{clip_id}.json"),
-        ] + _glob.glob(os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece*")):
+        ] + _glob.glob(os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece*")) + _glob.glob(os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_obj*")):
             if os.path.isfile(src):
                 _shutil.copy2(src, os.path.join(cdir, os.path.basename(src)))
         with open(os.path.join(cdir, "cache_manifest.json"), "w", encoding="utf-8") as mf:
@@ -178,7 +178,7 @@ def _export_clip_to_live_drive(clip_id: str, fp: str, live_export_dir: str, mp4_
         ]
         if mp4_path and os.path.isfile(mp4_path):
             copies.append((mp4_path, os.path.join(live_export_dir, "data/clips", os.path.basename(mp4_path))))
-        for mpath in _glob.glob(os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece*")):
+        for mpath in _glob.glob(os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece*")) + _glob.glob(os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_obj*")):
             copies.append((mpath, os.path.join(live_export_dir, "data/models", os.path.basename(mpath))))
 
         for src, dst in copies:
@@ -440,6 +440,10 @@ def process_sliced_mp4(
         lh_2d=clean_out["lh_joints_2d"],
         grasp_summary=grasp_summary,
         visual_match=(visual_id_result["visual_match"] if visual_id_result else None),
+        clip_id=clip_id,
+        models_dir=os.path.join(REPO_ROOT, "data", "models"),
+        reconstruct_secondary_3d=bool(use_sam2),
+        object_3d_plugin=object_3d_plugin,
     )
     scene_objects_full = [r.to_full_dict() for r in registry_records]
     scene_objects_meta = [r.to_metadata_dict() for r in registry_records]

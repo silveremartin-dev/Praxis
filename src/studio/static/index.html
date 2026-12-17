@@ -1998,20 +1998,49 @@
       if (!Array.isArray(sceneObjs) || sceneObjs.length <= 1) return;
       for (let idx = 1; idx < sceneObjs.length; idx++) {
         const o = sceneObjs[idx];
+        // Only render actively manipulated secondary objects in 3D (static tabletop context stays in Scene Info)
+        if (!o.held_by || o.held_by === 'TABLETOP') continue;
         const dims = (Array.isArray(o.dims_mm) && o.dims_mm.length === 3) ? o.dims_mm : [45, 45, 90];
         const col = o.color_hex ? parseInt(o.color_hex.replace('#', ''), 16) : 0xa78bfa;
-        const geo = new THREE.BoxGeometry(dims[0], dims[2], dims[1]);
-        const mat = new THREE.MeshPhongMaterial({
-          color: col,
-          transparent: true,
-          opacity: 0.72,
-          shininess: 35,
-        });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.visible = false;
-        sceneGroup.add(mesh);
+        const holderGroup = new THREE.Group();
+        holderGroup.visible = false;
+        sceneGroup.add(holderGroup);
+
+        if (o.obj_url && typeof THREE.OBJLoader === 'function') {
+          const loader = new THREE.OBJLoader();
+          const pngUrl = o.obj_url.replace(/\.obj$/i, '.png');
+          const tex = new THREE.TextureLoader().load(pngUrl, () => requestRender());
+          loader.load(o.obj_url, (objMesh) => {
+            objMesh.traverse(child => {
+              if (child.isMesh) {
+                child.material = new THREE.MeshPhongMaterial({
+                  map: tex,
+                  color: 0xffffff,
+                  specular: 0x334155,
+                  shininess: 30,
+                  side: THREE.DoubleSide,
+                });
+              }
+            });
+            holderGroup.add(objMesh);
+            requestRender();
+          }, undefined, () => {
+            const fb = new THREE.Mesh(
+              new THREE.BoxGeometry(dims[0], dims[2], dims[1]),
+              new THREE.MeshPhongMaterial({ color: col, transparent: true, opacity: 0.72, shininess: 35 })
+            );
+            holderGroup.add(fb);
+          });
+        } else {
+          const fb = new THREE.Mesh(
+            new THREE.BoxGeometry(dims[0], dims[2], dims[1]),
+            new THREE.MeshPhongMaterial({ color: col, transparent: true, opacity: 0.72, shininess: 35 })
+          );
+          holderGroup.add(fb);
+        }
+
         secondarySceneObjects.push({
-          mesh,
+          mesh: holderGroup,
           record: o,
           traj: Array.isArray(o.trajectory_6dof) ? o.trajectory_6dof : [],
         });
@@ -4246,7 +4275,9 @@
         document.getElementById('robotPinchVal').textContent = `${data.max_pinch_force_n} N`;
         document.getElementById('robotPayloadVal').textContent = `${data.payload_capacity_kg} kg`;
         document.getElementById('robotWeightVal').textContent = `${data.hand_weight_grams} g`;
-        document.getElementById('robotPalmVal').textContent = `${data.palm_dimensions_mm.join('x')} mm`;
+        const pd = data.palm_dimensions_mm;
+        const palmTxt = Array.isArray(pd) ? pd.join('x') : (pd ? `${pd.width}×${pd.length}×${pd.thickness}` : '—');
+        document.getElementById('robotPalmVal').textContent = `${palmTxt} mm`;
 
         const div = document.getElementById('robotFingersList');
         div.innerHTML = '';
@@ -4254,9 +4285,16 @@
           const row = document.createElement('div');
           row.style.display = 'flex';
           row.style.justifyContent = 'space-between';
-          row.innerHTML = `<span>${f.name}:</span><span style="color:#38bdf8;">${f.dof} DoF (${f.max_torque_nm} Nm)</span>`;
+          const velTxt = f.max_joint_velocity_rad_s ? ` · ${f.max_joint_velocity_rad_s} rad/s` : '';
+          row.innerHTML = `<span>${f.name}:</span><span style="color:#38bdf8;">${f.dof} DoF · ${f.max_torque_nm} Nm${velTxt}</span>`;
           div.appendChild(row);
         });
+        if (data.mesh_status) {
+          const mRow = document.createElement('div');
+          mRow.style.cssText = 'margin-top:4px; padding-top:4px; border-top:1px solid #1e293b; font-size:9px; color:#94a3b8;';
+          mRow.textContent = `CAD/URDF: ${data.mesh_status} (${data.max_closing_speed_mm_s || 150} mm/s max close)`;
+          div.appendChild(mRow);
+        }
       } catch (err) {
         console.error('Error loading robot spec:', err);
       }
@@ -4278,7 +4316,9 @@
           body: JSON.stringify({
             scene_id: currentClip ? currentClip.id : "07_lpl_masterlock",
             duration_sec: duration,
-            impulse_n: impulse
+            impulse_n: impulse,
+            robot_id: currentRobot || "unitree_h1",
+            full_scene: true
           })
         });
 

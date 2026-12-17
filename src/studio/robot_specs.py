@@ -16,6 +16,10 @@ class FingerSpec:
     joint_limits_deg: List[List[float]]
     max_torque_nm: float
     tactile_sensor: str
+    max_joint_velocity_rad_s: float = 4.5
+    gear_ratio: float = 50.0
+    spread_limits_deg: List[float] = field(default_factory=lambda: [-10.0, 10.0])
+    link_masses_g: List[float] = field(default_factory=lambda: [18.0, 12.0, 8.0])
 
 
 @dataclass
@@ -36,6 +40,9 @@ class RobotHandSpec:
     supported_tasks: List[str]
     description: str
     fingers: List[FingerSpec] = field(default_factory=list)
+    urdf_source_url: str = ""
+    mesh_status: str = "official_urdf_stl"
+    max_closing_speed_mm_s: float = 150.0
 
 
 ROBOT_REGISTRY: Dict[str, RobotHandSpec] = {
@@ -64,12 +71,15 @@ ROBOT_REGISTRY: Dict[str, RobotHandSpec] = {
             "on the index, middle, ring, and pinky fingers, plus an active opposable thumb with rotary base actuator."
         ),
         fingers=[
-            FingerSpec("Thumb", 2, [22.0, 18.0], [[0.0, 80.0], [0.0, 75.0]], 1.8, "Capacitive 3D pad (0-15N)"),
-            FingerSpec("Index", 1, [24.0, 16.0, 12.0], [[0.0, 90.0], [0.0, 85.0], [0.0, 70.0]], 1.5, "High-friction cyan silicone pad"),
-            FingerSpec("Middle", 1, [26.5, 17.5, 13.0], [[0.0, 90.0], [0.0, 85.0], [0.0, 70.0]], 1.5, "High-friction cyan silicone pad"),
-            FingerSpec("Ring", 1, [24.5, 16.5, 12.0], [[0.0, 90.0], [0.0, 85.0], [0.0, 70.0]], 1.2, "High-friction cyan silicone pad"),
-            FingerSpec("Pinky", 1, [19.5, 13.0, 10.0], [[0.0, 90.0], [0.0, 85.0], [0.0, 70.0]], 1.0, "High-friction cyan silicone pad"),
-        ]
+            FingerSpec("Thumb", 2, [22.0, 18.0], [[0.0, 80.0], [0.0, 75.0]], 1.8, "Capacitive 3D pad (0-15N)", max_joint_velocity_rad_s=4.2, gear_ratio=80.0, spread_limits_deg=[0.0, 85.0], link_masses_g=[24.0, 14.0]),
+            FingerSpec("Index", 1, [24.0, 16.0, 12.0], [[0.0, 90.0], [0.0, 85.0], [0.0, 70.0]], 1.5, "High-friction cyan silicone pad", max_joint_velocity_rad_s=5.0, gear_ratio=65.0, spread_limits_deg=[-8.0, 8.0], link_masses_g=[18.0, 11.0, 7.0]),
+            FingerSpec("Middle", 1, [26.5, 17.5, 13.0], [[0.0, 90.0], [0.0, 85.0], [0.0, 70.0]], 1.5, "High-friction cyan silicone pad", max_joint_velocity_rad_s=5.0, gear_ratio=65.0, spread_limits_deg=[-6.0, 6.0], link_masses_g=[19.0, 12.0, 8.0]),
+            FingerSpec("Ring", 1, [24.5, 16.5, 12.0], [[0.0, 90.0], [0.0, 85.0], [0.0, 70.0]], 1.2, "High-friction cyan silicone pad", max_joint_velocity_rad_s=5.0, gear_ratio=65.0, spread_limits_deg=[-6.0, 6.0], link_masses_g=[18.0, 11.0, 7.0]),
+            FingerSpec("Pinky", 1, [19.5, 13.0, 10.0], [[0.0, 90.0], [0.0, 85.0], [0.0, 70.0]], 1.0, "High-friction cyan silicone pad", max_joint_velocity_rad_s=5.2, gear_ratio=65.0, spread_limits_deg=[-8.0, 8.0], link_masses_g=[14.0, 9.0, 6.0]),
+        ],
+        urdf_source_url="https://github.com/unitreerobotics/unitree_ros/tree/master/robots/h1_2_description",
+        mesh_status="official_urdf_stl",
+        max_closing_speed_mm_s=180.0,
     ),
     "tesla_optimus": RobotHandSpec(
         robot_id="tesla_optimus",
@@ -96,12 +106,15 @@ ROBOT_REGISTRY: Dict[str, RobotHandSpec] = {
             "(circumduction and flexion), enabling dexterous in-hand tool reorientation."
         ),
         fingers=[
-            FingerSpec("Thumb", 2, [24.0, 20.0], [[-20.0, 90.0], [0.0, 85.0]], 2.5, "Integrated pressure matrix"),
-            FingerSpec("Index", 3, [26.0, 18.0, 14.0], [[-10.0, 90.0], [0.0, 90.0], [0.0, 75.0]], 2.0, "Phalanx pressure sensor array"),
-            FingerSpec("Middle", 2, [28.0, 19.0, 14.5], [[0.0, 90.0], [0.0, 85.0]], 2.0, "Phalanx pressure sensor array"),
-            FingerSpec("Ring", 2, [26.0, 18.0, 13.5], [[0.0, 90.0], [0.0, 85.0]], 1.8, "Phalanx pressure sensor array"),
-            FingerSpec("Pinky", 2, [21.0, 14.0, 11.5], [[0.0, 90.0], [0.0, 85.0]], 1.5, "Phalanx pressure sensor array"),
-        ]
+            FingerSpec("Thumb", 2, [24.0, 20.0], [[-20.0, 90.0], [0.0, 85.0]], 2.5, "Integrated pressure matrix", max_joint_velocity_rad_s=6.0, gear_ratio=45.0, spread_limits_deg=[-15.0, 90.0], link_masses_g=[26.0, 16.0]),
+            FingerSpec("Index", 3, [26.0, 18.0, 14.0], [[-10.0, 90.0], [0.0, 90.0], [0.0, 75.0]], 2.0, "Phalanx pressure sensor array", max_joint_velocity_rad_s=6.5, gear_ratio=40.0, spread_limits_deg=[-15.0, 15.0], link_masses_g=[20.0, 13.0, 9.0]),
+            FingerSpec("Middle", 2, [28.0, 19.0, 14.5], [[0.0, 90.0], [0.0, 85.0]], 2.0, "Phalanx pressure sensor array", max_joint_velocity_rad_s=6.5, gear_ratio=40.0, spread_limits_deg=[-10.0, 10.0], link_masses_g=[22.0, 14.0, 9.0]),
+            FingerSpec("Ring", 2, [26.0, 18.0, 13.5], [[0.0, 90.0], [0.0, 85.0]], 1.8, "Phalanx pressure sensor array", max_joint_velocity_rad_s=6.5, gear_ratio=40.0, spread_limits_deg=[-10.0, 10.0], link_masses_g=[20.0, 13.0, 8.0]),
+            FingerSpec("Pinky", 2, [21.0, 14.0, 11.5], [[0.0, 90.0], [0.0, 85.0]], 1.5, "Phalanx pressure sensor array", max_joint_velocity_rad_s=6.8, gear_ratio=40.0, spread_limits_deg=[-12.0, 12.0], link_masses_g=[15.0, 10.0, 7.0]),
+        ],
+        urdf_source_url="https://www.tesla.com/AI (proprietary CAD; 11-DoF articulated kinematic proxy)",
+        mesh_status="kinematic_proxy",
+        max_closing_speed_mm_s=220.0,
     ),
     "aloha_viperx": RobotHandSpec(
         robot_id="aloha_viperx",
@@ -127,9 +140,12 @@ ROBOT_REGISTRY: Dict[str, RobotHandSpec] = {
             "Combines 6-DoF arm manipulation reach with high-precision parallel jaw pinch."
         ),
         fingers=[
-            FingerSpec("Left Jaw", 1, [32.0], [[0.0, 25.0]], 2.0, "Silicone gripper pad"),
-            FingerSpec("Right Jaw", 1, [32.0], [[0.0, 25.0]], 2.0, "Silicone gripper pad"),
-        ]
+            FingerSpec("Left Jaw", 1, [32.0], [[0.0, 25.0]], 2.0, "Silicone gripper pad", max_joint_velocity_rad_s=3.2, gear_ratio=212.0, spread_limits_deg=[0.0, 0.0], link_masses_g=[42.0]),
+            FingerSpec("Right Jaw", 1, [32.0], [[0.0, 25.0]], 2.0, "Silicone gripper pad", max_joint_velocity_rad_s=3.2, gear_ratio=212.0, spread_limits_deg=[0.0, 0.0], link_masses_g=[42.0]),
+        ],
+        urdf_source_url="https://github.com/Interbotix/interbotix_ros_manipulators/tree/main/interbotix_ros_xsarms/interbotix_xsarm_descriptions",
+        mesh_status="official_urdf_stl",
+        max_closing_speed_mm_s=110.0,
     ),
     "franka_panda": RobotHandSpec(
         robot_id="franka_panda",
@@ -155,9 +171,12 @@ ROBOT_REGISTRY: Dict[str, RobotHandSpec] = {
             "impedance control. Delivers certified safety and sub-millimeter contact stability."
         ),
         fingers=[
-            FingerSpec("Left Finger", 1, [40.0], [[0.0, 40.0]], 7.0, "Torque-monitored jaw"),
-            FingerSpec("Right Finger", 1, [40.0], [[0.0, 40.0]], 7.0, "Torque-monitored jaw"),
-        ]
+            FingerSpec("Left Finger", 1, [40.0], [[0.0, 40.0]], 7.0, "Torque-monitored jaw", max_joint_velocity_rad_s=2.6, gear_ratio=100.0, spread_limits_deg=[0.0, 0.0], link_masses_g=[65.0]),
+            FingerSpec("Right Finger", 1, [40.0], [[0.0, 40.0]], 7.0, "Torque-monitored jaw", max_joint_velocity_rad_s=2.6, gear_ratio=100.0, spread_limits_deg=[0.0, 0.0], link_masses_g=[65.0]),
+        ],
+        urdf_source_url="https://github.com/frankaemika/franka_ros/tree/develop/franka_description",
+        mesh_status="official_urdf_stl",
+        max_closing_speed_mm_s=100.0,
     )
 }
 

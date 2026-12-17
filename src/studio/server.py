@@ -376,6 +376,8 @@ class MuJoCoSimRequest(BaseModel):
     scene_id: str
     duration_sec: float = 0.6
     impulse_n: float = 0.0
+    robot_id: str = "unitree_h1"
+    full_scene: bool = True
 
 
 class YouTubeIngestRequest(BaseModel):
@@ -539,6 +541,9 @@ def get_robot_detail(robot_id: str):
         "tactile_sensing": spec.tactile_sensing,
         "supported_tasks": spec.supported_tasks,
         "description": spec.description,
+        "urdf_source_url": spec.urdf_source_url,
+        "mesh_status": spec.mesh_status,
+        "max_closing_speed_mm_s": spec.max_closing_speed_mm_s,
         "fingers": [
             {
                 "name": f.name,
@@ -546,6 +551,10 @@ def get_robot_detail(robot_id: str):
                 "phalanx_lengths_mm": f.phalanx_lengths_mm,
                 "joint_limits_deg": f.joint_limits_deg,
                 "max_torque_nm": f.max_torque_nm,
+                "max_joint_velocity_rad_s": f.max_joint_velocity_rad_s,
+                "gear_ratio": f.gear_ratio,
+                "spread_limits_deg": f.spread_limits_deg,
+                "link_masses_g": f.link_masses_g,
                 "tactile_sensor": f.tactile_sensor,
             }
             for f in spec.fingers
@@ -567,10 +576,44 @@ def get_clip_trajectory(clip_id: str):
     raise HTTPException(status_code=404, detail=f"Trajectory not found for '{clip_id}'")
 
 
+@app.get("/api/clip/{clip_id}/retarget/{robot_id}")
+def retarget_clip_to_robot(clip_id: str, robot_id: str):
+    """Runs constrained kinematic retargeting & motor/payload feasibility audit on the clip."""
+    from src.feasibility.robot_hand_retargeter import audit_robot_hand_trajectory
+
+    cache_path = os.path.join(DATA_PROCESSED_DIR, f"{clip_id}_trajectory.json")
+    if not os.path.isfile(cache_path):
+        raise HTTPException(status_code=404, detail=f"Trajectory not found for '{clip_id}'")
+    with open(cache_path, "r", encoding="utf-8") as f:
+        traj = json.load(f)
+    mass_g = float((traj.get("workpiece_physics") or {}).get("estimated_mass_g", 195.0))
+    fric = float((traj.get("physical_spec") or {}).get("friction_coeff", 0.45))
+    fps = float(traj.get("fps", 30.0))
+    try:
+        report = audit_robot_hand_trajectory(
+            traj.get("frames", []), robot_id=robot_id, object_mass_g=mass_g, friction_coeff=fric, fps=fps
+        )
+        return JSONResponse(report)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
 @app.post("/api/mujoco/simulate")
 def simulate_mujoco(req: MuJoCoSimRequest):
-    """Runs native MuJoCo forward dynamics stepping on the selected scene."""
+    """Runs native MuJoCo 3.x full-scene replay (when trajectory exists) or equilibrium check."""
     try:
+        traj_path = os.path.join(DATA_PROCESSED_DIR, f"{req.scene_id}_trajectory.json")
+        if req.full_scene and os.path.isfile(traj_path):
+            with open(traj_path, "r", encoding="utf-8") as tf:
+                tdata = json.load(tf)
+            robot_target = req.robot_id if req.robot_id != "human" else "unitree_h1"
+            traj_data = mujoco_verifier.simulate_full_scene_trajectory(
+                scene_id=req.scene_id,
+                traj_data=tdata,
+                robot_id=robot_target,
+                impulse_n=req.impulse_n,
+            )
+            return JSONResponse(traj_data)
         traj_data = mujoco_verifier.simulate_trajectory(
             scene_id=req.scene_id,
             duration_sec=req.duration_sec,
@@ -633,7 +676,10 @@ def download_complete_lerobot_bundle():
                 zf.write(meta_p, f"scenes/{cid}/metadata.json")
             if os.path.isfile(traj_p):
                 zf.write(traj_p, f"scenes/{cid}/trajectory.json")
-            for mfile in sorted(glob.glob(os.path.join(DATA_MODELS_DIR, f"{cid}_workpiece*"))):
+            for mfile in sorted(
+                glob.glob(os.path.join(DATA_MODELS_DIR, f"{cid}_workpiece*"))
+                + glob.glob(os.path.join(DATA_MODELS_DIR, f"{cid}_obj*"))
+            ):
                 if os.path.isfile(mfile):
                     zf.write(mfile, f"scenes/{cid}/meshes/{os.path.basename(mfile)}")
 

@@ -542,3 +542,77 @@ def track_and_reconstruct_object_sam2(
         })
 
     return out_frames, out_obj_path
+
+
+def reconstruct_secondary_object_sam2(
+    video_path: str,
+    bbox_xyxy: List[int],
+    best_frame_idx: int,
+    dims_mm: List[float],
+    out_obj_path: str,
+    object_name: str = "",
+    object_3d_plugin: str = "auto",
+    device: str = "cuda",
+) -> Optional[str]:
+    """
+    Reconstructs a real textured 3D `.obj` mesh for a secondary manipulated object
+    (e.g. LH glass jar, screwdriver, spray nozzle, second can) from its cleanest
+    Florence-2 keyframe using single-frame SAM-2 segmentation + 360-deg 3D plugins.
+    Returns `out_obj_path` on success or `None` if GPU/SAM-2 is unavailable.
+    """
+    if not os.path.isfile(video_path) or not bbox_xyxy or len(bbox_xyxy) != 4:
+        return None
+    try:
+        import torch
+        if device == "cuda" and not torch.cuda.is_available():
+            return None
+
+        cap = cv2.VideoCapture(video_path)
+        if not cap.isOpened():
+            return None
+        cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, int(best_frame_idx)))
+        ok, bgr = cap.read()
+        cap.release()
+        if not ok or bgr is None:
+            return None
+
+        h, w = bgr.shape[:2]
+        x0, y0, x1, y1 = [int(round(v)) for v in bbox_xyxy]
+        x0, y0 = max(0, x0), max(0, y0)
+        x1, y1 = min(w, x1), min(h, y1)
+        if (x1 - x0) < 16 or (y1 - y0) < 16:
+            return None
+
+        # Segment clean object mask on the keyframe using SAM 2 (or GrabCut fallback)
+        mask_bin = None
+        try:
+            from ultralytics import SAM
+            sam_model = SAM("sam2.1_b.pt")
+            res = sam_model.predict(bgr, bboxes=[[x0, y0, x1, y1]], verbose=False)
+            if res and res[0].masks is not None and len(res[0].masks.data) > 0:
+                m_arr = res[0].masks.data[0].cpu().numpy().astype(np.float32)
+                mask_bin = (cv2.resize(m_arr, (w, h)) > 0.5).astype(np.uint8)
+        except Exception:
+            mask_bin = None
+
+        if mask_bin is None or int(mask_bin.sum()) < 100:
+            mask_bin = np.zeros((h, w), dtype=np.uint8)
+            mask_bin[y0:y1, x0:x1] = 1
+
+        from src.pose_extraction.object_3d_plugins import reconstruct_object_3d_with_plugins
+        mode = "hunyuan3d" if object_3d_plugin == "all" else object_3d_plugin
+        res_path, backend = reconstruct_object_3d_with_plugins(
+            bgr,
+            mask_bin,
+            dims_mm,
+            out_obj_path,
+            object_name=object_name,
+            plugin_mode=mode,
+        )
+        if res_path is not None:
+            print(f"  [3D-OBJ-SEC] Reconstructed '{object_name}' via {backend} -> {out_obj_path}", flush=True)
+            return res_path
+        return None
+    except Exception as e:
+        print(f"  [!] Secondary object 3D reconstruction skipped for '{object_name}' ({e})", flush=True)
+        return None

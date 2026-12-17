@@ -1,0 +1,207 @@
+{
+  "evaluated_youtube_clips": 5,
+  "impulse_disturbance_n": 0.5,
+  "robot_survival_rates": {
+    "unitree_h1": 1.0,
+    "tesla_optimus": 1.0,
+    "aloha_viperx": 1.0,
+    "franka_panda": 1.0
+  },
+  "per_clip": [
+    {
+      "clip_id": "yt_RRunwAI7N5Q_shot2_36s_73s",
+      "workpiece": "Drop Key Rim Cylinder",
+      "frames": 1101,
+      "robots": {
+        "unitree_h1": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.69,
+          "max_tracking_error_mm": 1.2,
+          "vel_feasible_ratio": 0.891,
+          "force_ok": true
+        },
+        "tesla_optimus": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.69,
+          "max_tracking_error_mm": 1.2,
+          "vel_feasible_ratio": 0.9564,
+          "force_ok": true
+        },
+        "aloha_viperx": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.615,
+          "max_tracking_error_mm": 1.5,
+          "vel_feasible_ratio": 0.8638,
+          "force_ok": true
+        },
+        "franka_panda": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.69,
+          "max_tracking_error_mm": 1.2,
+          "vel_feasible_ratio": 0.7593,
+          "force_ok": true
+        }
+      }
+    },
+    {
+      "clip_id": "yt_StZCIDBKI-A_shot1_0s_39s",
+      "workpiece": "American Lock 1100 Padlock",
+      "frames": 1185,
+      "robots": {
+        "unitree_h1": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.216,
+          "max_tracking_error_mm": 1.2,
+          "vel_feasible_ratio": 0.9474,
+          "force_ok": true
+        },
+        "tesla_optimus": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.216,
+          "max_tracking_error_mm": 1.2,
+          "vel_feasible_ratio": 0.9907,
+          "force_ok": true
+        },
+        "aloha_viperx": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.193,
+          "max_tracking_error_mm": 1.5,
+          "vel_feasible_ratio": 0.9474,
+          "force_ok": true
+        },
+        "franka_panda": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.216,
+          "max_tracking_error_mm": 1.2,
+          "vel_feasible_ratio": 0.9319,
+          "force_ok": true
+        }
+      }
+    },
+    {
+      "clip_id": "yt_abSP6_MrS-M_shot1_0s_9s",
+      "workpiece": "GAN 3x3 Speedcube",
+      "frames": 570,
+      "robots": {
+        "unitree_h1": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.269,
+          "max_tracking_error_mm": 1.19,
+          "vel_feasible_ratio": 0.8544,
+          "force_ok": true
+        },
+        "tesla_optimus": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.269,
+          "max_tracking_error_mm": 1.19,
+          "vel_feasible_ratio": 0.9544,
+          "force_ok": true
+        },
+        "aloha_viperx": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.24,
+          "max_tracking_error_mm": 1.49,
+          "vel_feasible_ratio": 0.9228,
+          "force_ok": true
+        },
+        "franka_panda": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.269,
+          "max_tracking_error_mm": 1.19,
+          "vel_feasible_ratio": 0.7772,
+          "force_ok": true
+        }
+      }
+    },
+    {
+      "clip_id": "yt_ayh9W1xz8EE_shot2_54s_61s",
+      "workpiece": "Abus 80TI/40 Titalium Padlock",
+      "frames": 210,
+      "robots": {
+        "unitree_h1": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.297,
+          "max_tracking_error_mm": 2.47,
+          "vel_feasible_ratio": 0.6383,
+          "force_ok": true
+        },
+        "tesla_optimus": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.297,
+          "max_tracking_error_mm": 2.47,
+          "vel_feasible_ratio": 0.8085,
+          "force_ok": true
+        },
+        "aloha_viperx": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.276,
+          "max_tracking_error_mm": 3.27,
+          "vel_feasible_ratio": 0.6383,
+          "force_ok": true
+        },
+        "franka_panda": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.297,
+          "max_tracking_error_mm": 2.47,
+          "vel_feasible_ratio": 0.5745,
+          "force_ok": true
+        }
+      }
+    },
+    {
+      "clip_id": "yt_mA3QtWz7RMQ_shot3_25s_66s",
+      "workpiece": "WD-40 Spray Can & Rigid Container",
+      "frames": 1230,
+      "robots": {
+        "unitree_h1": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.929,
+          "max_tracking_error_mm": 1.2,
+          "vel_feasible_ratio": 0.85,
+          "force_ok": true
+        },
+        "tesla_optimus": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.931,
+          "max_tracking_error_mm": 1.2,
+          "vel_feasible_ratio": 0.9231,
+          "force_ok": true
+        },
+        "aloha_viperx": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.825,
+          "max_tracking_error_mm": 1.5,
+          "vel_feasible_ratio": 0.9524,
+          "force_ok": true
+        },
+        "franka_panda": {
+          "stable": true,
+          "grasp_survived": true,
+          "max_velocity_m_s": 0.931,
+          "max_tracking_error_mm": 1.2,
+          "vel_feasible_ratio": 0.7722,
+          "force_ok": true
+        }
+      }
+    }
+  ]
+}

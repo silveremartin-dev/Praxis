@@ -57,7 +57,12 @@ def test_sdf_contact_barrier_projects_penetrating_joints():
     assert stats["max_penetration_before_mm"] > 10.0
     assert stats["max_penetration_after_mm"] == 0.0
     assert stats["projected_joints"] >= 2
-    assert np.allclose(sanitized[0], joints[0])
+    # Rigid whole-hand projection must preserve 100% of bone lengths (zero stretching)
+    assert np.isclose(
+        np.linalg.norm(sanitized[8] - sanitized[0]),
+        np.linalg.norm(joints[8] - joints[0]),
+        atol=1e-4,
+    )
 
 
 def test_youtube_intrinsics_and_6dof_tracker():

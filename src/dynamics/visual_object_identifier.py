@@ -385,7 +385,9 @@ class VisualObjectIdentifier:
                 estimated_material=str(parsed.get("material", "")).strip() or None,
                 keyframe_index=frame_idx,
             )
-        except Exception:
+        except Exception as e:
+            err_msg = re.sub(r"key=[^&\s]+", "key=***", str(e))
+            print(f"  [!] Gemini Vision failed ({type(e).__name__}: {err_msg[:160]})", flush=True)
             return None
 
     def _query_serpapi_google_lens(self, image_url: str, frame_idx: int) -> Optional[VisualObjectMatch]:

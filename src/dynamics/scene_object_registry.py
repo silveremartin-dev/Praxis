@@ -157,6 +157,10 @@ class DynamicSceneObjectRegistry:
         grasp_summary: Optional[Dict] = None,
         secondary_hints: Optional[List[str]] = None,
         visual_match: Optional[Dict] = None,
+        clip_id: str = "",
+        models_dir: str = "",
+        reconstruct_secondary_3d: bool = False,
+        object_3d_plugin: str = "auto",
     ) -> List[SceneObjectRecord]:
         """
         Builds the complete multi-object registry for a clip:
@@ -245,9 +249,32 @@ class DynamicSceneObjectRegistry:
                     f_end = min(n_frames - 1, f_start + int(fps * 2.5))
                 holder = comp_hand_default if idx_f == 0 else "TABLETOP"
                 h_track = (lh_3d if holder == "LH" else rh_3d) if holder in ("LH", "RH") else []
+                obj_idx = len(records)
+                sec_obj_url = None
+                if (
+                    reconstruct_secondary_3d
+                    and holder in ("LH", "RH")
+                    and clip_id
+                    and models_dir
+                    and fo.get("best_bbox")
+                ):
+                    from src.pose_extraction.sam2_object_reconstructor import reconstruct_secondary_object_sam2
+                    sec_obj_path = os.path.join(models_dir, f"{clip_id}_obj{obj_idx}.obj")
+                    built = reconstruct_secondary_object_sam2(
+                        video_path=video_path,
+                        bbox_xyxy=fo["best_bbox"],
+                        best_frame_idx=int(fo.get("best_frame_idx", f_start)),
+                        dims_mm=list(spec.dims_mm),
+                        out_obj_path=sec_obj_path,
+                        object_name=f_label,
+                        object_3d_plugin=object_3d_plugin,
+                    )
+                    if built and os.path.isfile(built):
+                        sec_obj_url = f"/data/models/{clip_id}_obj{obj_idx}.obj"
+
                 records.append(
                     SceneObjectRecord(
-                        object_id=f"obj_{len(records)}",
+                        object_id=f"obj_{obj_idx}",
                         name=f_label,
                         role=s_role,
                         function=s_fn,
@@ -262,7 +289,7 @@ class DynamicSceneObjectRegistry:
                         min_grip_force_n=round(float(final_mass) * 0.00981 / max(spec.friction_coeff, 0.15) * 1.5, 2),
                         provider=f_prov,
                         confidence=round(float(f_conf), 3),
-                        obj_url=None,
+                        obj_url=sec_obj_url,
                         color_hex=palette[idx_f % len(palette)],
                         intervals=fo.get("intervals") or [{"t_in": round(f_start / max(fps, 1.0), 2), "t_out": round(f_end / max(fps, 1.0), 2), "frame_in": f_start, "frame_out": f_end}],
                         multi_angle_count=len(fo.get("multi_angle_crops") or [1]),

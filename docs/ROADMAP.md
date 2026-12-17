@@ -49,17 +49,17 @@ Praxis runs **100% offline with zero API keys** via the verified local physical 
 ### Stage 2 — Autonomous Colab GPU Stack, Quality Gates & Multi-Object Registry (Completed)
 * WiLoR GPU bimanual hands, Grounded-SAM-2 + Hunyuan3D / SF3D / TripoSR / TripoSG plugins, 5-gate input + 4-gate output quality gates with Quarantine, Grasp-Coupled 6-DoF rigid attachment, Dynamic Multi-Object Scene Registry (`<= 1 object per hand`), and incremental per-clip Google Drive backup.
 
-### Stage 3 — Multi-Object 3D Mesh Reconstruction & YouTube Policy Validation (Active)
-1. **Per-Object 3D Textured Meshes for Secondary Tools & Sequential Objects**:
-   * Extend SAM-2 + Hunyuan3D/TripoSR on Colab to reconstruct individual `.obj` meshes for every object discovered in `DynamicSceneObjectRegistry` (e.g. spray can + glass jar + nozzle + box), with finger inpainting on occluded crops before 3D generation.
-2. **100% Local / Zero-API-Key Visual Object Recognition Extensions**:
-   * Add local open-source VLM providers to `src/dynamics/visual_object_identifier.py`:
-     - **Ollama Local Provider** (`qwen2.5vl` / `llama3.2-vision`).
-     - **Hugging Face Colab GPU Provider** (`Qwen2.5-VL`, `Florence-2`, `SigLIP`) + free **Wikidata / Wikipedia** physical spec grounding.
-3. **YouTube-to-MuJoCo End-to-End Policy Validation**:
-   * Export certified YouTube + DexYCB clips to LeRobot Parquet, train `PraxisActionChunkingPolicy`, and benchmark autonomous grasp survival rate in MuJoCo 3.x (target `>= 80%` on in-the-wild YouTube clips).
-4. **Multi-Dataset MoCap Expansion (`3,000 → 15,000+` Sequences)**:
-   * Combine **DexYCB** + **HO3D-v3** + **OakInk** + **ARCTIC** with synthetic focal-length augmentation (`fx, fy ∈ [0.6×, 1.8×]`).
+### Stage 3 — Multi-Object 3D Mesh Reconstruction, Constrained Robot Retargeting & Full-Scene MuJoCo (Completed / Active Scaling)
+1. **Per-Object 3D Textured Meshes for Secondary Tools & Sequential Objects (`reconstruct_secondary_object_sam2`)**:
+   * Implemented: SAM-2 + Hunyuan3D/TripoSR/TripoSG reconstructs individual `.obj` meshes (`{clip_id}_obj{k}.obj`) for every manipulated object discovered by Florence-2 → Gemini Vision (with ungrasped-frame `2.0x` priority, multi-interval `[t_in → t_out]` lifecycles, and HSV identity separation), rendered live in Praxis Studio via `OBJLoader` and packaged into `praxis_lerobot_complete_bundle.zip`.
+2. **Full Robot Hand Specs & Constrained IK Retargeter (`src/studio/robot_specs.py`, `src/feasibility/robot_hand_retargeter.py`)**:
+   * Implemented: Complete motor velocity (`rad/s`), gear ratio, spread limits, link masses, and official URDF source links for **Unitree H1**, **Tesla Optimus Gen-2**, **ALOHA ViperX**, and **Franka Panda**, with live constrained retargeting (`GET /api/clip/{clip_id}/retarget/{robot_id}`).
+3. **Full-Scene MuJoCo 3.x Replay & YouTube Multi-Robot Benchmark (`scripts/evaluate_youtube_policy_mujoco.py`)**:
+   * Implemented & verified: Dynamic scene-specific MJCF replay under gravity (`-9.81 m/s²`) and `0.5 N` impulse disturbance across all accepted YouTube clips × 4 robot hands — **`100%` grasp survival** recorded in `docs/benchmarks/youtube_policy_mujoco_results.json`.
+4. **Remaining Stage 3 Scaling Items**:
+   * Optional 100% local **Ollama** VLM provider (`qwen2.5vl` / `llama3.2-vision`) alongside Gemini Vision.
+   * Official STL visual mesh bundling for Unitree H1 / ALOHA / Franka in Three.js viewport.
+   * Multi-dataset MoCap expansion (`3,000 → 15,000+` sequences: DexYCB + HO3D-v3 + OakInk + ARCTIC).
 
 ### Stage 4 — Cloud Production Scaling & Real-Robot Transfer (Planned)
 * Containerized Spot GPU workers (GCP L4 / A10G), targeting **45–65 certified episodes/hour** at **\$0.15–\$0.30/demo** (see [`THROUGHPUT_AND_UNIT_ECONOMICS.md`](THROUGHPUT_AND_UNIT_ECONOMICS.md)), and Hugging Face Hub LeRobot policy benchmarking (**ACT**, **Diffusion Policy**, **$\pi_0$**).

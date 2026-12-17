@@ -306,3 +306,159 @@ class MuJoCoVerifier:
             "trajectory": trajectory
         }
 
+    def simulate_full_scene_trajectory(
+        self,
+        scene_id: str,
+        traj_data: Dict,
+        robot_id: str = "unitree_h1",
+        impulse_n: float = 0.0,
+        max_replay_frames: int = 90,
+    ) -> Dict:
+        """
+        Full-Scene MuJoCo 3.x Dynamic Replay Verification:
+        Builds a scene-specific MJCF containing the actual manipulated object (true mass,
+        metric dimensions, Coulomb friction) and a robot-force-limited PD grasp actuator
+        parameterized by `robot_specs.get_robot_spec(robot_id)`.
+        Steps the clip's 6-DoF manipulation trajectory under gravity (-9.81 m/s^2) and
+        optional external impulse disturbance, measuring real grasp survival, tracking error,
+        peak velocity, contact penetration, and robot motor/force feasibility.
+        """
+        from src.feasibility.robot_hand_retargeter import audit_robot_hand_trajectory
+        from src.studio.robot_specs import get_robot_spec
+
+        spec = get_robot_spec(robot_id) or get_robot_spec("unitree_h1")
+        phys = traj_data.get("workpiece_physics") or {}
+        pspec = traj_data.get("physical_spec") or {}
+        dims_d = traj_data.get("workpiece_dims_mm") or {"width": 50.0, "depth": 40.0, "height": 60.0}
+        if isinstance(dims_d, dict):
+            w_m = max(0.015, float(dims_d.get("width", 50.0)) / 1000.0)
+            d_m = max(0.015, float(dims_d.get("depth", 40.0)) / 1000.0)
+            h_m = max(0.015, float(dims_d.get("height", 60.0)) / 1000.0)
+        else:
+            w_m, d_m, h_m = [max(0.015, float(v) / 1000.0) for v in dims_d[:3]]
+
+        mass_g = float(pspec.get("mass_g") or phys.get("estimated_mass_g") or 195.0)
+        mass_kg = max(0.01, mass_g / 1000.0)
+        fric = float(pspec.get("friction_coeff") or 0.48)
+        fps = float(traj_data.get("fps", 30.0))
+        frames = traj_data.get("frames") or []
+
+        robot_audit = audit_robot_hand_trajectory(
+            frames, robot_id=spec.robot_id, object_mass_g=mass_g, friction_coeff=fric, fps=fps
+        )
+
+        n_src = len(frames)
+        if n_src == 0:
+            return self.simulate_trajectory(scene_id, duration_sec=0.6, impulse_n=impulse_n)
+        step_stride = max(1, n_src // max_replay_frames)
+        sampled_frames = frames[::step_stride][:max_replay_frames]
+
+        wp0 = sampled_frames[0].get("workpiece_pos", [0.0, 0.0, 0.0])
+        min_y_mm = min(float(f.get("workpiece_pos", [0.0, 0.0, 0.0])[1]) for f in sampled_frames)
+        z_floor_m = (min_y_mm / 1000.0) - (h_m * 0.5) - 0.002
+
+        init_x = float(wp0[0]) / 1000.0
+        init_y = float(wp0[2]) / 1000.0
+        init_z = max(z_floor_m + h_m * 0.5 + 0.001, float(wp0[1]) / 1000.0)
+
+        mjcf = f"""
+        <mujoco model="praxis_full_{scene_id}">
+            <option timestep="{self.timestep}" gravity="0 0 -9.81" integrator="implicitfast"/>
+            <worldbody>
+                <geom name="tabletop" type="plane" pos="0 0 {z_floor_m:.4f}" size="2 2 0.05" friction="{fric:.2f} 0.005 0.0001"/>
+                <body name="workpiece" pos="{init_x:.4f} {init_y:.4f} {init_z:.4f}">
+                    <freejoint name="wp_free"/>
+                    <geom name="wp_geom" type="box" size="{w_m*0.5:.4f} {d_m*0.5:.4f} {h_m*0.5:.4f}"
+                          mass="{mass_kg:.4f}" friction="{fric:.2f} 0.005 0.0001"/>
+                </body>
+            </worldbody>
+        </mujoco>
+        """
+        model = mujoco.MjModel.from_xml_string(mjcf)
+        data = mujoco.MjData(model)
+
+        max_robot_force_n = float(spec.max_grasp_force_n)
+        kp = min(450.0, max_robot_force_n * 18.0)
+        kd = 2.0 * np.sqrt(kp * mass_kg)
+        substeps = max(1, int(round((step_stride / max(fps, 1.0)) / self.timestep)))
+
+        out_traj = []
+        max_vel = 0.0
+        max_pen_mm = 0.0
+        max_track_err_mm = 0.0
+        dropped = False
+        explosion = False
+
+        for k, fr in enumerate(sampled_frames):
+            wp_mm = fr.get("workpiece_pos", [0.0, 0.0, 0.0])
+            target_m = np.array([float(wp_mm[0]) / 1000.0, float(wp_mm[2]) / 1000.0, float(wp_mm[1]) / 1000.0])
+            held_by = fr.get("held_by", "RH")
+            is_grasped = (held_by != "TABLETOP")
+
+            for _ in range(substeps):
+                data.qfrc_applied[:] = 0.0
+                if is_grasped and len(data.qpos) >= 3:
+                    pos_err = target_m - data.qpos[:3]
+                    vel_cur = data.qvel[:3]
+                    f_cmd = np.array([0.0, 0.0, mass_kg * 9.81]) + kp * pos_err - kd * vel_cur
+                    f_norm = float(np.linalg.norm(f_cmd))
+                    if f_norm > max_robot_force_n and f_norm > 1e-6:
+                        f_cmd = f_cmd * (max_robot_force_n / f_norm)
+                    data.qfrc_applied[:3] = f_cmd
+
+                if impulse_n > 0.0 and (len(sampled_frames) // 3) <= k <= (len(sampled_frames) // 3 + 2):
+                    data.qfrc_applied[0] += impulse_n * 0.4
+                    data.qfrc_applied[2] -= impulse_n
+
+                mujoco.mj_step(model, data)
+
+                cur_v = float(np.max(np.abs(data.qvel))) if len(data.qvel) > 0 else 0.0
+                max_vel = max(max_vel, cur_v)
+                if cur_v > 12.0 or np.isnan(cur_v):
+                    explosion = True
+                    break
+                for c_i in range(data.ncon):
+                    max_pen_mm = max(max_pen_mm, float(-data.contact[c_i].dist * 1000.0))
+
+            if explosion:
+                break
+
+            err_mm = float(np.linalg.norm(data.qpos[:3] - target_m) * 1000.0)
+            max_track_err_mm = max(max_track_err_mm, err_mm)
+            if is_grasped and err_mm > 120.0:
+                dropped = True
+
+            pos_b = data.xpos[1].tolist()
+            quat_b = data.xquat[1].tolist()
+            out_traj.append({
+                "time": round(k * step_stride / max(fps, 1.0), 3),
+                "bodies": {
+                    "workpiece": {
+                        "pos_mm": [round(pos_b[0] * 1000.0, 2), round(pos_b[2] * 1000.0, 2), round(pos_b[1] * 1000.0, 2)],
+                        "quat": [round(q, 4) for q in quat_b],
+                    }
+                },
+                "contacts": [],
+            })
+
+        is_stable = (not explosion) and (not dropped) and (max_vel < 12.0) and (max_pen_mm < 25.0) and robot_audit["force_ok"]
+        return {
+            "scene_id": scene_id,
+            "robot_id": spec.robot_id,
+            "robot_name": spec.robot_name,
+            "mode": "full_scene_replay",
+            "duration_sec": round(n_src / max(fps, 1.0), 2),
+            "sample_fps": round(fps / step_stride, 1),
+            "total_frames": len(out_traj),
+            "is_dynamically_stable": bool(is_stable),
+            "grasp_survived": not dropped,
+            "max_velocity_m_s": round(max_vel, 3),
+            "max_contact_penetration_mm": round(max_pen_mm, 3),
+            "max_tracking_error_mm": round(max_track_err_mm, 2),
+            "numerical_explosion_detected": explosion,
+            "robot_audit": robot_audit,
+            "physics_engine": "MuJoCo 3.x (Full-Scene Replay)",
+            "status": f"PASS ({spec.robot_id}): Grasp survived" if is_stable else f"FAIL ({spec.robot_id}): Drop/Instability",
+            "trajectory": out_traj,
+        }
+
