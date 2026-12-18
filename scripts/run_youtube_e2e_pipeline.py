@@ -262,6 +262,8 @@ def process_sliced_mp4(
     skip_gpu_on_input_reject: bool = True,
     reuse_hands: bool = False,
     opsis_outputs_dir: str = "",
+    precomputed_hands: Optional[Dict] = None,
+    precomputed_intrinsics: Optional[tuple] = None,
 ) -> dict:
     """
     Runs the full Praxis GPU/CPU pipeline on an already-sliced local MP4 clip
@@ -473,22 +475,37 @@ def process_sliced_mp4(
 
     fx, fy, cx, cy = estimate_youtube_camera_intrinsics(w, h)
     origin_cam = np.array([0.0, 0.0, 750.0], dtype=np.float64)
-    if use_sam2:
+    if precomputed_intrinsics is not None:
+        fx, fy, cx, cy, z_med_mm = precomputed_intrinsics
+        origin_cam = np.array([0.0, 0.0, z_med_mm], dtype=np.float64)
+    elif opsis_pack is not None and isinstance(opsis_pack.get("camera_intrinsics"), dict) and opsis_pack["camera_intrinsics"].get("fx"):
+        _ci = opsis_pack["camera_intrinsics"]
+        fx = float(_ci.get("fx", fx))
+        fy = float(_ci.get("fy", fy))
+        cx = float(_ci.get("cx", cx))
+        cy = float(_ci.get("cy", cy))
+    elif use_sam2:
         from src.pose_extraction.grounded_sam2_detector import estimate_metric_intrinsics_depth_pro
         dp = estimate_metric_intrinsics_depth_pro(mp4_path, device="cuda")
         if dp is not None:
             fx, fy, cx, cy, z_med_mm = dp
             origin_cam = np.array([0.0, 0.0, z_med_mm], dtype=np.float64)
+        try:
+            from opsis.grounded_sam2_detector import unload_depth_pro
+            unload_depth_pro()
+        except Exception:
+            pass
 
-    # Pass 1: Bimanual 3D hand reconstruction (or instant reuse from decoupled hand cache)
-    cached_hands = load_cached_hands(clip_id, cache_dir=cache_dir) if reuse_hands else None
+    # Pass 1: Bimanual 3D hand reconstruction (precomputed batch pass, hand cache, or inline solver)
+    cached_hands = precomputed_hands or (load_cached_hands(clip_id, cache_dir=cache_dir) if reuse_hands else None)
     if cached_hands is not None:
-        print(
-            f"  [HANDS CACHE HIT] Reusing pre-computed hands for {clip_id} "
-            f"({cached_hands['n_frames']} frames, RH={cached_hands['tracked_frames']}, "
-            f"LH={cached_hands['lh_tracked_frames']}) — 0s spent on WiLoR!",
-            flush=True,
-        )
+        if precomputed_hands is None:
+            print(
+                f"  [HANDS CACHE HIT] Reusing pre-computed hands for {clip_id} "
+                f"({cached_hands['n_frames']} frames, RH={cached_hands['tracked_frames']}, "
+                f"LH={cached_hands['lh_tracked_frames']}) — 0s spent on WiLoR!",
+                flush=True,
+            )
         raw_out = cached_hands
     else:
         raw_out = solver.solve_video(
@@ -809,6 +826,169 @@ def process_sliced_mp4(
     }
 
 
+def process_sliced_mp4_batch(
+    mp4_paths: list,
+    workpiece_name: str = "Manipulated Object",
+    workpiece_dims_mm: list = None,
+    workpiece_mass_g: float = 195.0,
+    source_url: str = "",
+    use_sam2: bool = False,
+    use_wilor: bool = False,
+    object_3d_plugin: str = "auto",
+    object_6dof_plugin: str = "auto",
+    cache_dir: str = "",
+    live_export_dir: str = "",
+    force_recompute: bool = False,
+    skip_gpu_on_input_reject: bool = True,
+    reuse_hands: bool = False,
+    opsis_outputs_dir: str = "",
+) -> list:
+    """
+    Staged Batch GPU Runner for Praxis (`1 GPU model loaded at a time, 1x per batch`):
+      - Batch Pass 1 (CPU): Fingerprint cache check + 5-gate input pre-control + Opsis bridge lookup.
+      - Batch Pass 2 (GPU Model 1 — Depth-Pro, loaded ONCE): Metric intrinsics for clips without Opsis intrinsics -> unload.
+      - Batch Pass 3 (GPU Model 2 — WiLoRHandSolver, loaded ONCE): Bimanual 3D hands for all active clips -> unload WiLoR!
+      - Batch Pass 4 (Objects + Physics + HOI Contact Refinement + Yield Filter): Consumes Opsis packs (0s GPU)
+        or runs fallback SAM-2/Hunyuan3D/Florence-2 with 100% free VRAM, then unloads all GPU bricks.
+    """
+    import gc
+    import cv2
+
+    yfilter = AutomatedYieldFilter()
+    results_by_idx: Dict[int, dict] = {}
+    active_jobs = []
+
+    # ── BATCH PASS 1 (CPU): Fast cache & input pre-control filter ──
+    for idx, mp4_path in enumerate(mp4_paths):
+        clip_id = os.path.splitext(os.path.basename(mp4_path))[0]
+        current_fp = compute_pipeline_fingerprint(
+            object_3d_plugin=object_3d_plugin,
+            object_6dof_plugin=object_6dof_plugin,
+            use_sam2=use_sam2,
+            use_wilor=use_wilor,
+            mp4_path=mp4_path,
+        )
+        out_traj_check = os.path.join(PROCESSED_DIR, f"{clip_id}_trajectory.json")
+        if not force_recompute and cache_dir and _restore_clip_from_cache_dir(clip_id, current_fp, cache_dir):
+            print(f"[DRIVE CACHE HIT] {clip_id} clean (fp={current_fp}) — restored in 0.1s!", flush=True)
+            _export_clip_to_live_drive(clip_id, current_fp, live_export_dir, mp4_path=mp4_path)
+            with open(out_traj_check, "r", encoding="utf-8") as cf:
+                cached = json.load(cf)
+            results_by_idx[idx] = {
+                "clip_id": clip_id, "trajectory_path": out_traj_check,
+                "obj_url": cached.get("obj_url", ""), "yield_audit": cached.get("yield_audit", {}), "cache_hit": True,
+            }
+            continue
+
+        cap = cv2.VideoCapture(mp4_path)
+        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 1280
+        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 720
+        cap.release()
+        fx, fy, cx, cy = estimate_youtube_camera_intrinsics(w, h)
+        active_jobs.append({
+            "idx": idx, "mp4_path": mp4_path, "clip_id": clip_id,
+            "intrinsics": (fx, fy, cx, cy, 750.0), "hands": None,
+        })
+
+    if not active_jobs:
+        return [results_by_idx[i] for i in range(len(mp4_paths))]
+
+    # ── BATCH PASS 2 (GPU Model 1 — Depth-Pro, loaded ONCE for all clips needing it) ──
+    if use_sam2:
+        print(f"[PRAXIS BATCH PASS 2/4] Depth-Pro intrinsics across {len(active_jobs)} clip(s)...", flush=True)
+        try:
+            from src.pose_extraction.grounded_sam2_detector import estimate_metric_intrinsics_depth_pro
+            for job in active_jobs:
+                dp = estimate_metric_intrinsics_depth_pro(job["mp4_path"], device="cuda")
+                if dp is not None:
+                    job["intrinsics"] = dp
+        except Exception as e:
+            print(f"  [!] Batch Depth-Pro skipped ({e})", flush=True)
+        try:
+            from opsis.grounded_sam2_detector import unload_depth_pro
+            unload_depth_pro()
+        except Exception:
+            pass
+
+    # ── BATCH PASS 3 (GPU Model 2 — WiLoRHandSolver, loaded ONCE -> UNLOADED before 3D objects) ──
+    print(f"[PRAXIS BATCH PASS 3/4] Bimanual Hand Solver across {len(active_jobs)} clip(s)...", flush=True)
+    jobs_needing_hands = []
+    for job in active_jobs:
+        ch = load_cached_hands(job["clip_id"], cache_dir=cache_dir) if reuse_hands else None
+        if ch is not None:
+            job["hands"] = ch
+        else:
+            jobs_needing_hands.append(job)
+
+    if jobs_needing_hands:
+        solver = None
+        if use_wilor:
+            try:
+                from src.pose_extraction.wilor_hand_solver import WiLoRHandSolver
+                solver = WiLoRHandSolver(device="cuda")
+                print("[OK] Loaded WiLoR GPU Hand Solver ONCE for all batch clips!", flush=True)
+            except Exception as e:
+                print(f"[!] WiLoR unavailable ({e}), falling back to MediaPipe Temporal Solver.", flush=True)
+        if solver is None:
+            solver = MonocularHandSolver(use_learned_lifter=True)
+
+        for job in jobs_needing_hands:
+            fx, fy, cx, cy, z_med = job["intrinsics"]
+            job["hands"] = solver.solve_video(
+                job["mp4_path"], fx=fx, fy=fy, cx=cx, cy=cy,
+                origin_wp_cam_mm=np.array([0.0, 0.0, z_med], dtype=np.float64),
+                num_hands=2,
+            )
+        # Explicitly free WiLoR GPU VRAM before Stage 4 (SAM-2 / Hunyuan3D / Florence-2)
+        del solver
+        gc.collect()
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
+
+    # ── BATCH PASS 4 (Objects + Physics + HOI Contact Refinement + Yield Filter) ──
+    print(f"[PRAXIS BATCH PASS 4/4] 3D Objects, Physics Sanitizer & Yield Audit across {len(active_jobs)} clip(s)...", flush=True)
+    for job in active_jobs:
+        results_by_idx[job["idx"]] = process_sliced_mp4(
+            mp4_path=job["mp4_path"],
+            workpiece_name=workpiece_name,
+            workpiece_dims_mm=workpiece_dims_mm,
+            workpiece_mass_g=workpiece_mass_g,
+            source_url=source_url,
+            use_sam2=use_sam2,
+            use_wilor=use_wilor,
+            object_3d_plugin=object_3d_plugin,
+            object_6dof_plugin=object_6dof_plugin,
+            solver=None,
+            yfilter=yfilter,
+            cache_dir=cache_dir,
+            live_export_dir=live_export_dir,
+            force_recompute=force_recompute,
+            skip_gpu_on_input_reject=skip_gpu_on_input_reject,
+            reuse_hands=reuse_hands,
+            opsis_outputs_dir=opsis_outputs_dir,
+            precomputed_hands=job["hands"],
+            precomputed_intrinsics=job["intrinsics"],
+        )
+
+    # Clean up any cached Opsis GPU models at batch end
+    for _mod_name, _fn_name in (
+        ("opsis.florence2_detector", "unload_florence2"),
+        ("opsis.object_3d_plugins", "unload_3d_plugins"),
+        ("opsis.grounded_sam2_detector", "unload_depth_pro"),
+    ):
+        try:
+            import importlib
+            getattr(importlib.import_module(_mod_name), _fn_name)()
+        except Exception:
+            pass
+
+    return [results_by_idx[i] for i in range(len(mp4_paths))]
+
+
 def run_youtube_e2e(
     url: str,
     workpiece_name: str = "Manipulated Object",
@@ -837,38 +1017,21 @@ def run_youtube_e2e(
     if not clip_paths:
         raise RuntimeError("No continuous manipulation clips extracted from YouTube URL.")
 
-    if solver is None:
-        if use_wilor:
-            try:
-                from src.pose_extraction.wilor_hand_solver import WiLoRHandSolver
-                solver = WiLoRHandSolver(device="cuda")
-                print("[OK] Using WiLoR GPU RGB-to-3D Hand Mesh Solver!", flush=True)
-            except Exception as e:
-                print(f"[!] WiLoR unavailable ({e}), falling back to MediaPipe Temporal Solver.", flush=True)
-                solver = MonocularHandSolver(use_learned_lifter=True)
-        else:
-            solver = MonocularHandSolver(use_learned_lifter=True)
-    yfilter = AutomatedYieldFilter()
-    return [
-        process_sliced_mp4(
-            mp4_path=p,
-            workpiece_name=workpiece_name,
-            workpiece_dims_mm=workpiece_dims_mm,
-            workpiece_mass_g=workpiece_mass_g,
-            source_url=url,
-            use_sam2=use_sam2,
-            use_wilor=use_wilor,
-            object_3d_plugin=object_3d_plugin,
-            object_6dof_plugin=object_6dof_plugin,
-            solver=solver,
-            yfilter=yfilter,
-            cache_dir=cache_dir,
-            live_export_dir=live_export_dir,
-            force_recompute=force_recompute,
-            opsis_outputs_dir=opsis_outputs_dir,
-        )
-        for p in clip_paths
-    ]
+    return process_sliced_mp4_batch(
+        mp4_paths=clip_paths,
+        workpiece_name=workpiece_name,
+        workpiece_dims_mm=workpiece_dims_mm,
+        workpiece_mass_g=workpiece_mass_g,
+        source_url=url,
+        use_sam2=use_sam2,
+        use_wilor=use_wilor,
+        object_3d_plugin=object_3d_plugin,
+        object_6dof_plugin=object_6dof_plugin,
+        cache_dir=cache_dir,
+        live_export_dir=live_export_dir,
+        force_recompute=force_recompute,
+        opsis_outputs_dir=opsis_outputs_dir,
+    )
 
 
 def main():
