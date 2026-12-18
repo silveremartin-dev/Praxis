@@ -563,3 +563,83 @@ def apply_lifecycle_gated_sdf(
         "max_penetration_after_mm": 0.0,
         "projected_joints_total": projected_total,
     }
+
+
+def arbitrate_metric_object_dims(
+    track: Optional[ObjectTrack],
+    rh_3d: Optional[List],
+    lh_3d: Optional[List],
+    fx: float,
+    fy: float,
+    img_w: int,
+    img_h: int,
+    vlm_or_catalog_dims_mm: Sequence[float],
+    max_ratio_mismatch: float = 1.45,
+) -> Tuple[List[float], Dict]:
+    """
+    Hand-Ruler Metric Scale Arbitrator (Order-of-Magnitude Physical Guardrail).
+
+    Computes the object's observed metric width & height in mm directly from the
+    calibrated depth of the grasping hand(s) (`Z_hand` anchored to the 86 mm adult
+    palm ruler) and the object's 2D bounding box in pixels:
+        W_vis = w_px * (Z_hand / fx),  H_vis = h_px * (Z_hand / fy).
+
+    - If the VLM/catalog dimensions agree with the hand-ruler measurement within
+      `max_ratio_mismatch` (default 1.45x), the exact manufacturer/VLM spec is kept.
+    - If they disagree beyond `max_ratio_mismatch` (e.g. catalog says 91 mm knife
+      while the hands are clearly holding a 200 mm unboxing box), the hand-ruler
+      measurement overrides the scale while preserving the VLM thickness ratio.
+    """
+    prior = [float(vlm_or_catalog_dims_mm[0]), float(vlm_or_catalog_dims_mm[1]), float(vlm_or_catalog_dims_mm[2])]
+    if track is None or not track.observations:
+        return prior, {"source": "prior_no_track", "vis_dims_mm": None}
+
+    vis_ws: List[float] = []
+    vis_hs: List[float] = []
+    for obs in track.observations:
+        fi = obs.frame_idx
+        zs = []
+        for seq in (rh_3d, lh_3d):
+            if seq and fi < len(seq) and seq[fi] and len(seq[fi]) >= 10:
+                palm = seq[fi][9]
+                if abs(palm[2]) > 50.0:
+                    zs.append(abs(float(palm[2])))
+        if not zs:
+            continue
+        z_hand = float(np.median(zs))
+        w_px = max(1.0, (obs.bbox_norm[2] - obs.bbox_norm[0]) * float(img_w))
+        h_px = max(1.0, (obs.bbox_norm[3] - obs.bbox_norm[1]) * float(img_h))
+        w_mm = w_px * (z_hand / max(fx, 1.0))
+        h_mm = h_px * (z_hand / max(fy, 1.0))
+        if 15.0 <= w_mm <= 450.0 and 15.0 <= h_mm <= 450.0:
+            vis_ws.append(w_mm)
+            vis_hs.append(h_mm)
+
+    if not vis_ws:
+        return prior, {"source": "prior_no_hand_depth", "vis_dims_mm": None}
+
+    vis_w = float(np.median(vis_ws))
+    vis_h = float(np.median(vis_hs))
+    vis_major = max(vis_w, vis_h)
+    prior_major = max(prior[0], prior[2], 1.0)
+    ratio = max(vis_major / prior_major, prior_major / max(vis_major, 1.0))
+
+    if ratio <= max_ratio_mismatch:
+        return prior, {
+            "source": "prior_verified_by_hand_ruler",
+            "vis_dims_mm": [round(vis_w, 1), round(vis_h, 1)],
+            "scale_ratio": round(ratio, 2),
+        }
+
+    # Discrepancy > max_ratio_mismatch -> hand-ruler overrides order of magnitude!
+    # Keep thickness aspect ratio from prior for the unobserved depth axis.
+    depth_ratio = float(np.clip(prior[1] / prior_major, 0.15, 0.85))
+    out_w = round(float(np.clip(vis_w, 20.0, 380.0)), 1)
+    out_h = round(float(np.clip(vis_h, 20.0, 380.0)), 1)
+    out_d = round(float(np.clip(vis_major * depth_ratio, 15.0, 260.0)), 1)
+    return [out_w, out_d, out_h], {
+        "source": "hand_ruler_override",
+        "prior_dims_mm": [round(x, 1) for x in prior],
+        "vis_dims_mm": [out_w, out_h],
+        "scale_ratio": round(ratio, 2),
+    }

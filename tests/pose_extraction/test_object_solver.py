@@ -7,7 +7,9 @@ import numpy as np
 
 from src.pose_extraction.object_solver import (
     ObjectObservation,
+    ObjectTrack,
     apply_lifecycle_gated_sdf,
+    arbitrate_metric_object_dims,
     bake_multiview_texture_onto_obj,
     harvest_multiview_crops,
 )
@@ -130,3 +132,45 @@ def test_load_cached_hands_from_cache_dir(tmp_path):
     assert loaded["tracked_frames"] == 2
     assert loaded["lh_tracked_frames"] == 0
     assert loaded["mano_faces"] == [[0, 1, 2]]
+
+
+def test_arbitrate_metric_object_dims_hand_ruler_override():
+    # Object spans 320 px on a 1280px image with fx=960 at hand depth Z=600mm -> true width = 200mm
+    obs = [
+        ObjectObservation(
+            frame_idx=i,
+            time_sec=float(i) / 30.0,
+            bbox_norm=(0.375, 0.35, 0.625, 0.55),  # 320px wide, 144px tall on 1280x720
+            area_norm=0.05,
+            aspect_ratio=2.22,
+            sharpness=200.0,
+            hand_overlap=0.1,
+            near_hand="BIMANUAL",
+            score=1.0,
+        )
+        for i in range(4)
+    ]
+    tr = ObjectTrack(
+        track_id="obj_0",
+        label="box",
+        is_manipulated=True,
+        held_by="BIMANUAL",
+        frame_appear=0,
+        frame_disappear=3,
+        t_appear_sec=0.0,
+        t_disappear_sec=0.1,
+        motion_energy=0.05,
+        observations=obs,
+    )
+    rh_3d = [[[0.0, 0.0, 600.0] for _ in range(21)] for _ in range(4)]
+
+    # Case 1: Wrong catalog prior (91x26x18mm knife) vs 200mm visual box -> hand ruler overrides!
+    dims_over, info_over = arbitrate_metric_object_dims(tr, rh_3d, None, fx=960.0, fy=960.0, img_w=1280, img_h=720, vlm_or_catalog_dims_mm=[91.0, 26.0, 18.0])
+    assert info_over["source"] == "hand_ruler_override"
+    assert 190.0 <= dims_over[0] <= 210.0
+
+    # Case 2: Accurate prior (200x80x95mm box) agrees within 1.45x -> keep exact prior!
+    dims_keep, info_keep = arbitrate_metric_object_dims(tr, rh_3d, None, fx=960.0, fy=960.0, img_w=1280, img_h=720, vlm_or_catalog_dims_mm=[200.0, 80.0, 95.0])
+    assert info_keep["source"] == "prior_verified_by_hand_ruler"
+    assert dims_keep == [200.0, 80.0, 95.0]
+

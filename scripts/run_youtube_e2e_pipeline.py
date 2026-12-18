@@ -468,6 +468,7 @@ def process_sliced_mp4(
     # Pass 2A: Dedicated 3D Object Solver — Full-clip multi-object discovery & multi-angle unoccluded crop harvest
     from src.pose_extraction.object_solver import (
         apply_lifecycle_gated_sdf,
+        arbitrate_metric_object_dims,
         bake_multiview_texture_onto_obj,
         discover_scene_object_tracks,
     )
@@ -488,6 +489,24 @@ def process_sliced_mp4(
             ),
             flush=True,
         )
+        # Hand-Ruler Metric Scale Arbitrator: prevent gross scale errors (e.g. 91mm knife vs 200mm box)
+        primary_tr_scale = next((tr for tr in object_tracks if tr.is_manipulated), None)
+        if primary_tr_scale is not None and workpiece_dims_mm is None:
+            arb_dims, arb_info = arbitrate_metric_object_dims(
+                track=primary_tr_scale,
+                rh_3d=raw_out.get("rh_joints_3d"),
+                lh_3d=raw_out.get("lh_joints_3d"),
+                fx=fx, fy=fy, img_w=w, img_h=h,
+                vlm_or_catalog_dims_mm=dims,
+            )
+            if arb_info.get("source") == "hand_ruler_override":
+                print(
+                    f"  [HAND-RULER SCALE] Overriding prior dims {dims} -> {arb_dims} mm "
+                    f"(ratio={arb_info.get('scale_ratio')}x)",
+                    flush=True,
+                )
+                dims = arb_dims
+                half_extents = [d * 0.5 for d in dims]
     except Exception as _oe:
         print(f"  [!] Dedicated object track discovery skipped ({_oe})", flush=True)
 

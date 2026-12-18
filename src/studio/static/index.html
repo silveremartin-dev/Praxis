@@ -488,7 +488,7 @@
         <div style="display:flex; flex:1;">
           <button id="tabLeftVideoBtn" class="tab-btn active">Video &amp; Metrics</button>
           <button id="tabLeftInfoBtn" class="tab-btn">Scene Info</button>
-          <button id="tabLeftObjectsBtn" class="tab-btn" title="3D Tracked Manipulated & Scene Objects with Live 3D Previews">Object Info</button>
+          <button id="tabLeftObjectsBtn" class="tab-btn" title="3D Tracked Manipulated & Scene Objects with Interactive 3D Previews">Object Infos</button>
         </div>
         <span id="datasetBadge" style="display:none;"></span>
         <span id="videoCodecBadge" style="display:none;"></span>
@@ -697,8 +697,6 @@
             <input type="checkbox" id="chk3dMano" checked style="cursor:pointer; accent-color:#f59e0b;">
             <span>MANO Mesh</span>
           </label>
-          <span style="width:1px; height:16px; background:#334155; margin:0 2px;"></span>
-          <select id="meshVariantSelect" style="display:none; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:600; cursor:pointer;" title="Switch 3D object mesh plugin"></select>
         </div>
       </div>
     </section>
@@ -2218,6 +2216,45 @@
       }
     }
 
+    function create3DObjectLabelSprite(text, accentHex = '#38bdf8') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      const label = String(text || 'Object').slice(0, 34);
+      ctx.font = 'bold 28px monospace';
+      const tw = Math.min(460, Math.max(120, ctx.measureText(label).width + 36));
+      const x0 = (canvas.width - tw) * 0.5;
+      const y0 = 16, h0 = 56, r = 12;
+      ctx.fillStyle = 'rgba(7, 11, 20, 0.86)';
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(x0 + r, y0);
+      ctx.lineTo(x0 + tw - r, y0);
+      ctx.quadraticCurveTo(x0 + tw, y0, x0 + tw, y0 + r);
+      ctx.lineTo(x0 + tw, y0 + h0 - r);
+      ctx.quadraticCurveTo(x0 + tw, y0 + h0, x0 + tw - r, y0 + h0);
+      ctx.lineTo(x0 + r, y0 + h0);
+      ctx.quadraticCurveTo(x0, y0 + h0, x0, y0 + h0 - r);
+      ctx.lineTo(x0, y0 + r);
+      ctx.quadraticCurveTo(x0, y0, x0 + r, y0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, canvas.width * 0.5, y0 + h0 * 0.5 + 1);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(115, 22, 1);
+      sprite.renderOrder = 950;
+      return sprite;
+    }
+
     function rebuildSecondarySceneObjects(sceneObjs) {
       secondarySceneObjects.forEach(entry => {
         if (entry.mesh && sceneGroup) sceneGroup.remove(entry.mesh);
@@ -2232,6 +2269,10 @@
         const col = o.color_hex ? parseInt(o.color_hex.replace('#', ''), 16) : 0xa78bfa;
         const holderGroup = new THREE.Group();
         holderGroup.visible = false;
+        const secLabelText = o.name || o.object_id || `Object ${idx}`;
+        const secTag = create3DObjectLabelSprite(secLabelText, o.color_hex || '#a78bfa');
+        secTag.position.set(0, Math.max(28, (dims[2] || 40) * 0.65 + 16), 0);
+        holderGroup.add(secTag);
         sceneGroup.add(holderGroup);
 
         if (o.obj_url && typeof THREE.OBJLoader === 'function') {
@@ -2665,36 +2706,9 @@
       showSolver3D = defaultShowSolver;
 
       renderPhases(currentClip.phases || []);
-      // Populate live 3D Mesh Plugin Switcher (Hunyuan3D / TRELLIS / TripoSG / CAD)
-      const meshVarSel = document.getElementById('meshVariantSelect');
-      if (meshVarSel) {
-        const vars = currentClip.obj_variants || [];
-        if (vars.length > 0) {
-          meshVarSel.innerHTML = '';
-          vars.forEach(v => {
-            const o = document.createElement('option');
-            o.value = v.url;
-            o.textContent = '3D: ' + v.label;
-            meshVarSel.appendChild(o);
-          });
-          const matchedVar = vars.find(v => v.url === currentClip.obj_url);
-          meshVarSel.value = matchedVar ? matchedVar.url : vars[0].url;
-          currentClip.obj_url = meshVarSel.value;
-          meshVarSel.style.display = 'inline-block';
-          if (!meshVarSel.dataset.bound) {
-            meshVarSel.dataset.bound = '1';
-            meshVarSel.addEventListener('change', () => {
-              if (currentClip) {
-                currentClip.obj_url = meshVarSel.value;
-                load3DSceneCached(currentClip.id, currentClip.obj_url);
-                const dur = videoPlayer.duration || (currentClip ? currentClip.duration_sec : 10.0);
-                updateProgress((currentPlayTime || videoPlayer.currentTime || 0) / dur);
-              }
-            });
-          }
-        } else {
-          meshVarSel.style.display = 'none';
-        }
+      // Always use the primary active mesh (Hunyuan3D multi-view baked, with SF3D fallback)
+      if (currentClip.obj_variants && currentClip.obj_variants.length > 0) {
+        currentClip.obj_url = currentClip.obj_variants[0].url;
       }
 
       load3DSceneCached(currentClip.id, currentClip.obj_url);
@@ -2741,6 +2755,12 @@
 
       dynamicWorkpieceGroup = new THREE.Group();
       dynamicToolGroup = new THREE.Group();
+      // Floating 3D label above the primary workpiece so every object in the scene is identifiable at a glance
+      const wpLabelTxt = (currentTrajectory && currentTrajectory.workpiece_name) || (currentClip && currentClip.workpiece) || 'Workpiece';
+      const wpDimsH = (currentTrajectory && currentTrajectory.workpiece_dims_mm && currentTrajectory.workpiece_dims_mm.height) ? currentTrajectory.workpiece_dims_mm.height : 50;
+      const wpLabelSprite = create3DObjectLabelSprite(wpLabelTxt, '#38bdf8');
+      wpLabelSprite.position.set(0, Math.max(32, wpDimsH * 0.65 + 18), 0);
+      dynamicWorkpieceGroup.add(wpLabelSprite);
       sceneGroup.add(dynamicWorkpieceGroup);
       sceneGroup.add(dynamicToolGroup);
 
