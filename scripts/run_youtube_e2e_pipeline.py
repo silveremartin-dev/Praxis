@@ -393,20 +393,26 @@ def process_sliced_mp4(
         print(f"  [!] Visual object ID fallback ({e})", flush=True)
 
     spec_resolver = PhysicalSpecResolver(allow_web_lookup=True)
+    _vm = (visual_id_result or {}).get("visual_match") or {}
+    _vlm_dims = _vm.get("estimated_dims_mm")
+    _vlm_mass = _vm.get("estimated_mass_g")
     resolved_query = (
-        visual_id_result["visual_match"]["identified_name"]
-        if (visual_id_result and visual_id_result.get("visual_match", {}).get("provider") != "catalog_fallback")
+        _vm["identified_name"]
+        if (_vm.get("identified_name") and _vm.get("provider") != "catalog_fallback")
         else (workpiece_name if workpiece_name != "Manipulated Object" else clip_id)
     )
     resolved_spec = spec_resolver.resolve(
         resolved_query,
-        visual_dims_mm=workpiece_dims_mm,
+        visual_dims_mm=workpiece_dims_mm or _vlm_dims,
     )
     if workpiece_name == "Manipulated Object":
         workpiece_name = resolved_spec.name
     dims = workpiece_dims_mm or list(resolved_spec.dims_mm)
-    if workpiece_mass_g == 195.0 and resolved_spec.mass_g != 195.0:
-        workpiece_mass_g = resolved_spec.mass_g
+    if workpiece_mass_g == 195.0:
+        if _vlm_mass and ("vlm_dims" in resolved_spec.source or resolved_spec.source == "volumetric_density_estimate"):
+            workpiece_mass_g = float(_vlm_mass)
+        elif resolved_spec.mass_g != 195.0:
+            workpiece_mass_g = resolved_spec.mass_g
     half_extents = [d * 0.5 for d in dims]
     if solver is None:
         if use_wilor:

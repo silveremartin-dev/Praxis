@@ -4060,10 +4060,13 @@
         if (fRelEl) fRelEl.textContent = (f0.root_rel_mpjpe_mm !== null && f0.root_rel_mpjpe_mm !== undefined) ? `${f0.root_rel_mpjpe_mm.toFixed(1)} mm` : '—';
         if (fAbsEl) fAbsEl.textContent = (f0.mpjpe_3d_mm !== null && f0.mpjpe_3d_mm !== undefined) ? `${f0.mpjpe_3d_mm.toFixed(1)} mm` : '—';
 
-        // 2. Animate 6-DoF Workpiece Pose (Position & Euler Attitude + Sub-part animations)
-        const wpPos0 = f0.workpiece_pos || f0.lock_pos;
-        const wpPos1 = f1.workpiece_pos || f1.lock_pos;
+        // 2. Animate 6-DoF Workpiece Pose (Position & Euler Attitude + Lifecycle visibility + Sub-part animations)
+        const wpPos0 = f0.workpiece_pos || f1.workpiece_pos || f0.lock_pos;
+        const wpPos1 = f1.workpiece_pos || f0.workpiece_pos || f1.lock_pos;
         if (dynamicWorkpieceGroup && wpPos0 && wpPos1) {
+          const obj0Rec = (currentTrajectory && Array.isArray(currentTrajectory.scene_objects) && currentTrajectory.scene_objects[0]) ? currentTrajectory.scene_objects[0] : null;
+          const obj0Active = !obj0Rec || (idx0 >= (obj0Rec.frame_appear ?? 0) && idx0 <= (obj0Rec.frame_disappear ?? 1e9));
+          dynamicWorkpieceGroup.visible = showWorkpiece3D && obj0Active;
           const wx = wpPos0[0] + (wpPos1[0] - wpPos0[0]) * alpha;
           const wy = wpPos0[1] + (wpPos1[1] - wpPos0[1]) * alpha;
           const wz = wpPos0[2] + (wpPos1[2] - wpPos0[2]) * alpha;

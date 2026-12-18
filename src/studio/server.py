@@ -331,21 +331,20 @@ def load_active_clips(include_rejected: bool = False) -> List[Dict]:
                     src_url = f"https://www.youtube.com/watch?v={yt_vid_id}"
 
             # Discover all available 3D mesh plugin variants for live comparison in Praxis Studio
+            # Put multi-view baked Active Mesh first so Studio defaults to the metric multi-view textured OBJ
             obj_variants = []
             if is_yt:
                 named_defs = [
+                    ("multiview", "Active: Multi-View Baked", f"{clip_id}_workpiece.obj"),
+                    ("hunyuan3d", "L2: Hunyuan3D (Raw)", f"{clip_id}_workpiece_hunyuan3d.obj"),
+                    ("triposg", "L2: TripoSG (Raw)", f"{clip_id}_workpiece_triposg.obj"),
+                    ("sf3d", "L2: SF3D / TripoSR (Raw)", f"{clip_id}_workpiece_sf3d.obj"),
                     ("cad", "L1: CAD Catalog", f"{clip_id}_workpiece_cad.obj"),
-                    ("hunyuan3d", "L2: Hunyuan3D", f"{clip_id}_workpiece_hunyuan3d.obj"),
-                    ("triposg", "L2: TripoSG", f"{clip_id}_workpiece_triposg.obj"),
-                    ("sf3d", "L2: SF3D / TripoSR", f"{clip_id}_workpiece_sf3d.obj"),
-                    ("trellis", "L2: TRELLIS", f"{clip_id}_workpiece_trellis.obj"),
+                    ("trellis", "L2: TRELLIS (Raw)", f"{clip_id}_workpiece_trellis.obj"),
                 ]
                 for vid, vlabel, vfname in named_defs:
                     if os.path.isfile(os.path.join(DATA_MODELS_DIR, vfname)):
                         obj_variants.append({"id": vid, "label": vlabel, "url": f"/data/models/{vfname}"})
-                # Only fall back to generic Active Mesh when no named plugin variant exists
-                if not obj_variants and os.path.isfile(os.path.join(DATA_MODELS_DIR, f"{clip_id}_workpiece.obj")):
-                    obj_variants.append({"id": "default", "label": "Active Mesh", "url": f"/data/models/{clip_id}_workpiece.obj"})
 
             visual_obj_id = meta.get("visual_object_id") or (tdata.get("visual_object_id") if isinstance(tdata, dict) else None)
             phys_spec = meta.get("physical_spec") or (tdata.get("physical_spec") if isinstance(tdata, dict) else None)

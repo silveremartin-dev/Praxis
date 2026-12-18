@@ -268,6 +268,8 @@ class PhysicalSpecResolver:
         computes a physically consistent volumetric mass estimate for unseen objects.
         """
         q = (object_query or "").lower().strip()
+        _container_words = ("box", "carton", "package", "packaging", "case", "pouch", "bag", "tray", "sleeve")
+        q_is_container = any(cw in q for cw in _container_words)
 
         # Generic manifest lookup: resolve any video listed in `data/youtube_curated_sources.json`
         try:
@@ -281,6 +283,10 @@ class PhysicalSpecResolver:
                     vid_url = item.get("url", "")
                     vid_id = vid_url.split("v=")[-1].split("&")[0].lower() if "v=" in vid_url else ""
                     wp_name = (item.get("workpiece") or "").lower()
+                    wp_is_container = any(cw in wp_name for cw in _container_words)
+                    # Never crush an identified packaging/gift box into the smaller inner product (e.g. unboxing)
+                    if q_is_container and not wp_is_container and not (vid_id and vid_id in q):
+                        continue
                     if (vid_id and vid_id in q) or (wp_name and wp_name in q):
                         dims_m = item.get("dims_mm", [65.0, 55.0, 95.0])
                         return PhysicalObjectSpec(
@@ -297,7 +303,22 @@ class PhysicalSpecResolver:
             pass
 
         for keywords, spec in VERIFIED_CATALOG:
+            spec_is_container = any(cw in spec.name.lower() for cw in _container_words)
+            if q_is_container and not spec_is_container:
+                continue
             if any(kw in q for kw in keywords):
+                if q_is_container and visual_dims_mm and len(visual_dims_mm) == 3:
+                    w, d, h = [round(float(max(15.0, min(400.0, v))), 1) for v in visual_dims_mm]
+                    return PhysicalObjectSpec(
+                        name=object_query.strip() or spec.name,
+                        dims_mm=(w, d, h),
+                        mass_g=spec.mass_g,
+                        material=spec.material,
+                        density_g_cm3=spec.density_g_cm3,
+                        fill_factor=spec.fill_factor,
+                        friction_coeff=spec.friction_coeff,
+                        source=f"{spec.source}+vlm_dims",
+                    )
                 return spec
 
         # Live web grounding for unseen named objects (dimensions + mass)

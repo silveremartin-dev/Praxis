@@ -43,9 +43,36 @@ FUNCTION_PRIORS: List[Tuple[List[str], str, str]] = [
 ]
 
 
+def _semantic_object_family(label: str) -> str:
+    """Normalizes verbose VLM descriptions into a coarse semantic family for deduplication."""
+    q = (label or "").lower().strip()
+    if any(w in q for w in ("box", "carton", "package", "packaging", "presentation box", "gift box")):
+        return "box_container"
+    if any(w in q for w in ("padlock", "loto", "shackle")):
+        return "padlock"
+    if any(w in q for w in ("cylinder", "lock core", "plug", "housing", "bible")):
+        return "lock_cylinder"
+    if any(w in q for w in ("swiss army", "pocket knife", "alox", "folding knife", "blade")):
+        return "pocket_knife"
+    if any(w in q for w in ("spray", "wd-40", "wd40", "aerosol", "can")):
+        return "spray_can"
+    if any(w in q for w in ("key", "pick", "tension", "wrench")):
+        return "key_or_pick"
+    if any(w in q for w in ("cube", "rubik", "speedcube")):
+        return "speedcube"
+    if any(w in q for w in ("controller", "dualsense", "gamepad")):
+        return "controller"
+    # Fallback: first two significant words
+    tokens = [t for t in q.replace("-", " ").split() if len(t) > 2]
+    return "_".join(tokens[:2]) if tokens else q
+
+
 def infer_role_and_function(object_name: str, default_role: str = "workpiece") -> Tuple[str, str]:
     """Infers semantic role and robotic functional affordance from an object's name."""
     q = (object_name or "").lower()
+    # Check container/box BEFORE inner-product keywords (e.g. "Victorinox Knife Gift Box" -> container)
+    if any(kw in q for kw in ("box", "carton", "package", "packaging", "pouch", "bag")):
+        return "container", "packaging_or_unboxing"
     for keywords, role, fn in FUNCTION_PRIORS:
         if any(kw in q for kw in keywords):
             return role, fn
@@ -204,22 +231,27 @@ class DynamicSceneObjectRegistry:
         ]
 
         # Stage A: Florence-2 zero-shot periodic multi-object discovery -> Gemini Vision grounding
-        # Discovers ALL objects across the clip (including objects appearing mid-clip or late-clip)
+        # Scans the ENTIRE clip (frame 0 through n_frames-1) so mid/late-clip entrants
+        # (e.g. knife emerging at frame 500 in unboxing, lock cylinder at frame 900) are captured.
         florence_objs = []
         if video_path and os.path.isfile(video_path):
             try:
                 from src.dynamics.florence2_detector import Florence2ObjectDetector
+                scan_interval = max(1.2, min(2.5, dur_sec / 20.0)) if dur_sec > 0 else 2.0
                 florence_objs = Florence2ObjectDetector().scan_video_objects(
-                    video_path, interval_sec=2.5, max_frames=12
+                    video_path, interval_sec=scan_interval, max_frames=24
                 )
             except Exception:
                 florence_objs = []
 
         if florence_objs:
             palette = ["#a78bfa", "#f59e0b", "#34d399", "#f472b6", "#fb7185", "#60a5fa"]
-            seen_low = {primary_name.lower()}
+            primary_family = _semantic_object_family(primary_name)
+            seen_families: Dict[str, SceneObjectRecord] = {primary_family: records[0]}
             comp_hand_default = "LH" if p_holder == "RH" else ("RH" if p_holder == "LH" else "LH")
-            for idx_f, fo in enumerate(florence_objs[:6]):
+            reconstructed_secondary_count = 0
+
+            for idx_f, fo in enumerate(florence_objs[:10]):
                 f_label = fo["label"]
                 f_prov = "florence2_od"
                 f_conf = 0.72
@@ -237,17 +269,40 @@ class DynamicSceneObjectRegistry:
                     est_mass = live_m.estimated_mass_g
                     est_dims = list(live_m.estimated_dims_mm) if live_m.estimated_dims_mm else None
 
-                if f_label.lower() in seen_low:
-                    continue
-                seen_low.add(f_label.lower())
-                spec = self.resolver.resolve(f_label, visual_dims_mm=est_dims)
-                final_mass = est_mass if (est_mass is not None and spec.source == "volumetric_density_estimate") else spec.mass_g
-                s_role, s_fn = infer_role_and_function(f_label, default_role="tool")
                 f_start = int(fo["frame_appear"])
                 f_end = int(fo["frame_disappear"])
                 if f_end <= f_start:
                     f_end = min(n_frames - 1, f_start + int(fps * 2.5))
-                holder = comp_hand_default if idx_f == 0 else "TABLETOP"
+
+                # Semantic deduplication: merge overlapping observations of the same object family
+                # (e.g. 5 variations of "Victorinox Box" or 3 padlock guesses for 1 padlock)
+                fam = _semantic_object_family(f_label)
+                if fam in seen_families:
+                    existing = seen_families[fam]
+                    # Only merge if it's the primary object or temporally overlapping with existing track
+                    if existing.object_id == "obj_0" or (
+                        f_start <= existing.frame_disappear + int(fps * 3.0)
+                        and f_end >= existing.frame_appear - int(fps * 3.0)
+                    ):
+                        existing.frame_appear = min(existing.frame_appear, f_start)
+                        existing.frame_disappear = max(existing.frame_disappear, f_end)
+                        existing.t_appear_sec = round(existing.frame_appear / max(fps, 1.0), 2)
+                        existing.t_disappear_sec = round(existing.frame_disappear / max(fps, 1.0), 2)
+                        existing.multi_angle_count += len(fo.get("multi_angle_crops") or [1])
+                        continue
+
+                spec = self.resolver.resolve(f_label, visual_dims_mm=est_dims)
+                final_dims = est_dims if (est_dims and len(est_dims) == 3 and "vlm_dims" in spec.source or spec.source == "volumetric_density_estimate") else list(spec.dims_mm)
+                final_mass = est_mass if (est_mass is not None and (spec.source == "volumetric_density_estimate" or "vlm_dims" in spec.source)) else spec.mass_g
+                s_role, s_fn = infer_role_and_function(f_label, default_role="tool")
+
+                # Assign hand holder for up to 3 distinct manipulated objects (complementary hand or late-clip handoff)
+                is_late_entrant = f_start >= int(n_frames * 0.35)
+                if reconstructed_secondary_count < 3 and (reconstructed_secondary_count == 0 or is_late_entrant):
+                    holder = p_holder if (is_late_entrant and p_holder in ("RH", "LH")) else comp_hand_default
+                else:
+                    holder = "TABLETOP"
+
                 h_track = (lh_3d if holder == "LH" else rh_3d) if holder in ("LH", "RH") else []
                 obj_idx = len(records)
                 sec_obj_url = None
@@ -264,41 +319,42 @@ class DynamicSceneObjectRegistry:
                         video_path=video_path,
                         bbox_xyxy=fo["best_bbox"],
                         best_frame_idx=int(fo.get("best_frame_idx", f_start)),
-                        dims_mm=list(spec.dims_mm),
+                        dims_mm=list(final_dims),
                         out_obj_path=sec_obj_path,
                         object_name=f_label,
                         object_3d_plugin=object_3d_plugin,
                     )
                     if built and os.path.isfile(built):
                         sec_obj_url = f"/data/models/{clip_id}_obj{obj_idx}.obj"
+                        reconstructed_secondary_count += 1
 
-                records.append(
-                    SceneObjectRecord(
-                        object_id=f"obj_{obj_idx}",
-                        name=f_label,
-                        role=s_role,
-                        function=s_fn,
-                        held_by=holder,
-                        t_appear_sec=round(f_start / max(fps, 1.0), 2),
-                        t_disappear_sec=round(f_end / max(fps, 1.0), 2),
-                        frame_appear=f_start,
-                        frame_disappear=f_end,
-                        mass_g=round(float(final_mass), 1),
-                        dims_mm=[round(float(v), 1) for v in spec.dims_mm],
-                        material=spec.material,
-                        min_grip_force_n=round(float(final_mass) * 0.00981 / max(spec.friction_coeff, 0.15) * 1.5, 2),
-                        provider=f_prov,
-                        confidence=round(float(f_conf), 3),
-                        obj_url=sec_obj_url,
-                        color_hex=palette[idx_f % len(palette)],
-                        intervals=fo.get("intervals") or [{"t_in": round(f_start / max(fps, 1.0), 2), "t_out": round(f_end / max(fps, 1.0), 2), "frame_in": f_start, "frame_out": f_end}],
-                        multi_angle_count=len(fo.get("multi_angle_crops") or [1]),
-                        trajectory_6dof=(
-                            self._build_hand_coupled_trajectory(h_track, f_start, f_end, list(spec.dims_mm))
-                            if h_track else []
-                        ),
-                    )
+                rec = SceneObjectRecord(
+                    object_id=f"obj_{obj_idx}",
+                    name=f_label,
+                    role=s_role,
+                    function=s_fn,
+                    held_by=holder,
+                    t_appear_sec=round(f_start / max(fps, 1.0), 2),
+                    t_disappear_sec=round(f_end / max(fps, 1.0), 2),
+                    frame_appear=f_start,
+                    frame_disappear=f_end,
+                    mass_g=round(float(final_mass), 1),
+                    dims_mm=[round(float(v), 1) for v in final_dims],
+                    material=spec.material,
+                    min_grip_force_n=round(float(final_mass) * 0.00981 / max(spec.friction_coeff, 0.15) * 1.5, 2),
+                    provider=f_prov,
+                    confidence=round(float(f_conf), 3),
+                    obj_url=sec_obj_url,
+                    color_hex=palette[idx_f % len(palette)],
+                    intervals=fo.get("intervals") or [{"t_in": round(f_start / max(fps, 1.0), 2), "t_out": round(f_end / max(fps, 1.0), 2), "frame_in": f_start, "frame_out": f_end}],
+                    multi_angle_count=len(fo.get("multi_angle_crops") or [1]),
+                    trajectory_6dof=(
+                        self._build_hand_coupled_trajectory(h_track, f_start, f_end, list(final_dims))
+                        if h_track else []
+                    ),
                 )
+                records.append(rec)
+                seen_families[fam] = rec
             return records
 
         # Stage B (CPU / offline fallback): Periodic contact-snapshot scan to detect secondary objects
