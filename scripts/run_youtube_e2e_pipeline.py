@@ -261,6 +261,7 @@ def process_sliced_mp4(
     force_recompute: bool = False,
     skip_gpu_on_input_reject: bool = True,
     reuse_hands: bool = False,
+    opsis_outputs_dir: str = "",
 ) -> dict:
     """
     Runs the full Praxis GPU/CPU pipeline on an already-sliced local MP4 clip
@@ -377,42 +378,71 @@ def process_sliced_mp4(
             "cache_hit": False,
         }
 
-    # Stage 0B: Visual Object Identification (Google Lens / Vision / Gemini) + Web Physical Grounding
+    # Stage 0B: Consume pre-computed Opsis Object Pack if available ("Opsis produces, Praxis consumes")
+    # Otherwise fall back to inline Opsis VLM + Web Physical Grounding.
     from src.dynamics.visual_object_identifier import VisualObjectIdentifier
     from src.dynamics.web_physical_grounding import PhysicalSpecResolver
-    visual_id_result = None
-    try:
-        identifier = VisualObjectIdentifier()
-        visual_id_result = identifier.identify_and_ground(
-            video_path=mp4_path,
-            hint_label=workpiece_name if workpiece_name != "Manipulated Object" else clip_id,
-            visual_dims_mm=workpiece_dims_mm,
-            allow_web_lookup=True,
-        )
-    except Exception as e:
-        print(f"  [!] Visual object ID fallback ({e})", flush=True)
+    models_dir = os.path.join(REPO_ROOT, "data", "models")
+    opsis_pack = None
+    if opsis_outputs_dir:
+        try:
+            from opsis.praxis_bridge import load_opsis_object_pack
+            opsis_pack = load_opsis_object_pack(clip_id, opsis_outputs_dir, models_dir)
+            if opsis_pack is not None:
+                print(
+                    f"  [OPSIS BRIDGE HIT] Consuming pre-computed 3D objects for {clip_id} "
+                    f"from {opsis_pack['source']} ({opsis_pack['workpiece_name']}, "
+                    f"{opsis_pack['workpiece_dims_mm']} mm, {len(opsis_pack['scene_objects'])} obj(s)) "
+                    "— skipping redundant 3D object extraction; Praxis will run hands + manipulation physics!",
+                    flush=True,
+                )
+        except Exception as _ob_err:
+            print(f"  [!] Opsis bridge lookup skipped ({_ob_err})", flush=True)
 
+    visual_id_result = None
     spec_resolver = PhysicalSpecResolver(allow_web_lookup=True)
-    _vm = (visual_id_result or {}).get("visual_match") or {}
-    _vlm_dims = _vm.get("estimated_dims_mm")
-    _vlm_mass = _vm.get("estimated_mass_g")
-    resolved_query = (
-        _vm["identified_name"]
-        if (_vm.get("identified_name") and _vm.get("provider") != "catalog_fallback")
-        else (workpiece_name if workpiece_name != "Manipulated Object" else clip_id)
-    )
-    resolved_spec = spec_resolver.resolve(
-        resolved_query,
-        visual_dims_mm=workpiece_dims_mm or _vlm_dims,
-    )
-    if workpiece_name == "Manipulated Object":
-        workpiece_name = resolved_spec.name
-    dims = workpiece_dims_mm or list(resolved_spec.dims_mm)
-    if workpiece_mass_g == 195.0:
-        if _vlm_mass and ("vlm_dims" in resolved_spec.source or resolved_spec.source == "volumetric_density_estimate"):
-            workpiece_mass_g = float(_vlm_mass)
-        elif resolved_spec.mass_g != 195.0:
-            workpiece_mass_g = resolved_spec.mass_g
+    if opsis_pack is not None:
+        workpiece_name = opsis_pack["workpiece_name"]
+        dims = list(opsis_pack["workpiece_dims_mm"])
+        workpiece_mass_g = float(opsis_pack["workpiece_mass_g"])
+        resolved_spec = spec_resolver.resolve(workpiece_name, visual_dims_mm=dims)
+        if opsis_pack.get("visual_object_id"):
+            visual_id_result = {
+                "visual_match": opsis_pack["visual_object_id"],
+                "physical_spec": opsis_pack.get("physical_spec") or resolved_spec.to_dict(),
+            }
+    else:
+        try:
+            identifier = VisualObjectIdentifier()
+            visual_id_result = identifier.identify_and_ground(
+                video_path=mp4_path,
+                hint_label=workpiece_name if workpiece_name != "Manipulated Object" else clip_id,
+                visual_dims_mm=workpiece_dims_mm,
+                allow_web_lookup=True,
+            )
+        except Exception as e:
+            print(f"  [!] Visual object ID fallback ({e})", flush=True)
+
+        _vm = (visual_id_result or {}).get("visual_match") or {}
+        _vlm_dims = _vm.get("estimated_dims_mm")
+        _vlm_mass = _vm.get("estimated_mass_g")
+        resolved_query = (
+            _vm["identified_name"]
+            if (_vm.get("identified_name") and _vm.get("provider") != "catalog_fallback")
+            else (workpiece_name if workpiece_name != "Manipulated Object" else clip_id)
+        )
+        resolved_spec = spec_resolver.resolve(
+            resolved_query,
+            visual_dims_mm=workpiece_dims_mm or _vlm_dims,
+        )
+        if workpiece_name == "Manipulated Object":
+            workpiece_name = resolved_spec.name
+        dims = workpiece_dims_mm or list(resolved_spec.dims_mm)
+        if workpiece_mass_g == 195.0:
+            if _vlm_mass and ("vlm_dims" in resolved_spec.source or resolved_spec.source == "volumetric_density_estimate"):
+                workpiece_mass_g = float(_vlm_mass)
+            elif resolved_spec.mass_g != 195.0:
+                workpiece_mass_g = resolved_spec.mass_g
     half_extents = [d * 0.5 for d in dims]
     if solver is None:
         if use_wilor:
@@ -465,7 +495,7 @@ def process_sliced_mp4(
             mp4_path, fx=fx, fy=fy, cx=cx, cy=cy, origin_wp_cam_mm=origin_cam, num_hands=2
         )
 
-    # Pass 2A: Dedicated 3D Object Solver — Full-clip multi-object discovery & multi-angle unoccluded crop harvest
+    # Pass 2A: Dedicated 3D Object Solver — skipped when Opsis object pack is already provided
     from src.pose_extraction.object_solver import (
         apply_lifecycle_gated_sdf,
         arbitrate_metric_object_dims,
@@ -473,47 +503,49 @@ def process_sliced_mp4(
         discover_scene_object_tracks,
     )
     object_tracks = []
-    try:
-        object_tracks = discover_scene_object_tracks(
-            mp4_path,
-            rh_2d_seq=raw_out.get("rh_joints_2d"),
-            lh_2d_seq=raw_out.get("lh_joints_2d"),
-            sample_interval_sec=1.0,
-            max_objects=6,
-        )
-        print(
-            f"  [OBJECT SOLVER] Discovered {len(object_tracks)} scene object track(s): "
-            + ", ".join(
-                f"{tr.track_id}({tr.held_by}, f={tr.frame_appear}..{tr.frame_disappear}, views={len(tr.harvested_views)})"
-                for tr in object_tracks
-            ),
-            flush=True,
-        )
-        # Hand-Ruler Metric Scale Arbitrator: prevent gross scale errors (e.g. 91mm knife vs 200mm box)
-        primary_tr_scale = next((tr for tr in object_tracks if tr.is_manipulated), None)
-        if primary_tr_scale is not None and workpiece_dims_mm is None:
-            arb_dims, arb_info = arbitrate_metric_object_dims(
-                track=primary_tr_scale,
-                rh_3d=raw_out.get("rh_joints_3d"),
-                lh_3d=raw_out.get("lh_joints_3d"),
-                fx=fx, fy=fy, img_w=w, img_h=h,
-                vlm_or_catalog_dims_mm=dims,
+    if opsis_pack is None:
+        try:
+            object_tracks = discover_scene_object_tracks(
+                mp4_path,
+                rh_2d_seq=raw_out.get("rh_joints_2d"),
+                lh_2d_seq=raw_out.get("lh_joints_2d"),
+                sample_interval_sec=1.0,
+                max_objects=6,
             )
-            if arb_info.get("source") == "hand_ruler_override":
-                print(
-                    f"  [HAND-RULER SCALE] Overriding prior dims {dims} -> {arb_dims} mm "
-                    f"(ratio={arb_info.get('scale_ratio')}x)",
-                    flush=True,
+            print(
+                f"  [OBJECT SOLVER] Discovered {len(object_tracks)} scene object track(s): "
+                + ", ".join(
+                    f"{tr.track_id}({tr.held_by}, f={tr.frame_appear}..{tr.frame_disappear}, views={len(tr.harvested_views)})"
+                    for tr in object_tracks
+                ),
+                flush=True,
+            )
+            # Hand-Ruler Metric Scale Arbitrator: prevent gross scale errors (e.g. 91mm knife vs 200mm box)
+            primary_tr_scale = next((tr for tr in object_tracks if tr.is_manipulated), None)
+            if primary_tr_scale is not None and workpiece_dims_mm is None:
+                arb_dims, arb_info = arbitrate_metric_object_dims(
+                    track=primary_tr_scale,
+                    rh_3d=raw_out.get("rh_joints_3d"),
+                    lh_3d=raw_out.get("lh_joints_3d"),
+                    fx=fx, fy=fy, img_w=w, img_h=h,
+                    vlm_or_catalog_dims_mm=dims,
                 )
-                dims = arb_dims
-                half_extents = [d * 0.5 for d in dims]
-    except Exception as _oe:
-        print(f"  [!] Dedicated object track discovery skipped ({_oe})", flush=True)
+                if arb_info.get("source") == "hand_ruler_override":
+                    print(
+                        f"  [HAND-RULER SCALE] Overriding prior dims {dims} -> {arb_dims} mm "
+                        f"(ratio={arb_info.get('scale_ratio')}x)",
+                        flush=True,
+                    )
+                    dims = arb_dims
+                    half_extents = [d * 0.5 for d in dims]
+        except Exception as _oe:
+            print(f"  [!] Dedicated object track discovery skipped ({_oe})", flush=True)
 
-    # Pass 2B: Visual 6-DoF workpiece tracking (SAM 2 + 3-engine 3D mesh reconstruction, or grasp-anchored fallback)
-    obj_url_out = ""
+    # Pass 2B: Visual 6-DoF workpiece tracking (reuse Opsis pack mesh if present, else SAM-2 + 3D gen)
+    obj_url_out = (opsis_pack.get("obj_url") or "") if opsis_pack is not None else ""
+    collision_obj_path = opsis_pack.get("collision_obj_path") if opsis_pack is not None else None
     wp_poses = None
-    if use_sam2:
+    if use_sam2 and opsis_pack is None:
         try:
             from src.pose_extraction.sam2_object_reconstructor import track_and_reconstruct_object_sam2
             out_obj = os.path.join(REPO_ROOT, "data", "models", f"{clip_id}_workpiece.obj")
@@ -620,36 +652,64 @@ def process_sliced_mp4(
     wp_poses, rh_final_3d, lh_final_3d, y_table_mm = enforce_tabletop_and_object_inertia(
         wp_poses, rh_coupled_3d, lh_coupled_3d, half_extents
     )
+    # Pass 4B: EasyHOI / HOLD Contact-Constrained HOI Refinement (Opsis SOTA brick)
+    hoi_refine_audit = None
+    try:
+        from opsis.hoi_contact_refiner import refine_hoi_contact_poses
+        wp_positions_list = [p.get("workpiece_pos", [0.0, 0.0, 0.0]) for p in wp_poses]
+        wp_quats_list = [p.get("workpiece_quat", [0.0, 0.0, 0.0, 1.0]) for p in wp_poses]
+        wp_positions_refined, wp_quats_refined, hoi_refine_audit = refine_hoi_contact_poses(
+            wp_positions_list,
+            wp_quats_list,
+            dims,
+            rh_3d=rh_final_3d,
+            lh_3d=lh_final_3d,
+        )
+        for _idx_w, _pos_w in enumerate(wp_positions_refined):
+            if _idx_w < len(wp_poses):
+                wp_poses[_idx_w]["workpiece_pos"] = _pos_w
+                if _idx_w < len(wp_quats_refined):
+                    wp_poses[_idx_w]["workpiece_quat"] = wp_quats_refined[_idx_w]
+    except Exception as _hoi_e:
+        print(f"  [!] EasyHOI/HOLD contact refiner skipped ({_hoi_e})", flush=True)
+
     rh_final_3d, lh_final_3d, final_sdf_audit = enforce_inter_hand_and_object_non_penetration(
         wp_poses, rh_final_3d, lh_final_3d, half_extents
     )
     clean_out["sdf_audit"] = final_sdf_audit
 
-    # Pass 5: Dynamic Multi-Object Scene Registry (<= 1 object per hand, lifecycle, function & specs)
-    from src.dynamics.scene_object_registry import DynamicSceneObjectRegistry
+    # Pass 5: Dynamic Multi-Object Scene Registry (consume Opsis pack objects directly when available)
     n_frames = clean_out["n_frames"]
-    registry_records = DynamicSceneObjectRegistry(allow_web_lookup=True).build_registry(
-        video_path=mp4_path,
-        fps=fps,
-        n_frames=n_frames,
-        primary_name=workpiece_name,
-        primary_dims_mm=dims,
-        primary_mass_g=workpiece_mass_g,
-        primary_material=resolved_spec.material,
-        primary_obj_url=obj_url_out or None,
-        rh_3d=rh_final_3d,
-        lh_3d=lh_final_3d,
-        rh_2d=clean_out["rh_joints_2d"],
-        lh_2d=clean_out["lh_joints_2d"],
-        grasp_summary=grasp_summary,
-        visual_match=(visual_id_result["visual_match"] if visual_id_result else None),
-        clip_id=clip_id,
-        models_dir=os.path.join(REPO_ROOT, "data", "models"),
-        reconstruct_secondary_3d=bool(use_sam2),
-        object_3d_plugin=object_3d_plugin,
-    )
-    scene_objects_full = [r.to_full_dict() for r in registry_records]
-    scene_objects_meta = [r.to_metadata_dict() for r in registry_records]
+    if opsis_pack is not None and opsis_pack.get("scene_objects"):
+        scene_objects_full = list(opsis_pack["scene_objects"])
+        scene_objects_meta = [
+            {k: v for k, v in obj.items() if k != "trajectory"}
+            for obj in scene_objects_full
+        ]
+    else:
+        from src.dynamics.scene_object_registry import DynamicSceneObjectRegistry
+        registry_records = DynamicSceneObjectRegistry(allow_web_lookup=True).build_registry(
+            video_path=mp4_path,
+            fps=fps,
+            n_frames=n_frames,
+            primary_name=workpiece_name,
+            primary_dims_mm=dims,
+            primary_mass_g=workpiece_mass_g,
+            primary_material=resolved_spec.material,
+            primary_obj_url=obj_url_out or None,
+            rh_3d=rh_final_3d,
+            lh_3d=lh_final_3d,
+            rh_2d=clean_out["rh_joints_2d"],
+            lh_2d=clean_out["lh_joints_2d"],
+            grasp_summary=grasp_summary,
+            visual_match=(visual_id_result["visual_match"] if visual_id_result else None),
+            clip_id=clip_id,
+            models_dir=models_dir,
+            reconstruct_secondary_3d=bool(use_sam2),
+            object_3d_plugin=object_3d_plugin,
+        )
+        scene_objects_full = [r.to_full_dict() for r in registry_records]
+        scene_objects_meta = [r.to_metadata_dict() for r in registry_records]
     frames = []
     for i in range(n_frames):
         wp_f = wp_poses[i] if i < len(wp_poses) else {}
@@ -690,6 +750,9 @@ def process_sliced_mp4(
         "mano_rh_keyframes": clean_out.get("mano_rh_keyframes"),
         "mano_lh_keyframes": clean_out.get("mano_lh_keyframes"),
         "obj_url": obj_url_out or None,
+        "collision_obj_path": collision_obj_path,
+        "opsis_bridge_source": opsis_pack["source"] if opsis_pack is not None else None,
+        "hoi_contact_refinement": hoi_refine_audit,
         "sdf_audit": clean_out["sdf_audit"],
         "frames": frames,
     }
@@ -760,6 +823,7 @@ def run_youtube_e2e(
     live_export_dir: str = "",
     force_recompute: bool = False,
     solver=None,
+    opsis_outputs_dir: str = "",
 ) -> list:
     raw_dir = os.path.join(REPO_ROOT, "data", "raw")
     print(f"[*] Step 1: Downloading & auto-slicing YouTube video: {url}", flush=True)
@@ -801,6 +865,7 @@ def run_youtube_e2e(
             cache_dir=cache_dir,
             live_export_dir=live_export_dir,
             force_recompute=force_recompute,
+            opsis_outputs_dir=opsis_outputs_dir,
         )
         for p in clip_paths
     ]

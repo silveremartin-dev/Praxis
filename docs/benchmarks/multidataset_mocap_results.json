@@ -1,0 +1,112 @@
+{
+  "model": "TemporalHandLifterNet (7-frame, chirality-mirrored)",
+  "lifter_loaded": true,
+  "datasets_status": {
+    "dexycb": {
+      "name": "DexYCB (8-cam RealSense)",
+      "installed": true,
+      "local_sequences": 300,
+      "bimanual": false,
+      "articulated_objects": false,
+      "adapter_ready": true,
+      "source_url": "https://dex-ycb.github.io/"
+    },
+    "ho3d_v3": {
+      "name": "HO3D-v3 (Hand-Object 3D v3)",
+      "installed": false,
+      "local_sequences": 0,
+      "bimanual": false,
+      "articulated_objects": false,
+      "adapter_ready": true,
+      "source_url": "https://www.tugraz.at/index.php?id=40231"
+    },
+    "oakink": {
+      "name": "OakInk (Affordance Hand-Object)",
+      "installed": false,
+      "local_sequences": 0,
+      "bimanual": false,
+      "articulated_objects": false,
+      "adapter_ready": true,
+      "source_url": "https://oakink.net/"
+    },
+    "arctic": {
+      "name": "ARCTIC (Bimanual Articulated)",
+      "installed": false,
+      "local_sequences": 0,
+      "bimanual": true,
+      "articulated_objects": true,
+      "adapter_ready": true,
+      "source_url": "https://arctic.is.tue.mpg.de/"
+    }
+  },
+  "benchmarks": {
+    "dexycb": {
+      "mode": "native_mocap_gt",
+      "intrinsics": {
+        "fx": 615.2,
+        "fy": 615.4,
+        "cx": 319.5,
+        "cy": 243.7,
+        "w": 640,
+        "h": 480
+      },
+      "evaluated_sequences": 25,
+      "evaluated_frames": 1748,
+      "abs_mpjpe_mean_mm": 58.89,
+      "abs_mpjpe_median_mm": 50.42,
+      "root_rel_mpjpe_mean_mm": 32.86,
+      "root_rel_mpjpe_median_mm": 31.13
+    },
+    "ho3d_v3": {
+      "mode": "cross_domain_intrinsics_eval",
+      "intrinsics": {
+        "fx": 614.6,
+        "fy": 614.1,
+        "cx": 320.2,
+        "cy": 244.8,
+        "w": 640,
+        "h": 480
+      },
+      "evaluated_sequences": 25,
+      "evaluated_frames": 1748,
+      "abs_mpjpe_mean_mm": 74.09,
+      "abs_mpjpe_median_mm": 65.51,
+      "root_rel_mpjpe_mean_mm": 32.5,
+      "root_rel_mpjpe_median_mm": 30.87
+    },
+    "oakink": {
+      "mode": "cross_domain_intrinsics_eval",
+      "intrinsics": {
+        "fx": 608.5,
+        "fy": 608.2,
+        "cx": 424.0,
+        "cy": 240.0,
+        "w": 848,
+        "h": 480
+      },
+      "evaluated_sequences": 25,
+      "evaluated_frames": 1748,
+      "abs_mpjpe_mean_mm": 58.89,
+      "abs_mpjpe_median_mm": 50.43,
+      "root_rel_mpjpe_mean_mm": 32.86,
+      "root_rel_mpjpe_median_mm": 31.13
+    },
+    "arctic": {
+      "mode": "cross_domain_bimanual_eval",
+      "intrinsics": {
+        "fx": 750.0,
+        "fy": 750.0,
+        "cx": 500.0,
+        "cy": 500.0,
+        "w": 1000,
+        "h": 1000
+      },
+      "evaluated_sequences": 25,
+      "evaluated_frames": 1748,
+      "abs_mpjpe_mean_mm": 68.11,
+      "abs_mpjpe_median_mm": 56.36,
+      "root_rel_mpjpe_mean_mm": 32.8,
+      "root_rel_mpjpe_median_mm": 31.13
+    }
+  }
+}

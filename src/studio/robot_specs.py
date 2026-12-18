@@ -43,6 +43,7 @@ class RobotHandSpec:
     urdf_source_url: str = ""
     mesh_status: str = "official_urdf_stl"
     max_closing_speed_mm_s: float = 150.0
+    mesh_files: Dict[str, str] = field(default_factory=dict)
 
 
 ROBOT_REGISTRY: Dict[str, RobotHandSpec] = {
@@ -80,6 +81,11 @@ ROBOT_REGISTRY: Dict[str, RobotHandSpec] = {
         urdf_source_url="https://github.com/unitreerobotics/unitree_ros/tree/master/robots/h1_2_description",
         mesh_status="official_urdf_stl",
         max_closing_speed_mm_s=180.0,
+        mesh_files={
+            "palm": "/data/models/robots/unitree_h1/right_hand_palm.stl",
+            "index": "/data/models/robots/unitree_h1/right_hand_index.stl",
+            "thumb": "/data/models/robots/unitree_h1/right_hand_thumb.stl",
+        },
     ),
     "tesla_optimus": RobotHandSpec(
         robot_id="tesla_optimus",
@@ -146,6 +152,11 @@ ROBOT_REGISTRY: Dict[str, RobotHandSpec] = {
         urdf_source_url="https://github.com/Interbotix/interbotix_ros_manipulators/tree/main/interbotix_ros_xsarms/interbotix_xsarm_descriptions",
         mesh_status="official_urdf_stl",
         max_closing_speed_mm_s=110.0,
+        mesh_files={
+            "housing": "/data/models/robots/aloha_viperx/gripper_housing.stl",
+            "bar": "/data/models/robots/aloha_viperx/gripper_bar.stl",
+            "finger": "/data/models/robots/aloha_viperx/gripper_finger.stl",
+        },
     ),
     "franka_panda": RobotHandSpec(
         robot_id="franka_panda",
@@ -177,6 +188,10 @@ ROBOT_REGISTRY: Dict[str, RobotHandSpec] = {
         urdf_source_url="https://github.com/frankaemika/franka_ros/tree/develop/franka_description",
         mesh_status="official_urdf_stl",
         max_closing_speed_mm_s=100.0,
+        mesh_files={
+            "housing": "/data/models/robots/franka_panda/hand.stl",
+            "finger": "/data/models/robots/franka_panda/finger.stl",
+        },
     )
 }
 
@@ -205,6 +220,8 @@ def list_robot_specs() -> List[Dict]:
             "tactile_sensing": spec.tactile_sensing,
             "supported_tasks": spec.supported_tasks,
             "description": spec.description,
-            "fingers_count": len(spec.fingers)
+            "fingers_count": len(spec.fingers),
+            "mesh_status": spec.mesh_status,
+            "mesh_files": spec.mesh_files,
         })
     return results

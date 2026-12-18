@@ -317,6 +317,7 @@ def cmd_process(args: argparse.Namespace) -> int:
             force_recompute=args.force,
             skip_gpu_on_input_reject=True,
             reuse_hands=args.reuse_hands,
+            opsis_outputs_dir=args.opsis_outputs_dir,
         )
         exp = export_clip_to_parquet(res["trajectory_path"], args.out_dir)
         exp["elapsed_sec"] = round(time.time() - t0, 2)
@@ -344,6 +345,7 @@ def cmd_process(args: argparse.Namespace) -> int:
                 object_6dof_plugin=args.object_6dof_plugin,
                 cache_dir=args.cache_dir,
                 force_recompute=args.force,
+                opsis_outputs_dir=args.opsis_outputs_dir,
             )
         except Exception as exc:
             rec = {"input": url, "exported": False, "status": "ERROR", "reasons": [str(exc)], "elapsed_sec": round(time.time() - t0, 2)}
@@ -407,6 +409,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_proc.add_argument("--cache-dir", default="", help="Optional persistent cache directory")
     p_proc.add_argument("--force", action="store_true", help="Force recompute even if cached/already exported")
     p_proc.add_argument("--reuse-hands", action="store_true", help="Reuse cached 3D hand trajectories/MANO (0s GPU on hands; re-run Object Solver only)")
+    p_proc.add_argument("--opsis-outputs-dir", default="", help="Optional Opsis output dir or opsis_studio_bundle.zip (Opsis produces, Praxis consumes; skips redundant 3D object extraction)")
     p_proc.add_argument("--no-skip-existing", dest="skip_existing", action="store_false", help="Overwrite existing .parquet files")
     p_proc.set_defaults(skip_existing=True, func=cmd_process)
 

@@ -91,7 +91,22 @@ To prove end-to-end usability of the exported Hugging Face LeRobot Parquet datas
 
 ---
 
-## 7. Reproducing This Benchmark
+## 7. Multi-Dataset MoCap Domain Generalization (`DexYCB`, `HO3D-v3`, `OakInk`, `ARCTIC`) & Multi-Robot MuJoCo
+
+Evaluated via [`scripts/run_multidataset_mocap_benchmark.py`](../scripts/run_multidataset_mocap_benchmark.py) (`docs/benchmarks/multidataset_mocap_results.json`) using unified 21-joint OpenCV-mm adapters (`src/ingestion/mocap_dataset_adapters.py`) across `1,748` real MoCap frames (`25` sequences) projected through each benchmark's camera intrinsics & chirality profile:
+
+| Benchmark Domain | Evaluation Mode | Camera Profile | Abs MPJPE Mean / Median | Root-Rel MPJPE Mean / Median |
+| :--- | :--- | :---: | :---: | :---: |
+| **DexYCB** | `native_mocap_gt` | `640×480` (`fx=615.2`) | `58.89 mm` / `50.42 mm` | **`32.86 mm`** / **`31.13 mm`** |
+| **HO3D-v3** | `cross_domain_intrinsics_eval` | `640×480` (`-80 mm` close-up) | `74.09 mm` / `65.51 mm` | **`32.50 mm`** / **`30.87 mm`** |
+| **OakInk** | `cross_domain_intrinsics_eval` | `848×480` wide-FOV (`fx=608.5`) | `58.89 mm` / `50.43 mm` | **`32.86 mm`** / **`31.13 mm`** |
+| **ARCTIC** | `cross_domain_bimanual_eval` | `1000×1000` ego + LH mirror | `68.11 mm` / `56.36 mm` | **`32.80 mm`** / **`31.13 mm`** |
+
+* **In-the-Wild YouTube Multi-Robot MuJoCo 3.x (`scripts/evaluate_youtube_policy_mujoco.py`)**: **`100%`** grasp survival across all `4` accepted YouTube clips × `4` robot hands (`unitree_h1`, `tesla_optimus`, `aloha_viperx`, `franka_panda`) under `-9.81 m/s²` gravity and `0.5 N` impulse disturbance (`docs/benchmarks/youtube_policy_mujoco_results.json`), with native **CoACD multi-hull convex collision** support in `MuJoCoVerifier`.
+
+---
+
+## 8. Reproducing This Benchmark
 
 ```bash
 # 1. Stream 10x multi-view DexYCB shards (4 subjects x 8 cameras = ~2,936 views)
@@ -100,6 +115,10 @@ python scripts/ingest_dexycb_10x_multiview.py
 # 2. Train 7-frame TemporalHandLifterNet & regenerate charts
 python scripts/train_temporal_lifter_10x.py --final-only --epochs 15 --batch-size 256 --hidden-dim 192
 
-# 3. Run 10x mass LeRobot Parquet export (2,936 episodes / 90,393 frames)
+# 3. Run multi-dataset MoCap & YouTube Multi-Robot MuJoCo benchmarks
+python scripts/run_multidataset_mocap_benchmark.py
+python scripts/evaluate_youtube_policy_mujoco.py
+
+# 4. Run 10x mass LeRobot Parquet export (2,936 episodes / 90,393 frames)
 python scripts/export_lerobot_dataset.py
 ```

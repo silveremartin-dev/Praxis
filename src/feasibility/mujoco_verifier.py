@@ -5,8 +5,9 @@ to certify mechanical stability, contact integrity, and absence of numerical exp
 """
 
 import os
+import tempfile
 from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 import numpy as np
 import mujoco
 
@@ -306,6 +307,90 @@ class MuJoCoVerifier:
             "trajectory": trajectory
         }
 
+    @staticmethod
+    def build_coacd_mjcf_collision(
+        scene_id: str,
+        collision_obj_path: Optional[str],
+        w_m: float,
+        d_m: float,
+        h_m: float,
+        mass_kg: float,
+        fric: float,
+        max_hulls: int = 16,
+    ) -> Tuple[str, str, str, int]:
+        """
+        Builds MuJoCo `<asset>` and `<geom>` XML snippets for a workpiece body.
+
+        When an Opsis CoACD `*_collision.obj` file is present, splits its disconnected
+        convex hull components via `trimesh`, normalizes them to meters centered at the
+        body origin, and emits one `<mesh>` + `<geom type="mesh">` per convex hull so
+        MuJoCo 3.x preserves concave geometry (handles, padlock shackles, grips) instead
+        of wrapping the entire object in a single convex hull.
+
+        Falls back gracefully to a calibrated metric `<geom type="box">` when no
+        CoACD collision file is available.
+        """
+        fallback_geom = (
+            f'<geom name="wp_geom" type="box" size="{w_m*0.5:.4f} {d_m*0.5:.4f} {h_m*0.5:.4f}" '
+            f'mass="{mass_kg:.4f}" friction="{fric:.2f} 0.005 0.0001"/>'
+        )
+        if not collision_obj_path or not os.path.isfile(collision_obj_path):
+            return "", fallback_geom, "metric_box_primitive", 1
+
+        try:
+            import trimesh
+
+            loaded = trimesh.load(collision_obj_path, force="mesh")
+            if loaded is None or loaded.is_empty or len(loaded.faces) < 4:
+                return "", fallback_geom, "metric_box_primitive", 1
+
+            # Center and convert from mm (Opsis/Praxis metric OBJ convention) to meters if needed
+            extents = np.asarray(loaded.extents, dtype=np.float64)
+            scale_to_m = 0.001 if float(np.max(extents)) > 2.0 else 1.0
+            centroid = np.asarray(loaded.centroid, dtype=np.float64)
+
+            parts = loaded.split(only_watertight=False)
+            if not parts:
+                parts = [loaded]
+            valid_parts = [
+                p for p in parts if len(p.vertices) >= 4 and len(p.faces) >= 4
+            ][:max_hulls]
+            if not valid_parts:
+                return "", fallback_geom, "metric_box_primitive", 1
+
+            hull_dir = os.path.join(tempfile.gettempdir(), "praxis_mjcf_hulls", scene_id)
+            os.makedirs(hull_dir, exist_ok=True)
+
+            asset_lines: List[str] = []
+            geom_lines: List[str] = []
+            part_mass = max(0.001, mass_kg / float(len(valid_parts)))
+
+            for idx, part in enumerate(valid_parts):
+                hull = part.convex_hull if not part.is_convex else part
+                verts_m = (np.asarray(hull.vertices, dtype=np.float64) - centroid) * scale_to_m
+                if np.ptp(verts_m, axis=0).min() < 1e-5:
+                    continue
+                hull_m = trimesh.Trimesh(vertices=verts_m, faces=hull.faces, process=False)
+                part_path = os.path.join(hull_dir, f"hull_{idx}.obj")
+                hull_m.export(part_path)
+                # Use forward slashes for cross-platform MuJoCo XML compatibility
+                part_xml_path = part_path.replace("\\", "/")
+                mesh_name = f"wp_hull_{idx}"
+                asset_lines.append(f'<mesh name="{mesh_name}" file="{part_xml_path}"/>')
+                geom_lines.append(
+                    f'<geom name="wp_hull_geom_{idx}" type="mesh" mesh="{mesh_name}" '
+                    f'mass="{part_mass:.5f}" friction="{fric:.2f} 0.005 0.0001"/>'
+                )
+
+            if not geom_lines:
+                return "", fallback_geom, "metric_box_primitive", 1
+
+            asset_xml = "<asset>\n" + "\n".join(asset_lines) + "\n</asset>"
+            geom_xml = "\n".join(geom_lines)
+            return asset_xml, geom_xml, "coacd_convex_hulls", len(geom_lines)
+        except Exception:
+            return "", fallback_geom, "metric_box_primitive", 1
+
     def simulate_full_scene_trajectory(
         self,
         scene_id: str,
@@ -313,6 +398,7 @@ class MuJoCoVerifier:
         robot_id: str = "unitree_h1",
         impulse_n: float = 0.0,
         max_replay_frames: int = 90,
+        collision_obj_path: Optional[str] = None,
     ) -> Dict:
         """
         Full-Scene MuJoCo 3.x Dynamic Replay Verification:
@@ -361,15 +447,33 @@ class MuJoCoVerifier:
         init_y = float(wp0[2]) / 1000.0
         init_z = max(z_floor_m + h_m * 0.5 + 0.001, float(wp0[1]) / 1000.0)
 
+        # Auto-discover Opsis CoACD collision mesh if not explicitly provided
+        resolved_col_path = collision_obj_path or traj_data.get("collision_obj_path")
+        if not resolved_col_path:
+            repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+            candidate = os.path.join(repo_root, "data", "models", f"{scene_id}_workpiece_collision.obj")
+            if os.path.isfile(candidate):
+                resolved_col_path = candidate
+
+        asset_xml, wp_geom_xml, col_mode, num_hulls = self.build_coacd_mjcf_collision(
+            scene_id=scene_id,
+            collision_obj_path=resolved_col_path,
+            w_m=w_m,
+            d_m=d_m,
+            h_m=h_m,
+            mass_kg=mass_kg,
+            fric=fric,
+        )
+
         mjcf = f"""
         <mujoco model="praxis_full_{scene_id}">
             <option timestep="{self.timestep}" gravity="0 0 -9.81" integrator="implicitfast"/>
+            {asset_xml}
             <worldbody>
                 <geom name="tabletop" type="plane" pos="0 0 {z_floor_m:.4f}" size="2 2 0.05" friction="{fric:.2f} 0.005 0.0001"/>
                 <body name="workpiece" pos="{init_x:.4f} {init_y:.4f} {init_z:.4f}">
                     <freejoint name="wp_free"/>
-                    <geom name="wp_geom" type="box" size="{w_m*0.5:.4f} {d_m*0.5:.4f} {h_m*0.5:.4f}"
-                          mass="{mass_kg:.4f}" friction="{fric:.2f} 0.005 0.0001"/>
+                    {wp_geom_xml}
                 </body>
             </worldbody>
         </mujoco>
@@ -405,6 +509,9 @@ class MuJoCoVerifier:
                     if f_norm > max_robot_force_n and f_norm > 1e-6:
                         f_cmd = f_cmd * (max_robot_force_n / f_norm)
                     data.qfrc_applied[:3] = f_cmd
+                    if len(data.qvel) >= 6:
+                        kd_rot = min(0.004, mass_kg * 0.015)
+                        data.qfrc_applied[3:6] = -kd_rot * data.qvel[3:6]
 
                 if impulse_n > 0.0 and (len(sampled_frames) // 3) <= k <= (len(sampled_frames) // 3 + 2):
                     data.qfrc_applied[0] += impulse_n * 0.4
@@ -412,9 +519,10 @@ class MuJoCoVerifier:
 
                 mujoco.mj_step(model, data)
 
-                cur_v = float(np.max(np.abs(data.qvel))) if len(data.qvel) > 0 else 0.0
+                cur_v = float(np.max(np.abs(data.qvel[:3]))) if len(data.qvel) >= 3 else 0.0
+                cur_w = float(np.max(np.abs(data.qvel[3:6]))) if len(data.qvel) >= 6 else 0.0
                 max_vel = max(max_vel, cur_v)
-                if cur_v > 12.0 or np.isnan(cur_v):
+                if cur_v > 12.0 or cur_w > 40.0 or np.isnan(cur_v) or np.isnan(cur_w):
                     explosion = True
                     break
                 for c_i in range(data.ncon):
@@ -457,6 +565,8 @@ class MuJoCoVerifier:
             "max_tracking_error_mm": round(max_track_err_mm, 2),
             "numerical_explosion_detected": explosion,
             "robot_audit": robot_audit,
+            "collision_geometry_mode": col_mode,
+            "num_collision_hulls": num_hulls,
             "physics_engine": "MuJoCo 3.x (Full-Scene Replay)",
             "status": f"PASS ({spec.robot_id}): Grasp survived" if is_stable else f"FAIL ({spec.robot_id}): Drop/Instability",
             "trajectory": out_traj,

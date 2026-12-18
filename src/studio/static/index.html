@@ -4,10 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Praxis Studio — 3D Manipulation & Physics Verifier</title>
-  <!-- Three.js + OrbitControls + OBJLoader (100% Local Offline Vendor Scripts) -->
+  <!-- Three.js + OrbitControls + OBJLoader + STLLoader (100% Local Offline Vendor Scripts) -->
   <script src="/static/vendor/three.min.js"></script>
   <script src="/static/vendor/OrbitControls.js"></script>
   <script src="/static/vendor/OBJLoader.js"></script>
+  <script src="/static/vendor/STLLoader.js"></script>
   
   <style>
     /* Pure native CSS - 0ms overhead, no external CSS library, no MutationObservers */
@@ -1504,6 +1505,54 @@
 
         grp.add(jawLeft, jawRight);
         grp.userData = { type: 'parallel', jawLeft, jawRight, maxHalfSpan: isFranka ? 40 : 32 };
+
+        // Upgrade procedural parallel gripper with official URDF STL visual meshes when bundled
+        if (typeof THREE.STLLoader === 'function') {
+          const stlLoader = new THREE.STLLoader();
+          const housingUrl = isFranka
+            ? '/data/models/robots/franka_panda/hand.stl'
+            : '/data/models/robots/aloha_viperx/gripper_housing.stl';
+          const fingerUrl = isFranka
+            ? '/data/models/robots/franka_panda/finger.stl'
+            : '/data/models/robots/aloha_viperx/gripper_finger.stl';
+          stlLoader.load(housingUrl, (geo) => {
+            geo.computeBoundingBox();
+            const sz = new THREE.Vector3();
+            geo.boundingBox.getSize(sz);
+            const ctr = new THREE.Vector3();
+            geo.boundingBox.getCenter(ctr);
+            const maxDim = Math.max(sz.x, sz.y, sz.z, 1e-4);
+            const targetSpan = isFranka ? 88.0 : 66.0;
+            const s = targetSpan / maxDim;
+            geo.translate(-ctr.x, -ctr.y, -ctr.z);
+            const stlMesh = new THREE.Mesh(geo, bodyMat);
+            stlMesh.scale.set(s, s, s);
+            stlMesh.position.set(0, 12, 0);
+            if (isFranka) stlMesh.rotation.x = -Math.PI * 0.5;
+            housing.visible = false;
+            grp.add(stlMesh);
+          }, undefined, () => {});
+          stlLoader.load(fingerUrl, (geo) => {
+            geo.computeBoundingBox();
+            const sz = new THREE.Vector3();
+            geo.boundingBox.getSize(sz);
+            const ctr = new THREE.Vector3();
+            geo.boundingBox.getCenter(ctr);
+            const maxDim = Math.max(sz.x, sz.y, sz.z, 1e-4);
+            const s = jawH / maxDim;
+            geo.translate(-ctr.x, -ctr.y, -ctr.z);
+            const leftStl = new THREE.Mesh(geo, jawMat);
+            leftStl.scale.set(s, s, s);
+            leftStl.position.set(0, jawH * 0.5, 0);
+            const rightStl = new THREE.Mesh(geo.clone(), jawMat);
+            rightStl.scale.set(-s, s, s);
+            rightStl.position.set(0, jawH * 0.5, 0);
+            jlBar.visible = false;
+            jrBar.visible = false;
+            jawLeft.add(leftStl);
+            jawRight.add(rightStl);
+          }, undefined, () => {});
+        }
       } else {
         // Real 5-Finger Articulated Dexterous Robot Hand (Unitree H1 Inspire DexHand / Tesla Optimus Gen-2)
         const isOptimus = (robotId === 'tesla_optimus');
@@ -1530,6 +1579,24 @@
         const wristCuff = new THREE.Mesh(new THREE.CylinderGeometry(20, 22, 24, 16), servoMat);
         wristCuff.position.set(0, -10, 0);
         palmGroup.add(palmBox, wristCuff);
+        if (!isOptimus && typeof THREE.STLLoader === 'function') {
+          const stlLoader = new THREE.STLLoader();
+          stlLoader.load('/data/models/robots/unitree_h1/right_hand_palm.stl', (geo) => {
+            geo.computeBoundingBox();
+            const sz = new THREE.Vector3();
+            geo.boundingBox.getSize(sz);
+            const ctr = new THREE.Vector3();
+            geo.boundingBox.getCenter(ctr);
+            const maxDim = Math.max(sz.x, sz.y, sz.z, 1e-4);
+            const s = 92.0 / maxDim;
+            geo.translate(-ctr.x, -ctr.y, -ctr.z);
+            const palmStl = new THREE.Mesh(geo, chassisMat);
+            palmStl.scale.set(s, s, s);
+            palmStl.position.set(0, 36, 0);
+            palmBox.visible = false;
+            palmGroup.add(palmStl);
+          }, undefined, () => {});
+        }
         grp.add(palmGroup);
 
         // Articulated robotic phalanx links (boxes) + servo barrel joints (cylinders)
