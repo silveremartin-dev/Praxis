@@ -132,11 +132,24 @@ mujoco_verifier = MuJoCoVerifier()
 
 _HELD_OUT_TEST_IDS: set = set()
 _LIFTER_CKPT = os.path.join(DATA_MODELS_DIR, "praxis_3d_lifter.pt")
+_LIFTER_SIDECAR = os.path.join(DATA_MODELS_DIR, ".praxis_3d_lifter_held_out.json")
 if os.path.isfile(_LIFTER_CKPT):
     try:
-        import torch
-        _ckpt = torch.load(_LIFTER_CKPT, map_location="cpu", weights_only=False)
-        _HELD_OUT_TEST_IDS = set(_ckpt.get("metadata", {}).get("held_out_test_ids", []))
+        st_ckpt = os.stat(_LIFTER_CKPT)
+        ckpt_sig = [st_ckpt.st_mtime_ns, st_ckpt.st_size]
+        loaded_from_sidecar = False
+        if os.path.isfile(_LIFTER_SIDECAR):
+            with open(_LIFTER_SIDECAR, "r", encoding="utf-8") as sf:
+                sc = json.load(sf)
+            if isinstance(sc, dict) and sc.get("sig") == ckpt_sig:
+                _HELD_OUT_TEST_IDS = set(sc.get("held_out_test_ids", []))
+                loaded_from_sidecar = True
+        if not loaded_from_sidecar:
+            import torch
+            _ckpt = torch.load(_LIFTER_CKPT, map_location="cpu", weights_only=False)
+            _HELD_OUT_TEST_IDS = set(_ckpt.get("metadata", {}).get("held_out_test_ids", []))
+            with open(_LIFTER_SIDECAR, "w", encoding="utf-8") as sf:
+                json.dump({"sig": ckpt_sig, "held_out_test_ids": sorted(_HELD_OUT_TEST_IDS)}, sf)
     except Exception:
         _HELD_OUT_TEST_IDS = set()
 
@@ -180,15 +193,47 @@ def _synthesize_output_checks(ya: Dict) -> List[Dict]:
 
 
 _YT_TRAJ_META_CACHE: Dict[str, tuple] = {}
+_YT_DISK_CACHE_PATH = os.path.join(DATA_PROCESSED_DIR, ".praxis_meta_cache.json")
+_YT_DISK_CACHE_LOADED = False
 _CLIPS_CATALOG_CACHE: Dict[bool, tuple] = {}
 
 
+def _load_yt_disk_cache() -> None:
+    global _YT_DISK_CACHE_LOADED
+    if _YT_DISK_CACHE_LOADED:
+        return
+    _YT_DISK_CACHE_LOADED = True
+    try:
+        if os.path.isfile(_YT_DISK_CACHE_PATH):
+            with open(_YT_DISK_CACHE_PATH, "r", encoding="utf-8") as cf:
+                raw = json.load(cf)
+            if isinstance(raw, dict):
+                for k, v in raw.items():
+                    if isinstance(v, list) and len(v) == 2 and isinstance(v[0], list) and len(v[0]) == 2:
+                        _YT_TRAJ_META_CACHE[k] = ((int(v[0][0]), int(v[0][1])), v[1])
+    except Exception:
+        pass
+
+
+def _save_yt_disk_cache() -> None:
+    try:
+        payload = {k: [[sig[0], sig[1]], val] for k, (sig, val) in _YT_TRAJ_META_CACHE.items()}
+        tmp_p = _YT_DISK_CACHE_PATH + ".tmp"
+        with open(tmp_p, "w", encoding="utf-8") as cf:
+            json.dump(payload, cf)
+        os.replace(tmp_p, _YT_DISK_CACHE_PATH)
+    except Exception:
+        pass
+
+
 def _get_yt_traj_meta(traj_file: str) -> Optional[Dict]:
-    """Reads only lightweight metadata from a YouTube trajectory JSON, cached by (mtime, size)."""
+    """Reads only lightweight metadata from a YouTube trajectory JSON, cached on disk by (mtime, size)."""
+    _load_yt_disk_cache()
     try:
         st = os.stat(traj_file)
         sig = (st.st_mtime_ns, st.st_size)
-        cached = _YT_TRAJ_META_CACHE.get(traj_file)
+        cache_key = os.path.basename(traj_file)
+        cached = _YT_TRAJ_META_CACHE.get(cache_key)
         if cached and cached[0] == sig:
             return cached[1]
         with open(traj_file, "r", encoding="utf-8") as tf:
@@ -204,7 +249,8 @@ def _get_yt_traj_meta(traj_file: str) -> Optional[Dict]:
                 if tdata.get("scene_objects") else None
             ),
         }
-        _YT_TRAJ_META_CACHE[traj_file] = (sig, summary)
+        _YT_TRAJ_META_CACHE[cache_key] = (sig, summary)
+        _save_yt_disk_cache()
         return summary
     except Exception:
         return None
