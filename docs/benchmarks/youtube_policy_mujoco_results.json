@@ -10,38 +10,38 @@
   "per_clip": [
     {
       "clip_id": "yt_KMZAdG07tCQ_shot3_20s_54s",
-      "workpiece": "Victorinox Swiss Army Knife",
+      "workpiece": "Victorinox Swiss Army Knife Collectors Society 2022 Packaging Box",
       "frames": 1005,
       "robots": {
         "unitree_h1": {
           "stable": true,
           "grasp_survived": true,
-          "max_velocity_m_s": 0.953,
-          "max_tracking_error_mm": 1.2,
+          "max_velocity_m_s": 0.457,
+          "max_tracking_error_mm": 56.02,
           "vel_feasible_ratio": 0.8866,
           "force_ok": true
         },
         "tesla_optimus": {
           "stable": true,
           "grasp_survived": true,
-          "max_velocity_m_s": 0.953,
-          "max_tracking_error_mm": 1.2,
+          "max_velocity_m_s": 0.457,
+          "max_tracking_error_mm": 56.02,
           "vel_feasible_ratio": 0.9664,
           "force_ok": true
         },
         "aloha_viperx": {
           "stable": true,
           "grasp_survived": true,
-          "max_velocity_m_s": 0.848,
-          "max_tracking_error_mm": 1.5,
+          "max_velocity_m_s": 0.404,
+          "max_tracking_error_mm": 54.17,
           "vel_feasible_ratio": 0.958,
           "force_ok": true
         },
         "franka_panda": {
           "stable": true,
           "grasp_survived": true,
-          "max_velocity_m_s": 0.953,
-          "max_tracking_error_mm": 1.2,
+          "max_velocity_m_s": 0.457,
+          "max_tracking_error_mm": 56.02,
           "vel_feasible_ratio": 0.8571,
           "force_ok": true
         }
@@ -88,38 +88,38 @@
     },
     {
       "clip_id": "yt_abSP6_MrS-M_shot1_0s_9s",
-      "workpiece": "GAN 3x3 Speedcube",
+      "workpiece": "GAN 11 M Pro box",
       "frames": 570,
       "robots": {
         "unitree_h1": {
           "stable": true,
           "grasp_survived": true,
-          "max_velocity_m_s": 1.043,
-          "max_tracking_error_mm": 1.2,
+          "max_velocity_m_s": 0.535,
+          "max_tracking_error_mm": 5.86,
           "vel_feasible_ratio": 0.8965,
           "force_ok": true
         },
         "tesla_optimus": {
           "stable": true,
           "grasp_survived": true,
-          "max_velocity_m_s": 1.043,
-          "max_tracking_error_mm": 1.2,
+          "max_velocity_m_s": 0.535,
+          "max_tracking_error_mm": 5.86,
           "vel_feasible_ratio": 0.9579,
           "force_ok": true
         },
         "aloha_viperx": {
           "stable": true,
           "grasp_survived": true,
-          "max_velocity_m_s": 0.933,
-          "max_tracking_error_mm": 1.5,
+          "max_velocity_m_s": 0.497,
+          "max_tracking_error_mm": 7.82,
           "vel_feasible_ratio": 0.9404,
           "force_ok": true
         },
         "franka_panda": {
           "stable": true,
           "grasp_survived": true,
-          "max_velocity_m_s": 1.043,
-          "max_tracking_error_mm": 1.2,
+          "max_velocity_m_s": 0.535,
+          "max_tracking_error_mm": 5.86,
           "vel_feasible_ratio": 0.8035,
           "force_ok": true
         }
@@ -133,32 +133,32 @@
         "unitree_h1": {
           "stable": true,
           "grasp_survived": true,
-          "max_velocity_m_s": 1.015,
-          "max_tracking_error_mm": 9.44,
+          "max_velocity_m_s": 1.013,
+          "max_tracking_error_mm": 9.52,
           "vel_feasible_ratio": 0.6383,
           "force_ok": true
         },
         "tesla_optimus": {
           "stable": true,
           "grasp_survived": true,
-          "max_velocity_m_s": 1.015,
-          "max_tracking_error_mm": 9.44,
+          "max_velocity_m_s": 1.013,
+          "max_tracking_error_mm": 9.52,
           "vel_feasible_ratio": 0.8085,
           "force_ok": true
         },
         "aloha_viperx": {
           "stable": true,
           "grasp_survived": true,
-          "max_velocity_m_s": 0.93,
-          "max_tracking_error_mm": 12.33,
+          "max_velocity_m_s": 0.928,
+          "max_tracking_error_mm": 12.42,
           "vel_feasible_ratio": 0.6702,
           "force_ok": true
         },
         "franka_panda": {
           "stable": true,
           "grasp_survived": true,
-          "max_velocity_m_s": 1.015,
-          "max_tracking_error_mm": 9.44,
+          "max_velocity_m_s": 1.013,
+          "max_tracking_error_mm": 9.52,
           "vel_feasible_ratio": 0.5851,
           "force_ok": true
         }

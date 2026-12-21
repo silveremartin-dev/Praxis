@@ -591,6 +591,28 @@
             </div>
           </div>
 
+          <!-- Live Active Objects on Screen (Per-Frame Physics State — Prop 3) -->
+          <div style="background:#0b1324; border:1px solid #1e3a5f; border-radius:6px; padding:8px; display:flex; flex-direction:column; gap:5px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:10px; font-weight:800; color:#38bdf8; text-transform:uppercase; letter-spacing:0.5px;">Active Objects on Screen</span>
+              <span id="liveActiveObjFrameTag" style="font-size:9px; font-family:monospace; color:#94a3b8;">f=0</span>
+            </div>
+            <div id="liveActiveObjectsList" style="display:flex; flex-direction:column; gap:4px; font-size:10px;">
+              <span style="color:#64748b; font-style:italic;">Load a clip to inspect live object physics states.</span>
+            </div>
+          </div>
+
+          <!-- Physical Sanity Warnings (Soft Non-Blocking Diagnostics — Prop 4) -->
+          <div id="livePhysicsWarningsCard" style="background:#0f172a; border:1px solid #334155; border-radius:6px; padding:8px; display:flex; flex-direction:column; gap:4px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:10px; font-weight:800; color:#fbbf24; text-transform:uppercase; letter-spacing:0.5px;">Physical Sanity Warnings</span>
+              <span id="liveWarningsCountBadge" style="font-size:9px; font-family:monospace; padding:1px 6px; border-radius:4px; background:#064e3b; color:#6ee7b7;">0 warnings</span>
+            </div>
+            <div id="livePhysicsWarningsList" style="display:flex; flex-direction:column; gap:3px; font-size:9.5px; font-family:monospace;">
+              <span style="color:#64748b;">—</span>
+            </div>
+          </div>
+
           <div style="font-size: 10px; font-weight: 800; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px;">
             Semantic Task Graph &amp; Phases (Click to Seek)
           </div>
@@ -624,6 +646,7 @@
             <div class="meta-row"><span>Workpiece:</span><span id="lblWorkpiece" class="meta-val">—</span></div>
             <div class="meta-row"><span>Grasp Taxonomy:</span><span id="lblGraspTaxonomy" class="meta-val" style="color:#38bdf8;">—</span></div>
             <div class="meta-row"><span>Physical Mass:</span><span id="lblPhysicalMass" class="meta-val" style="color:#f59e0b;">—</span></div>
+            <div class="meta-row"><span>Support / Floor:</span><span id="lblSupportPlane" class="meta-val" style="color:#34d399;">—</span></div>
             <span id="lblHandPrior" style="display:none;"></span>
           </div>
         </div>
@@ -1336,6 +1359,120 @@
     let dynamicWorkpieceGroup = null;
     let dynamicToolGroup = null;
     let secondarySceneObjects = []; // Multi-object 3D meshes synced to scene_objects[1..N]
+    let lastActiveObjUiFrame = -1;
+
+    function _physicsStateBadgeStyle(state) {
+      switch (state) {
+        case 'HELD_BIMANUAL':
+          return { bg: '#064e3b', border: '#10b981', fg: '#6ee7b7', label: 'HELD BIMANUAL' };
+        case 'HELD_RH':
+          return { bg: '#0c4a6e', border: '#38bdf8', fg: '#bae6fd', label: 'HELD RH' };
+        case 'HELD_LH':
+          return { bg: '#3b0764', border: '#a855f7', fg: '#e9d5ff', label: 'HELD LH' };
+        case 'RESTING_ON_SUPPORT':
+          return { bg: '#1e293b', border: '#64748b', fg: '#cbd5e1', label: 'ON SUPPORT' };
+        case 'TOUCHED_ON_SUPPORT':
+          return { bg: '#1e3a5f', border: '#60a5fa', fg: '#dbeafe', label: 'TOUCHED / POINTED' };
+        case 'NESTED_IN_CONTAINER':
+          return { bg: '#312e81', border: '#818cf8', fg: '#e0e7ff', label: 'IN CONTAINER' };
+        case 'ROLLING_ON_SUPPORT':
+          return { bg: '#082f49', border: '#0ea5e9', fg: '#7dd3fc', label: 'ROLLING (SUPPORT)' };
+        case 'UNHELD_IN_AIR':
+          return { bg: '#451a03', border: '#f59e0b', fg: '#fde68a', label: 'UNHELD IN AIR' };
+        default:
+          return { bg: '#1e293b', border: '#475569', fg: '#94a3b8', label: String(state || 'UNKNOWN') };
+      }
+    }
+
+    function updateActiveObjectsAndWarningsUI(frameIdx, frameObj) {
+      if (lastActiveObjUiFrame === frameIdx) return;
+      lastActiveObjUiFrame = frameIdx;
+
+      const listEl = document.getElementById('liveActiveObjectsList');
+      const fTag = document.getElementById('liveActiveObjFrameTag');
+      const warnCard = document.getElementById('livePhysicsWarningsCard');
+      const warnList = document.getElementById('livePhysicsWarningsList');
+      const warnBadge = document.getElementById('liveWarningsCountBadge');
+      if (!listEl || !currentTrajectory) return;
+
+      if (fTag) fTag.textContent = `f=${frameIdx}`;
+
+      const sceneObjs = Array.isArray(currentTrajectory.scene_objects) ? currentTrajectory.scene_objects : [];
+      const activeRows = [];
+
+      if (sceneObjs.length > 0) {
+        sceneObjs.forEach((o, k) => {
+          const tr = Array.isArray(o.trajectory_6dof) ? o.trajectory_6dof : null;
+          const st = (tr && frameIdx < tr.length) ? tr[frameIdx] : null;
+          const isPrimary = (k === 0);
+          const isVis = isPrimary ? true : Boolean(st && st.visible);
+          if (!isVis) return;
+          const physState = (st && st.physics_state)
+            ? st.physics_state
+            : (isPrimary && frameObj && frameObj.wp_physics_state ? frameObj.wp_physics_state : (o.held_by === 'TABLETOP' ? 'RESTING_ON_SUPPORT' : 'HELD_RH'));
+          activeRows.push({
+            name: o.name || currentTrajectory.workpiece_name || `Object ${k}`,
+            state: physState,
+            isPrimary,
+          });
+        });
+      } else {
+        const wpState = (frameObj && frameObj.wp_physics_state) ? frameObj.wp_physics_state : 'HELD_RH';
+        activeRows.push({
+          name: currentTrajectory.workpiece_name || 'Primary Workpiece',
+          state: wpState,
+          isPrimary: true,
+        });
+      }
+
+      listEl.innerHTML = activeRows.map(r => {
+        const s = _physicsStateBadgeStyle(r.state);
+        return `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; background:#070b14; border:1px solid #1e293b; border-radius:4px; padding:4px 6px;">
+          <span style="color:${r.isPrimary ? '#f8fafc' : '#cbd5e1'}; font-weight:${r.isPrimary ? '700' : '500'}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${r.name}">${r.isPrimary ? '★ ' : '• '}${r.name}</span>
+          <span style="flex-shrink:0; font-size:8.5px; font-family:monospace; font-weight:800; padding:1px 6px; border-radius:3px; background:${s.bg}; border:1px solid ${s.border}; color:${s.fg};">${s.label}</span>
+        </div>`;
+      }).join('');
+
+      // Physical Sanity Warnings (live frame highlights + clip-level soft warnings)
+      if (!warnList || !warnBadge) return;
+      const frameWarns = new Set(Array.isArray(frameObj && frameObj.active_warnings) ? frameObj.active_warnings : []);
+      const clipWarns = Array.isArray(currentTrajectory.physics_warnings) ? currentTrajectory.physics_warnings : [];
+      const realWarnCount = clipWarns.filter(w => w.severity !== 'info').length;
+
+      if (realWarnCount === 0 && frameWarns.size === 0) {
+        warnBadge.textContent = clipWarns.length > 0 ? `${clipWarns.length} info` : '0 warnings';
+        warnBadge.style.background = '#064e3b';
+        warnBadge.style.color = '#6ee7b7';
+        if (warnCard) warnCard.style.borderColor = '#1e3a5f';
+      } else {
+        warnBadge.textContent = frameWarns.size > 0
+          ? `${frameWarns.size} ACTIVE NOW · ${realWarnCount} clip`
+          : `${realWarnCount} warning${realWarnCount > 1 ? 's' : ''}`;
+        warnBadge.style.background = frameWarns.size > 0 ? '#78350f' : '#451a03';
+        warnBadge.style.color = '#fde68a';
+        if (warnCard) warnCard.style.borderColor = frameWarns.size > 0 ? '#f59e0b' : '#92400e';
+      }
+
+      if (clipWarns.length === 0) {
+        warnList.innerHTML = `<span style="color:#34d399;">✓ No physical sanity warnings detected.</span>`;
+      } else {
+        warnList.innerHTML = clipWarns.map(w => {
+          const isNow = frameWarns.has(w.code);
+          const isInfo = w.severity === 'info';
+          const bg = isNow ? (isInfo ? '#082f49' : '#78350f') : '#070b14';
+          const bdr = isNow ? (isInfo ? '#38bdf8' : '#f59e0b') : (isInfo ? '#0369a1' : '#78350f');
+          const fg = isInfo ? '#7dd3fc' : (isNow ? '#fef08a' : '#fbbf24');
+          const icon = isInfo ? 'ℹ' : (isNow ? '⚠ NOW' : '⚠');
+          return `<div style="background:${bg}; border:1px solid ${bdr}; border-radius:4px; padding:4px 6px; color:${fg}; line-height:1.3;">
+            <div style="display:flex; justify-content:space-between; font-weight:800;">
+              <span>${icon} ${w.code}</span>
+              <span>${Math.round((w.frame_ratio || 0) * 100)}% (${w.frame_count || 0}f)</span>
+            </div>
+            <div style="color:#cbd5e1; font-size:8.5px; margin-top:1px;">${w.detail || ''}</div>
+          </div>`;
+        }).join('');
+      }
+    }
     let manoRhMesh = null;
     let manoLhMesh = null;
     let manoKfIndices = { rh: [], lh: [] };
@@ -1871,8 +2008,8 @@
           : (Array.isArray(clip.scene_objects) && clip.scene_objects.length > 0 ? clip.scene_objects : null);
 
         if (sceneObjs) {
-          const manipulated = sceneObjs.filter((o, idx) => idx === 0 || (o.held_by && o.held_by !== 'TABLETOP'));
-          const staticCtx = sceneObjs.filter((o, idx) => idx > 0 && (!o.held_by || o.held_by === 'TABLETOP'));
+          const manipulated = sceneObjs.filter((o, idx) => idx === 0 || Boolean(o.obj_url) || (o.held_by && o.held_by !== 'TABLETOP'));
+          const staticCtx = sceneObjs.filter((o, idx) => idx > 0 && !o.obj_url && (!o.held_by || o.held_by === 'TABLETOP'));
           const staticSec = document.getElementById('staticObjectsSection');
           const staticList = document.getElementById('staticObjectsList');
           if (staticSec && staticList) {
@@ -2330,8 +2467,9 @@
       if (!Array.isArray(sceneObjs) || sceneObjs.length <= 1) return;
       for (let idx = 1; idx < sceneObjs.length; idx++) {
         const o = sceneObjs[idx];
-        // Only render actively manipulated secondary objects in 3D (static tabletop context stays in Scene Info)
-        if (!o.held_by || o.held_by === 'TABLETOP') continue;
+        // Render every secondary object that has a 3D mesh or active trajectory (including tabletop/resting objects)
+        const has3dTraj = Array.isArray(o.trajectory_6dof) && o.trajectory_6dof.some(st => st && st.visible);
+        if (!o.obj_url && !has3dTraj && (!o.held_by || o.held_by === 'TABLETOP')) continue;
         const dims = (Array.isArray(o.dims_mm) && o.dims_mm.length === 3) ? o.dims_mm : [45, 45, 90];
         const col = o.color_hex ? parseInt(o.color_hex.replace('#', ''), 16) : 0xa78bfa;
         const holderGroup = new THREE.Group();
@@ -2570,6 +2708,7 @@
         if (mySeq !== clipSelectSeq) return;
         if (trajRes.ok) {
           currentTrajectory = await trajRes.json();
+          lastActiveObjUiFrame = -1;
           renderQualityGateUI(currentClip, currentTrajectory);
           rebuildSecondarySceneObjects(currentTrajectory.scene_objects || []);
           rebuildManoMeshes(currentTrajectory);
@@ -2579,6 +2718,23 @@
             if (elMass) elMass.textContent = `${p.estimated_mass_g}g (${p.density_g_cm3} g/cm\u00B3) | Grip: ${p.min_grip_force_n}N`;
             const elHudMass = document.getElementById('hudMassBadge');
             if (elHudMass) elHudMass.textContent = `${p.estimated_mass_g}g`;
+          }
+          const elSupport = document.getElementById('lblSupportPlane');
+          if (elSupport) {
+            const sp = currentTrajectory && currentTrajectory.support_plane_mm;
+            if (sp && sp.y_mm !== undefined) {
+              if (sp.detected || sp.type === 'tabletop') {
+                const tiltTxt = (sp.tilt_deg && sp.tilt_deg > 0.2) ? ` · tilt ${sp.tilt_deg}°` : '';
+                elSupport.textContent = `Tabletop: Y = ${sp.y_mm} mm${tiltTxt} (Floor: ${sp.ground_floor_y_mm ?? sp.y_mm} mm)`;
+                elSupport.style.color = '#34d399';
+              } else {
+                elSupport.textContent = `Ground Floor: Y = ${sp.ground_floor_y_mm ?? sp.y_mm} mm (No Tabletop)`;
+                elSupport.style.color = '#fbbf24';
+              }
+            } else {
+              elSupport.textContent = '—';
+              elSupport.style.color = '#94a3b8';
+            }
           }
           if (currentTrajectory && currentTrajectory.anthropometrics) {
             const a = currentTrajectory.anthropometrics;
@@ -4218,6 +4374,9 @@
           });
         }
 
+        // 2b-live. Update Active Objects on Screen (live physics state) + Physical Sanity Warnings
+        updateActiveObjectsAndWarningsUI(idx0, f0);
+
         // 2c. Animate continuous 778-vertex watertight MANO hand meshes (when exported by WiLoR GPU)
         if (currentTrajectory && (manoRhMesh || manoLhMesh)) {
           const rhW = (f0.rh_joints && f0.rh_joints[0]) ? f0.rh_joints[0] : null;
@@ -4296,7 +4455,7 @@
         updateContactMarkers(f0.contacts || null);
 
         // 5. Render 1:1 Video-to-3D Superposition Overlay on Video Player
-        renderVideoCanvasOverlay(f0, f1, alpha);
+        renderVideoCanvasOverlay(f0, f1, alpha, idx0, idx1);
       } else {
         if (ho3dGhostRig) {
           ho3dGhostRig.skinGroup.visible = false;
@@ -4314,7 +4473,7 @@
     }
 
     // ---------------- 1:1 PIXEL-PERFECT VIDEO DUAL-OVERLAY RENDERER ----------------
-    function renderVideoCanvasOverlay(f0, f1, alpha) {
+    function renderVideoCanvasOverlay(f0, f1, alpha, idx0 = 0, idx1 = 0) {
       const canvas = document.getElementById('videoOverlayCanvas');
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
@@ -4441,7 +4600,7 @@
           ctx.stroke();
         }
 
-        // 2. Draw 8-corner 3D Bounding Box edges if available
+        // 2. Draw 8-corner 3D Glass-Cage Parallelepiped (translucent faces + dashed back edges + crisp front edges)
         if (bbox0 && bbox1 && bbox0.length === 8 && bbox1.length === 8) {
           const corners = [];
           for (let k = 0; k < 8; k++) {
@@ -4449,19 +4608,59 @@
             const by = toPxY(bbox0[k][1] + (bbox1[k][1] - bbox0[k][1]) * alpha);
             corners.push([bx, by]);
           }
-          const BBOX_EDGES = [
-            [0, 1], [1, 2], [2, 3], [3, 0], // Bottom face
-            [4, 5], [5, 6], [6, 7], [7, 4], // Top face
-            [0, 4], [1, 5], [2, 6], [3, 7]  // Vertical pillars
-          ];
-          ctx.lineWidth = Math.max(1.8, w * 0.003);
+          // Translucent glass-cage tint on front face (0-1-2-3) and top face (2-3-7-6)
+          ctx.save();
+          ctx.fillStyle = colorFill || 'rgba(56, 189, 248, 0.12)';
+          for (const face of [[0, 1, 2, 3], [2, 3, 7, 6]]) {
+            ctx.beginPath();
+            ctx.moveTo(corners[face[0]][0], corners[face[0]][1]);
+            for (let fi = 1; fi < 4; fi++) ctx.lineTo(corners[face[fi]][0], corners[face[fi]][1]);
+            ctx.closePath();
+            ctx.fill();
+          }
+          // Back face (4-5-6-7): thinner dashed edges for clear 3D depth perception
+          ctx.setLineDash([4, 3]);
+          ctx.lineWidth = Math.max(1.1, w * 0.0018);
           ctx.strokeStyle = colorStroke;
-          for (const [c1, c2] of BBOX_EDGES) {
+          ctx.globalAlpha = videoOverlayOpacity * 0.55;
+          for (const [c1, c2] of [[4, 5], [5, 6], [6, 7], [7, 4]]) {
             ctx.beginPath();
             ctx.moveTo(corners[c1][0], corners[c1][1]);
             ctx.lineTo(corners[c2][0], corners[c2][1]);
             ctx.stroke();
           }
+          // Depth pillars (0-4, 1-5, 2-6, 3-7) + Front face (0-1-2-3): crisp solid edges
+          ctx.setLineDash([]);
+          ctx.globalAlpha = videoOverlayOpacity;
+          ctx.lineWidth = Math.max(1.8, w * 0.0028);
+          for (const [c1, c2] of [[0, 4], [1, 5], [2, 6], [3, 7], [0, 1], [1, 2], [2, 3], [3, 0]]) {
+            ctx.beginPath();
+            ctx.moveTo(corners[c1][0], corners[c1][1]);
+            ctx.lineTo(corners[c2][0], corners[c2][1]);
+            ctx.stroke();
+          }
+          // Corner vertices dots for glass-cage legibility
+          ctx.fillStyle = colorStroke;
+          for (let k = 0; k < 4; k++) {
+            ctx.beginPath();
+            ctx.arc(corners[k][0], corners[k][1], 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Floating label at top-center of the 3D cage (works for primary AND secondary objects!)
+          if (badgeText && !(cent0 && cent1)) {
+            const topY = Math.min(...corners.map(c => c[1]));
+            const midX = corners.reduce((s, c) => s + c[0], 0) / 8.0;
+            ctx.font = 'bold 9px monospace';
+            const tw = ctx.measureText(badgeText).width;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+            ctx.fillRect(midX - tw / 2 - 4, topY - 18, tw + 8, 15);
+            ctx.strokeStyle = colorStroke;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(midX - tw / 2 - 4, topY - 18, tw + 8, 15);
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillText(badgeText, midX - tw / 2, topY - 7);
+          }
+          ctx.restore();
         }
 
         // 3. Draw Centroid & Floating Badge
@@ -4525,6 +4724,31 @@
           '#34d399', 'rgba(52, 211, 153, 0.18)',
           `${wpLabel} (Solver)`
         );
+        // Superpose 8-corner 3D parallelepiped of EVERY visible secondary object onto the 2D video
+        if (currentTrajectory && Array.isArray(currentTrajectory.scene_objects) && currentTrajectory.scene_objects.length > 1) {
+          const secPalette = ['#f59e0b', '#a78bfa', '#38bdf8', '#fb7185', '#2dd4bf'];
+          for (let k = 1; k < currentTrajectory.scene_objects.length; k++) {
+            const so = currentTrajectory.scene_objects[k];
+            const tr = Array.isArray(so.trajectory_6dof) ? so.trajectory_6dof : null;
+            if (!tr || idx0 >= tr.length) continue;
+            const st0 = tr[idx0];
+            const st1 = tr[Math.min(idx1, tr.length - 1)] || st0;
+            if (!st0 || !st0.visible) continue;
+            const b0_8 = (Array.isArray(st0.bbox_3d_2d) && st0.bbox_3d_2d.length === 8) ? st0.bbox_3d_2d : null;
+            const b1_8 = (st1 && Array.isArray(st1.bbox_3d_2d) && st1.bbox_3d_2d.length === 8) ? st1.bbox_3d_2d : b0_8;
+            const strokeCol = so.color_hex || secPalette[(k - 1) % secPalette.length];
+            const stateTag = st0.physics_state ? ` [${st0.physics_state}]` : '';
+            if (b0_8) {
+              drawWorkpieceOverlay(
+                b0_8, b1_8,
+                null, null,
+                null, null,
+                strokeCol, 'rgba(245, 158, 11, 0.12)',
+                `${(so.name || 'Obj ' + k).slice(0, 26)}${stateTag}`
+              );
+            }
+          }
+        }
       }
 
       // 3. Dynamic Watermark Badges

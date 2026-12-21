@@ -774,6 +774,13 @@ def process_sliced_mp4(
         "frames": frames,
     }
 
+    # Pass 6: Dense 2D Tracking + Visual Render-and-Compare 3D Orientation + Joint Scene Physics & Warnings
+    try:
+        from src.physics_sanitizer.joint_scene_physics import align_and_couple_scene_trajectory
+        align_and_couple_scene_trajectory(traj, video_path=mp4_path, models_dir=models_dir)
+    except Exception as _jsp_err:
+        print(f"  [!] Joint scene physics alignment skipped ({_jsp_err})", flush=True)
+
     yield_audit = yfilter.audit_trajectory(traj)
     traj["yield_audit"] = yield_audit
 

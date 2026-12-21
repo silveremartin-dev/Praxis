@@ -60,8 +60,15 @@ Praxis runs **100% offline with zero API keys** via the verified local physical 
    * Implemented & verified: Unified adapters (`src/ingestion/mocap_dataset_adapters.py`) and benchmark runner (`scripts/run_multidataset_mocap_benchmark.py`) covering **DexYCB**, **HO3D-v3**, **OakInk**, and **ARCTIC** (`docs/benchmarks/multidataset_mocap_results.json`), plus automated Opsis ↔ Praxis integration contract tests (`tests/integration/test_opsis_praxis_contract.py`).
    * *Architecture decision*: **Gemini Vision (Free Tier)** remains the default VLM provider (higher accuracy & zero local VRAM footprint compared to local Ollama).
 
-### Stage 4 — Cloud Production Scaling & Real-Robot Transfer (Planned)
-* Containerized Spot GPU workers (GCP L4 / A10G), targeting **45–65 certified episodes/hour** at **\$0.15–\$0.30/demo** (see [`THROUGHPUT_AND_UNIT_ECONOMICS.md`](THROUGHPUT_AND_UNIT_ECONOMICS.md)), and Hugging Face Hub LeRobot policy benchmarking (**ACT**, **Diffusion Policy**, **$\pi_0$**).
+### Stage 4 — Dual-Stream Praxis + Opsis Orchestration, Homogeneous 3D Dynamics & Cloud Scaling (In Progress / Planned)
+1. **Dual-Stream Architecture (`Praxis` Hands + `Opsis` Object Bag — Zero 3D Mesh Generation / Zero Gemini 3D in Praxis)**:
+   * On any new video, **Praxis launches a dual stream**:
+     * **Stream A (Praxis)**: extracts 3D bimanual hands (`WiLoR` / `TemporalHandLifterNet`).
+     * **Stream B (Opsis)**: Praxis dispatches the video to **Opsis**, which handles the entire object decision tree internally (Opsis Phase 8): *(1)* video already known → instant cache hit; *(2)* unknown video with known objects recognized on keyframes → canonical mesh retrieval from Opsis's global catalog + `bbox_2d` (skipping redundant 3D mesh generation unless `--force-reconstruct` is set); *(3)* new objects → full 3D reconstruction + catalog registration.
+   * **Praxis Dynamic 3D Sandbox (Implemented)**: Once both streams return, Praxis reconciles the **homogeneous object bag** (`scene_objects[0..N]`, no rigid "primary workpiece" privilege) + `bbox_2d` + 3D hands into a physically certified 3D manipulation scene: dense 30 fps 2D optical-flow tracking (`dense_object_tracker_2d.py`), visual Render-and-Compare initial 3D orientation (`visual_6dof_orienter.py`), 2D-anchored hand alignment + 1.6G kinematic limiter (`joint_scene_physics.py`), projective 2D→3D placement, tilted 3D support plane + ground floor, SDF non-penetration (hollow-container aware), open-hand vs. bimanual grasp physics, and live 45° trapezoid glass-cage overlays.
+2. **Dense GPU Out-of-Plane 6-DoF Rotation & Cloud Production Scaling**:
+   * Dense GPU 6-DoF visual rotation tracking (**FoundationPose**) for unconstrained in-hand reorientation.
+   * Containerized Spot GPU workers (GCP L4 / A10G), targeting **45–65 certified episodes/hour** at **\$0.15–\$0.30/demo** (see [`THROUGHPUT_AND_UNIT_ECONOMICS.md`](THROUGHPUT_AND_UNIT_ECONOMICS.md)), and Hugging Face Hub LeRobot policy benchmarking (**ACT**, **Diffusion Policy**, **$\pi_0$**).
 
 ---
 

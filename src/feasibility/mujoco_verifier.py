@@ -441,7 +441,11 @@ class MuJoCoVerifier:
 
         wp0 = sampled_frames[0].get("workpiece_pos", [0.0, 0.0, 0.0])
         min_y_mm = min(float(f.get("workpiece_pos", [0.0, 0.0, 0.0])[1]) for f in sampled_frames)
-        z_floor_m = (min_y_mm / 1000.0) - (h_m * 0.5) - 0.002
+        sp_info = traj_data.get("support_plane_mm") or {}
+        if isinstance(sp_info, dict) and sp_info.get("ground_floor_y_mm") is not None:
+            z_floor_m = float(sp_info["ground_floor_y_mm"]) / 1000.0 - 0.002
+        else:
+            z_floor_m = (min_y_mm / 1000.0) - (h_m * 0.5) - 0.002
 
         init_x = float(wp0[0]) / 1000.0
         init_y = float(wp0[2]) / 1000.0
