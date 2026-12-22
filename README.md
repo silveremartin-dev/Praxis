@@ -94,10 +94,19 @@ Praxis Studio provides side-by-side synchronized video playback, 1:1 2D/3D skele
 | :---: | :---: |
 | ![Praxis Studio — Bimanual Drop Key](docs/images/praxis_studio_bimanual_dropkey.jpg) | ![Praxis Studio — Object Info 3D Previews](docs/images/praxis_studio_object_info.jpg) |
 
-### Launch
-* **Windows**: Double-click `start_web_browser.bat`
-* **Linux / macOS**: Run `./start_web_browser.sh`
-* **Python CLI**:
+### Launch Praxis Studio & Download Full 20-Clip Demo Corpus
+
+* **Instant 3-Clip Showcase (included in Git)**: A fresh `git clone` already contains **3 ready-to-play clips** (*PS5 DualSense Edge*, *Victorinox Club Knife*, *American Lock 1100*) with bimanual hand/object trajectories and textured 3D meshes so Praxis Studio launches immediately with zero setup.
+* **Full 20-Clip YouTube Corpus (GitHub Release [`v1.0-demo-corpus`](https://github.com/silveremartin-dev/Praxis/releases/tag/v1.0-demo-corpus), `316.0 MB`)**: Download and extract all 20 YouTube manipulation clips, bimanual 3D trajectories, and textured 3D meshes in one command:
+```bash
+python scripts/download_demo_bundle.py
+```
+*(Optional flags: `--tag v1.0-demo-corpus`, `--dest <folder>`)*
+
+* **Start Praxis Studio**:
+  * **Windows**: Double-click `start_web_browser.bat`
+  * **Linux / macOS**: Run `./start_web_browser.sh`
+  * **Python CLI**:
 ```bash
 python src/studio/run.py 8055
 ```
