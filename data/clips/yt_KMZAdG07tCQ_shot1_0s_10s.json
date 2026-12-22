@@ -1,0 +1,348 @@
+{
+  "id": "yt_KMZAdG07tCQ_shot1_0s_10s",
+  "clip_id": "yt_KMZAdG07tCQ_shot1_0s_10s",
+  "video_url": "/data/clips/yt_KMZAdG07tCQ_shot1_0s_10s.mp4",
+  "duration_sec": 10.5,
+  "fps": 30.0,
+  "total_frames": 315,
+  "workpiece": "Victorinox Swiss Army Knife Collectors Society presentation box",
+  "input_validation": {
+    "status": "PASSED",
+    "passed": true,
+    "score": 1.0,
+    "checks": [
+      {
+        "key": "continuous_shot",
+        "label": "Continuous Shot",
+        "passed": true,
+        "value": "0 cuts \u00b7 10.5s",
+        "threshold": "0 cuts, >= 1.5s",
+        "detail": "Min HSV correlation=0.90"
+      },
+      {
+        "key": "hands_present",
+        "label": "Hands Present",
+        "passed": true,
+        "value": "100% frames",
+        "threshold": ">= 55%",
+        "detail": "Median skin area=15.5%"
+      },
+      {
+        "key": "object_manipulated",
+        "label": "Object Manipulated",
+        "passed": true,
+        "value": "edges 30.0% \u00b7 \u03944.0",
+        "threshold": "edges >= 2.5%, \u0394 >= 0.6",
+        "detail": "Non-skin object structure & manipulation motion in hand zone"
+      },
+      {
+        "key": "hand_scale_framing",
+        "label": "Hand Framing",
+        "passed": true,
+        "value": "Optimal (15.5%)",
+        "threshold": "2.5%\u201355% area",
+        "detail": "Hand span=60% of frame"
+      },
+      {
+        "key": "front_view_pov",
+        "label": "Front / POV View",
+        "passed": true,
+        "value": "100% front",
+        "threshold": ">= 45%",
+        "detail": "Tabletop / egocentric lower-lateral hand entry"
+      }
+    ],
+    "rejection_reasons": [],
+    "metrics": {
+      "sampled_frames": 21,
+      "duration_sec": 10.5,
+      "fps": 30.0,
+      "cut_count": 0,
+      "min_hist_corr": 0.899,
+      "hand_presence_ratio": 1.0,
+      "median_skin_ratio": 0.1546,
+      "median_hand_span_ratio": 0.6,
+      "object_edge_density": 0.2997,
+      "mean_motion_energy": 4.02,
+      "front_view_ratio": 1.0
+    }
+  },
+  "yield_audit": {
+    "status": "REJECTED",
+    "filter_score": 0.0,
+    "camera_stability": 0.0,
+    "hand_pose_quality": 0.0,
+    "object_model_quality": 1.0,
+    "penetration_constraint": 1.0,
+    "max_penetration_mm": 0.0,
+    "urdf_feasibility": 0.0,
+    "egocentric_pov_score": 1.0,
+    "is_egocentric_pov": true,
+    "target_robot": "unitree_h1",
+    "rejection_reasons": [
+      "low_camera_stability(0.00)",
+      "low_hand_pose_quality(0.00)",
+      "urdf_infeasible(0.00)"
+    ],
+    "output_checks": [
+      {
+        "key": "hand_pose_quality",
+        "label": "Hand Pose 3D",
+        "passed": false,
+        "value": "0%",
+        "threshold": ">= 50%",
+        "detail": "Stability=0.00, median hand=182.5mm"
+      },
+      {
+        "key": "object_model_quality",
+        "label": "Object 3D Model",
+        "passed": true,
+        "value": "100%",
+        "threshold": ">= 60%",
+        "detail": "Dims=OK, Mesh=OK, Jumps=0.0%"
+      },
+      {
+        "key": "contact_physics_sdf",
+        "label": "SDF Contact",
+        "passed": true,
+        "value": "0.00 mm",
+        "threshold": "<= 1.0 mm",
+        "detail": "Zero interpenetration barrier"
+      },
+      {
+        "key": "robot_urdf_feasibility",
+        "label": "Robot URDF",
+        "passed": false,
+        "value": "0%",
+        "threshold": ">= 70%",
+        "detail": "Target unitree_h1 velocity & workspace limits"
+      }
+    ],
+    "hand_detail": {
+      "median_hand_len_mm": 182.5,
+      "anthro_ok": true,
+      "has_nan": false,
+      "mean_abs_mpjpe_mm": null
+    },
+    "object_detail": {
+      "dims_ok": true,
+      "mass_ok": true,
+      "mesh_ok": true,
+      "has_nan": false,
+      "jump_frac": 0.0
+    }
+  },
+  "scene_objects": [
+    {
+      "object_id": "obj_0",
+      "name": "Victorinox Swiss Army Knife Collectors Society presentation box",
+      "role": "container",
+      "function": "packaging_or_unboxing",
+      "held_by": "RH",
+      "t_appear_sec": 0.0,
+      "t_disappear_sec": 9.93,
+      "frame_appear": 0,
+      "frame_disappear": 298,
+      "mass_g": 180.0,
+      "dims_mm": [
+        222.0,
+        122.1,
+        72.1
+      ],
+      "material": "cardboard_contents",
+      "min_grip_force_n": 4.57,
+      "provider": "gemini_vision_grounded",
+      "gemini_model": "gemini-3.5-flash-lite",
+      "gemini_3d_model": "gemini-3.5-flash-lite",
+      "confidence": 0.9,
+      "obj_url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_workpiece.obj",
+      "mesh_variants_scored": [
+        {
+          "id": "gemini3d",
+          "label": "Gemini 3D CAD (Multi-View)",
+          "url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_workpiece_gemini3d.obj",
+          "score": 0.71
+        },
+        {
+          "id": "hunyuan3d",
+          "label": "Hunyuan3D-2mv / 2mini",
+          "url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_workpiece_hunyuan3d.obj",
+          "score": 0.638
+        },
+        {
+          "id": "sf3d",
+          "label": "TripoSR / SF3D",
+          "url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_workpiece_sf3d.obj",
+          "score": 0.602
+        },
+        {
+          "id": "silhouette",
+          "label": "Sculpted Silhouette",
+          "url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_workpiece_silhouette.obj",
+          "score": 0.78
+        },
+        {
+          "id": "triposg",
+          "label": "TripoSG",
+          "url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_workpiece_triposg.obj",
+          "score": 0.566
+        }
+      ],
+      "mesh_solver": "Gemini 3D CAD (Multi-View) (gemini3d=0.71, hunyuan3d=0.64, sf3d=0.60, silhouette=0.78, triposg=0.57) + vggt 6-Face Bake (6 views)",
+      "color_hex": "#38bdf8",
+      "intervals": [
+        {
+          "frame_in": 0,
+          "frame_out": 298,
+          "t_in": 0.0,
+          "t_out": 9.93
+        }
+      ],
+      "multi_angle_count": 6,
+      "best_bbox": [
+        261,
+        210,
+        1065,
+        567
+      ],
+      "best_frame_idx": 283,
+      "initial_quat_xyzw": [
+        0.0,
+        0.0,
+        -0.13053,
+        0.99144
+      ],
+      "orientation_audit": {
+        "solved": true,
+        "score": 0.3334,
+        "silhouette_iou": 0.2503,
+        "color_polarity_score": 0.4241,
+        "euler_deg_xyz": [
+          0.0,
+          0.0,
+          -15.0
+        ]
+      }
+    },
+    {
+      "object_id": "obj_1",
+      "name": "VSAKCS 2022 Club Knife Electrical Engineer",
+      "role": "tool",
+      "function": "scooping_or_transfer",
+      "held_by": "LH",
+      "t_appear_sec": 0.0,
+      "t_disappear_sec": 9.93,
+      "frame_appear": 0,
+      "frame_disappear": 298,
+      "mass_g": 85.0,
+      "dims_mm": [
+        113.3,
+        28.0,
+        18.3
+      ],
+      "material": "rigid_composite",
+      "min_grip_force_n": 2.5,
+      "provider": "gemini_vision_grounded",
+      "gemini_model": "gemini-3.5-flash-lite",
+      "gemini_3d_model": "gemini-3.5-flash-lite",
+      "confidence": 0.9,
+      "obj_url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_obj1.obj",
+      "mesh_variants_scored": [
+        {
+          "id": "hunyuan3d",
+          "label": "Hunyuan3D-2mv / 2mini",
+          "url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_obj1_hunyuan3d.obj",
+          "score": 0.865
+        },
+        {
+          "id": "triposg",
+          "label": "TripoSG",
+          "url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_obj1_triposg.obj",
+          "score": 0.73
+        },
+        {
+          "id": "gemini3d",
+          "label": "Gemini 3D CAD (Multi-View)",
+          "url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_obj1_gemini3d.obj",
+          "score": 0.769
+        },
+        {
+          "id": "silhouette",
+          "label": "Sculpted Silhouette",
+          "url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_obj1_silhouette.obj",
+          "score": 0.8
+        },
+        {
+          "id": "sf3d",
+          "label": "TripoSR / SF3D",
+          "url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_obj1_sf3d.obj",
+          "score": 0.5
+        }
+      ],
+      "mesh_solver": "Hunyuan3D-2mv / 2mini (hunyuan3d=0.86, triposg=0.73, gemini3d=0.77, silhouette=0.80, sf3d=0.50) + sam2 6-Face Bake (6 views)",
+      "color_hex": "#a78bfa",
+      "intervals": [
+        {
+          "frame_in": 0,
+          "frame_out": 298,
+          "t_in": 0.0,
+          "t_out": 9.93
+        }
+      ],
+      "multi_angle_count": 6,
+      "best_bbox": [
+        424,
+        505,
+        865,
+        605
+      ],
+      "best_frame_idx": 283,
+      "initial_quat_xyzw": [
+        0.0,
+        0.0,
+        -0.13053,
+        0.99144
+      ],
+      "orientation_audit": {
+        "solved": true,
+        "score": 0.2447,
+        "silhouette_iou": 0.4907,
+        "color_polarity_score": 0.1815,
+        "euler_deg_xyz": [
+          0.0,
+          0.0,
+          -15.0
+        ]
+      }
+    }
+  ],
+  "visual_object_id": {
+    "identified_name": "Victorinox Swiss Army Knife Collectors Society presentation box",
+    "provider": "gemini_vision_grounded",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "confidence": 0.9,
+    "estimated_dims_mm": [
+      200,
+      110,
+      65
+    ],
+    "estimated_mass_g": 180.0
+  },
+  "physical_spec": {
+    "name": "Victorinox Swiss Army Knife Collectors Society presentation box",
+    "dims_mm": [
+      200.0,
+      110.0,
+      65.0
+    ],
+    "mass_g": 340.0,
+    "material": "cardboard_contents",
+    "density_g_cm3": 0.55,
+    "fill_factor": 0.52,
+    "friction_coeff": 0.58,
+    "volumetric_check_g": 408.98,
+    "source": "category_prior:rigid_box+vlm_dims"
+  },
+  "obj_url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_workpiece.obj",
+  "physics_warnings": []
+}

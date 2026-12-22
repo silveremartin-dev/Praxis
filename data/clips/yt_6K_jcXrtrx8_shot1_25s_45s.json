@@ -1,0 +1,470 @@
+{
+  "id": "yt_6K_jcXrtrx8_shot1_25s_45s",
+  "clip_id": "yt_6K_jcXrtrx8_shot1_25s_45s",
+  "video_url": "/data/clips/yt_6K_jcXrtrx8_shot1_25s_45s.mp4",
+  "duration_sec": 20.02,
+  "fps": 23.98,
+  "total_frames": 480,
+  "workpiece": "PS5 DualSense Controller",
+  "input_validation": {
+    "status": "REJECTED",
+    "passed": false,
+    "score": 0.8,
+    "checks": [
+      {
+        "key": "continuous_shot",
+        "label": "Continuous Shot",
+        "passed": false,
+        "value": "1 cuts \u00b7 20.0s",
+        "threshold": "0 cuts, >= 1.5s",
+        "detail": "Min HSV correlation=-0.01"
+      },
+      {
+        "key": "hands_present",
+        "label": "Hands Present",
+        "passed": true,
+        "value": "92% frames",
+        "threshold": ">= 55%",
+        "detail": "Median skin area=35.1%"
+      },
+      {
+        "key": "object_manipulated",
+        "label": "Object Manipulated",
+        "passed": true,
+        "value": "edges 15.6% \u00b7 \u039419.6",
+        "threshold": "edges >= 2.5%, \u0394 >= 0.6",
+        "detail": "Non-skin object structure & manipulation motion in hand zone"
+      },
+      {
+        "key": "hand_scale_framing",
+        "label": "Hand Framing",
+        "passed": true,
+        "value": "Optimal (35.1%)",
+        "threshold": "2.5%\u201355% area",
+        "detail": "Hand span=99% of frame"
+      },
+      {
+        "key": "front_view_pov",
+        "label": "Front / POV View",
+        "passed": true,
+        "value": "100% front",
+        "threshold": ">= 45%",
+        "detail": "Tabletop / egocentric lower-lateral hand entry"
+      }
+    ],
+    "rejection_reasons": [
+      "continuous_shot(1 cuts \u00b7 20.0s)"
+    ],
+    "metrics": {
+      "sampled_frames": 40,
+      "duration_sec": 20.02,
+      "fps": 23.98,
+      "cut_count": 1,
+      "min_hist_corr": -0.008,
+      "hand_presence_ratio": 0.925,
+      "median_skin_ratio": 0.351,
+      "median_hand_span_ratio": 0.994,
+      "object_edge_density": 0.1563,
+      "mean_motion_energy": 19.55,
+      "front_view_ratio": 1.0
+    }
+  },
+  "yield_audit": {
+    "status": "CERTIFIED",
+    "filter_score": 1.0,
+    "camera_stability": 1.0,
+    "hand_pose_quality": 0.75,
+    "object_model_quality": 1.0,
+    "penetration_constraint": 1.0,
+    "max_penetration_mm": 0.0,
+    "urdf_feasibility": 1.0,
+    "egocentric_pov_score": 1.0,
+    "is_egocentric_pov": true,
+    "target_robot": "unitree_h1",
+    "rejection_reasons": [],
+    "output_checks": [
+      {
+        "key": "hand_pose_quality",
+        "label": "Hand Pose 3D",
+        "passed": true,
+        "value": "75%",
+        "threshold": ">= 50%",
+        "detail": "Stability=1.00, median hand=123.6mm"
+      },
+      {
+        "key": "object_model_quality",
+        "label": "Object 3D Model",
+        "passed": true,
+        "value": "100%",
+        "threshold": ">= 60%",
+        "detail": "Dims=OK, Mesh=OK, Jumps=0.0%"
+      },
+      {
+        "key": "contact_physics_sdf",
+        "label": "SDF Contact",
+        "passed": true,
+        "value": "0.00 mm",
+        "threshold": "<= 1.0 mm",
+        "detail": "Zero interpenetration barrier"
+      },
+      {
+        "key": "robot_urdf_feasibility",
+        "label": "Robot URDF",
+        "passed": true,
+        "value": "100%",
+        "threshold": ">= 70%",
+        "detail": "Target unitree_h1 velocity & workspace limits"
+      }
+    ],
+    "hand_detail": {
+      "median_hand_len_mm": 123.6,
+      "anthro_ok": true,
+      "has_nan": false,
+      "mean_abs_mpjpe_mm": null
+    },
+    "object_detail": {
+      "dims_ok": true,
+      "mass_ok": true,
+      "mesh_ok": true,
+      "has_nan": false,
+      "jump_frac": 0.0
+    }
+  },
+  "scene_objects": [
+    {
+      "object_id": "obj_0",
+      "name": "Sony PlayStation 5 DualSense Edge Wireless Controller",
+      "role": "workpiece",
+      "function": "bimanual_electronic_handling",
+      "held_by": "RH",
+      "t_appear_sec": 0.0,
+      "t_disappear_sec": 19.98,
+      "frame_appear": 0,
+      "frame_disappear": 479,
+      "mass_g": 280.0,
+      "dims_mm": [
+        207.8,
+        85.7,
+        137.6
+      ],
+      "material": "abs_polymer_electronics",
+      "min_grip_force_n": 7.49,
+      "provider": "gemini_vision_grounded",
+      "gemini_model": "gemini-3.5-flash-lite",
+      "gemini_3d_model": "gemini-3.5-flash-lite",
+      "confidence": 0.9,
+      "obj_url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_workpiece.obj",
+      "mesh_variants_scored": [
+        {
+          "id": "hunyuan3d",
+          "label": "Hunyuan3D-2mv / 2mini",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_workpiece_hunyuan3d.obj",
+          "score": 0.803
+        },
+        {
+          "id": "triposg",
+          "label": "TripoSG",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_workpiece_triposg.obj",
+          "score": 0.758
+        },
+        {
+          "id": "instantmesh",
+          "label": "InstantMesh (EasyHOI)",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_workpiece_instantmesh.obj",
+          "score": 0.728
+        },
+        {
+          "id": "sf3d",
+          "label": "TripoSR / SF3D",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_workpiece_sf3d.obj",
+          "score": 0.692
+        },
+        {
+          "id": "gemini3d",
+          "label": "Gemini 3D CAD (Multi-View)",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_workpiece_gemini3d.obj",
+          "score": 0.805
+        },
+        {
+          "id": "silhouette",
+          "label": "Sculpted Silhouette",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_workpiece_silhouette.obj",
+          "score": 0.806
+        }
+      ],
+      "mesh_solver": "Hunyuan3D-2mv / 2mini (hunyuan3d=0.80, triposg=0.76, instantmesh=0.73, sf3d=0.69, gemini3d=0.81, silhouette=0.81) + vggt 6-Face Bake (6 views)",
+      "color_hex": "#38bdf8",
+      "intervals": [
+        {
+          "frame_in": 0,
+          "frame_out": 323,
+          "t_in": 0.0,
+          "t_out": 13.47
+        },
+        {
+          "frame_in": 323,
+          "frame_out": 479,
+          "t_in": 13.47,
+          "t_out": 19.98
+        }
+      ],
+      "multi_angle_count": 6,
+      "best_bbox": [
+        247,
+        139,
+        1071,
+        688
+      ],
+      "best_frame_idx": 192,
+      "initial_quat_xyzw": [
+        0.0,
+        0.0,
+        -0.13053,
+        0.99144
+      ],
+      "orientation_audit": {
+        "solved": true,
+        "score": 0.6648,
+        "silhouette_iou": 0.7137,
+        "color_polarity_score": 0.5632,
+        "euler_deg_xyz": [
+          0.0,
+          0.0,
+          -15.0
+        ]
+      }
+    },
+    {
+      "object_id": "obj_1",
+      "name": "Plastic spudger pry tool",
+      "role": "tool",
+      "function": "rigid_tabletop_manipulation",
+      "held_by": "LH",
+      "t_appear_sec": 16.47,
+      "t_disappear_sec": 19.48,
+      "frame_appear": 395,
+      "frame_disappear": 467,
+      "mass_g": 215.0,
+      "dims_mm": [
+        65.9,
+        52.6,
+        121.6
+      ],
+      "material": "chrome_vanadium_steel_rubber",
+      "min_grip_force_n": 5.1,
+      "provider": "gemini_vision_grounded",
+      "gemini_model": "gemini-3.5-flash-lite",
+      "gemini_3d_model": "gemini-3.5-flash-lite",
+      "confidence": 0.9,
+      "obj_url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj1.obj",
+      "mesh_variants_scored": [
+        {
+          "id": "hunyuan3d",
+          "label": "Hunyuan3D-2mv / 2mini",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj1_hunyuan3d.obj",
+          "score": 0.794
+        },
+        {
+          "id": "sf3d",
+          "label": "TripoSR / SF3D",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj1_sf3d.obj",
+          "score": 0.785
+        },
+        {
+          "id": "instantmesh",
+          "label": "InstantMesh (EasyHOI)",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj1_instantmesh.obj",
+          "score": 0.66
+        },
+        {
+          "id": "silhouette",
+          "label": "Sculpted Silhouette",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj1_silhouette.obj",
+          "score": 0.788
+        },
+        {
+          "id": "triposg",
+          "label": "TripoSG",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj1_triposg.obj",
+          "score": 0.587
+        },
+        {
+          "id": "gemini3d",
+          "label": "Gemini 3D CAD (Multi-View)",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj1_gemini3d.obj",
+          "score": 0.661
+        }
+      ],
+      "mesh_solver": "Hunyuan3D-2mv / 2mini (hunyuan3d=0.79, sf3d=0.79, instantmesh=0.66, silhouette=0.79, triposg=0.59, gemini3d=0.66) + sam2 6-Face Bake (3 views)",
+      "color_hex": "#a78bfa",
+      "intervals": [
+        {
+          "frame_in": 395,
+          "frame_out": 467,
+          "t_in": 16.47,
+          "t_out": 19.48
+        }
+      ],
+      "multi_angle_count": 3,
+      "best_bbox": [
+        586,
+        372,
+        900,
+        532
+      ],
+      "best_frame_idx": 407,
+      "initial_quat_xyzw": [
+        -0.43046,
+        0.56099,
+        -0.56099,
+        0.43046
+      ],
+      "orientation_audit": {
+        "solved": true,
+        "score": 0.5416,
+        "silhouette_iou": 0.1925,
+        "color_polarity_score": 0.1175,
+        "euler_deg_xyz": [
+          -90.0,
+          0.0,
+          -105.0
+        ]
+      }
+    },
+    {
+      "object_id": "obj_2",
+      "name": "Sony PlayStation 5 DualSense Edge Wireless Controller packaging box",
+      "role": "container",
+      "function": "packaging_or_unboxing",
+      "held_by": "TABLETOP",
+      "t_appear_sec": 0.0,
+      "t_disappear_sec": 7.51,
+      "frame_appear": 0,
+      "frame_disappear": 180,
+      "mass_g": 400.0,
+      "dims_mm": [
+        214.8,
+        95.5,
+        250.6
+      ],
+      "material": "cardboard_contents",
+      "min_grip_force_n": 10.15,
+      "provider": "gemini_vision_grounded",
+      "gemini_model": "gemini-3.5-flash-lite",
+      "gemini_3d_model": "gemini-3.5-flash-lite",
+      "confidence": 0.9,
+      "obj_url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj2.obj",
+      "mesh_variants_scored": [
+        {
+          "id": "gemini3d",
+          "label": "Gemini 3D CAD (Multi-View)",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj2_gemini3d.obj",
+          "score": 0.827
+        },
+        {
+          "id": "sf3d",
+          "label": "TripoSR / SF3D",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj2_sf3d.obj",
+          "score": 0.781
+        },
+        {
+          "id": "hunyuan3d",
+          "label": "Hunyuan3D-2mv / 2mini",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj2_hunyuan3d.obj",
+          "score": 0.759
+        },
+        {
+          "id": "triposg",
+          "label": "TripoSG",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj2_triposg.obj",
+          "score": 0.724
+        },
+        {
+          "id": "instantmesh",
+          "label": "InstantMesh (EasyHOI)",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj2_instantmesh.obj",
+          "score": 0.72
+        },
+        {
+          "id": "silhouette",
+          "label": "Sculpted Silhouette",
+          "url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_obj2_silhouette.obj",
+          "score": 0.808
+        }
+      ],
+      "mesh_solver": "Gemini 3D CAD (Multi-View) (gemini3d=0.83, sf3d=0.78, hunyuan3d=0.76, triposg=0.72, instantmesh=0.72, silhouette=0.81) + sam2 6-Face Bake (4 views)",
+      "color_hex": "#f59e0b",
+      "intervals": [
+        {
+          "frame_in": 0,
+          "frame_out": 180,
+          "t_in": 0.0,
+          "t_out": 7.51
+        }
+      ],
+      "multi_angle_count": 4,
+      "best_bbox": [
+        131,
+        0,
+        1280,
+        663
+      ],
+      "best_frame_idx": 24,
+      "initial_quat_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "orientation_audit": {
+        "solved": true,
+        "score": 0.1753,
+        "silhouette_iou": 0.0951,
+        "color_polarity_score": 0.4573,
+        "euler_deg_xyz": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  ],
+  "visual_object_id": {
+    "identified_name": "Sony PlayStation 5 DualSense Edge Wireless Controller",
+    "provider": "gemini_vision_grounded",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "confidence": 0.9,
+    "estimated_dims_mm": [
+      160,
+      106,
+      66
+    ],
+    "estimated_mass_g": 325.0
+  },
+  "physical_spec": {
+    "name": "PS5 DualSense Controller",
+    "dims_mm": [
+      160.0,
+      66.0,
+      106.0
+    ],
+    "mass_g": 280.0,
+    "material": "abs_polymer_electronics",
+    "density_g_cm3": 1.08,
+    "fill_factor": 0.23,
+    "friction_coeff": 0.55,
+    "volumetric_check_g": 278.05,
+    "source": "manufacturer_spec:sony_cfi_zct1w"
+  },
+  "obj_url": "/data/models/yt_6K_jcXrtrx8_shot1_25s_45s_workpiece.obj",
+  "physics_warnings": [
+    {
+      "code": "MULTI_OBJECT_PLANE_DESYNC",
+      "severity": "warning",
+      "object_name": "Secondary Objects",
+      "frame_count": 244,
+      "frame_ratio": 0.508,
+      "detail": "Secondary object(s) >50 mm off primary workpiece Z-plane on 244 frame-instances"
+    }
+  ]
+}

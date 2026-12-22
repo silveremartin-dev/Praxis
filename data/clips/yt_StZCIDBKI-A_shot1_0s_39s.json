@@ -1,0 +1,480 @@
+{
+  "id": "yt_StZCIDBKI-A_shot1_0s_39s",
+  "clip_id": "yt_StZCIDBKI-A_shot1_0s_39s",
+  "video_url": "/data/clips/yt_StZCIDBKI-A_shot1_0s_39s.mp4",
+  "duration_sec": 39.5,
+  "fps": 30.0,
+  "total_frames": 1185,
+  "workpiece": "American Lock 1100 Padlock",
+  "input_validation": {
+    "status": "PASSED",
+    "passed": true,
+    "score": 1.0,
+    "checks": [
+      {
+        "key": "continuous_shot",
+        "label": "Continuous Shot",
+        "passed": true,
+        "value": "0 cuts \u00b7 39.5s",
+        "threshold": "0 cuts, >= 1.5s",
+        "detail": "Min HSV correlation=0.68"
+      },
+      {
+        "key": "hands_present",
+        "label": "Hands Present",
+        "passed": true,
+        "value": "100% frames",
+        "threshold": ">= 55%",
+        "detail": "Median skin area=26.3%"
+      },
+      {
+        "key": "object_manipulated",
+        "label": "Object Manipulated",
+        "passed": true,
+        "value": "edges 17.3% \u00b7 \u03946.7",
+        "threshold": "edges >= 2.5%, \u0394 >= 0.6",
+        "detail": "Non-skin object structure & manipulation motion in hand zone"
+      },
+      {
+        "key": "hand_scale_framing",
+        "label": "Hand Framing",
+        "passed": true,
+        "value": "Optimal (26.3%)",
+        "threshold": "2.5%\u201355% area",
+        "detail": "Hand span=99% of frame"
+      },
+      {
+        "key": "front_view_pov",
+        "label": "Front / POV View",
+        "passed": true,
+        "value": "100% front",
+        "threshold": ">= 45%",
+        "detail": "Tabletop / egocentric lower-lateral hand entry"
+      }
+    ],
+    "rejection_reasons": [],
+    "metrics": {
+      "sampled_frames": 79,
+      "duration_sec": 39.5,
+      "fps": 30.0,
+      "cut_count": 0,
+      "min_hist_corr": 0.675,
+      "hand_presence_ratio": 1.0,
+      "median_skin_ratio": 0.2626,
+      "median_hand_span_ratio": 0.989,
+      "object_edge_density": 0.1734,
+      "mean_motion_energy": 6.73,
+      "front_view_ratio": 1.0
+    }
+  },
+  "yield_audit": {
+    "status": "CERTIFIED",
+    "filter_score": 0.7499,
+    "camera_stability": 0.7499,
+    "hand_pose_quality": 0.7499,
+    "object_model_quality": 1.0,
+    "penetration_constraint": 1.0,
+    "max_penetration_mm": 0.0,
+    "urdf_feasibility": 1.0,
+    "egocentric_pov_score": 1.0,
+    "is_egocentric_pov": true,
+    "target_robot": "unitree_h1",
+    "rejection_reasons": [],
+    "output_checks": [
+      {
+        "key": "hand_pose_quality",
+        "label": "Hand Pose 3D",
+        "passed": true,
+        "value": "75%",
+        "threshold": ">= 50%",
+        "detail": "Stability=0.75, median hand=177.7mm"
+      },
+      {
+        "key": "object_model_quality",
+        "label": "Object 3D Model",
+        "passed": true,
+        "value": "100%",
+        "threshold": ">= 60%",
+        "detail": "Dims=OK, Mesh=OK, Jumps=0.0%"
+      },
+      {
+        "key": "contact_physics_sdf",
+        "label": "SDF Contact",
+        "passed": true,
+        "value": "0.00 mm",
+        "threshold": "<= 1.0 mm",
+        "detail": "Zero interpenetration barrier"
+      },
+      {
+        "key": "robot_urdf_feasibility",
+        "label": "Robot URDF",
+        "passed": true,
+        "value": "100%",
+        "threshold": ">= 70%",
+        "detail": "Target unitree_h1 velocity & workspace limits"
+      }
+    ],
+    "hand_detail": {
+      "median_hand_len_mm": 177.7,
+      "anthro_ok": true,
+      "has_nan": false,
+      "mean_abs_mpjpe_mm": null
+    },
+    "object_detail": {
+      "dims_ok": true,
+      "mass_ok": true,
+      "mesh_ok": true,
+      "has_nan": false,
+      "jump_frac": 0.0
+    }
+  },
+  "scene_objects": [
+    {
+      "object_id": "obj_0",
+      "name": "American Lock 1100 red padlock",
+      "role": "workpiece",
+      "function": "mechanical_lock_actuation",
+      "held_by": "RH",
+      "t_appear_sec": 0.0,
+      "t_disappear_sec": 39.47,
+      "frame_appear": 0,
+      "frame_disappear": 1184,
+      "mass_g": 140.0,
+      "dims_mm": [
+        57.2,
+        24.7,
+        58.5
+      ],
+      "material": "anodized_aluminum_steel",
+      "min_grip_force_n": 5.15,
+      "provider": "gemini_vision_grounded",
+      "gemini_model": "gemini-3.5-flash-lite",
+      "gemini_3d_model": "gemini-3.5-flash-lite",
+      "confidence": 0.9,
+      "obj_url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_workpiece.obj",
+      "mesh_variants_scored": [
+        {
+          "id": "hunyuan3d",
+          "label": "Hunyuan3D-2mv / 2mini",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_workpiece_hunyuan3d.obj",
+          "score": 0.867
+        },
+        {
+          "id": "sf3d",
+          "label": "TripoSR / SF3D",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_workpiece_sf3d.obj",
+          "score": 0.713
+        },
+        {
+          "id": "triposg",
+          "label": "TripoSG",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_workpiece_triposg.obj",
+          "score": 0.708
+        },
+        {
+          "id": "gemini3d",
+          "label": "Gemini 3D CAD (Multi-View)",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_workpiece_gemini3d.obj",
+          "score": 0.803
+        },
+        {
+          "id": "silhouette",
+          "label": "Sculpted Silhouette",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_workpiece_silhouette.obj",
+          "score": 0.807
+        }
+      ],
+      "mesh_solver": "Hunyuan3D-2mv / 2mini (hunyuan3d=0.87, sf3d=0.71, triposg=0.71, gemini3d=0.80, silhouette=0.81) + vggt 6-Face Bake (6 views)",
+      "color_hex": "#38bdf8",
+      "intervals": [
+        {
+          "frame_in": 0,
+          "frame_out": 1169,
+          "t_in": 0.0,
+          "t_out": 38.97
+        },
+        {
+          "frame_in": 1169,
+          "frame_out": 1184,
+          "t_in": 38.97,
+          "t_out": 39.47
+        }
+      ],
+      "multi_angle_count": 6,
+      "best_bbox": [
+        483,
+        269,
+        808,
+        720
+      ],
+      "best_frame_idx": 1184,
+      "initial_quat_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "orientation_audit": {
+        "solved": true,
+        "score": 0.8781,
+        "silhouette_iou": 0.8731,
+        "color_polarity_score": 0.3793,
+        "euler_deg_xyz": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "object_id": "obj_1",
+      "name": "American Lock keys",
+      "role": "workpiece",
+      "function": "mechanical_lock_actuation",
+      "held_by": "LH",
+      "t_appear_sec": 0.0,
+      "t_disappear_sec": 39.47,
+      "frame_appear": 0,
+      "frame_disappear": 1184,
+      "mass_g": 140.0,
+      "dims_mm": [
+        57.2,
+        24.7,
+        58.5
+      ],
+      "material": "anodized_aluminum_steel",
+      "min_grip_force_n": 5.15,
+      "provider": "gemini_vision_grounded",
+      "gemini_model": "gemini-3.5-flash-lite",
+      "gemini_3d_model": "gemini-3.5-flash-lite",
+      "confidence": 0.9,
+      "obj_url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_obj1.obj",
+      "mesh_variants_scored": [
+        {
+          "id": "hunyuan3d",
+          "label": "Hunyuan3D-2mv / 2mini",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_obj1_hunyuan3d.obj",
+          "score": 0.708
+        },
+        {
+          "id": "triposg",
+          "label": "TripoSG",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_obj1_triposg.obj",
+          "score": 0.643
+        },
+        {
+          "id": "sf3d",
+          "label": "TripoSR / SF3D",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_obj1_sf3d.obj",
+          "score": 0.614
+        },
+        {
+          "id": "gemini3d",
+          "label": "Gemini 3D CAD (Multi-View)",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_obj1_gemini3d.obj",
+          "score": 0.749
+        },
+        {
+          "id": "silhouette",
+          "label": "Sculpted Silhouette",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_obj1_silhouette.obj",
+          "score": 0.774
+        }
+      ],
+      "mesh_solver": "Hunyuan3D-2mv / 2mini (hunyuan3d=0.71, triposg=0.64, sf3d=0.61, gemini3d=0.75, silhouette=0.77) + sam2 6-Face Bake (6 views)",
+      "color_hex": "#a78bfa",
+      "intervals": [
+        {
+          "frame_in": 0,
+          "frame_out": 895,
+          "t_in": 0.0,
+          "t_out": 29.83
+        },
+        {
+          "frame_in": 1169,
+          "frame_out": 1184,
+          "t_in": 38.97,
+          "t_out": 39.47
+        }
+      ],
+      "multi_angle_count": 6,
+      "best_bbox": [
+        858,
+        332,
+        1268,
+        720
+      ],
+      "best_frame_idx": 638,
+      "initial_quat_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "orientation_audit": {
+        "solved": true,
+        "score": 0.8204,
+        "silhouette_iou": 0.5913,
+        "color_polarity_score": 0.4883,
+        "euler_deg_xyz": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "object_id": "obj_2",
+      "name": "Lockwood cylinder core",
+      "role": "workpiece",
+      "function": "mechanical_lock_actuation",
+      "held_by": "TABLETOP",
+      "t_appear_sec": 18.73,
+      "t_disappear_sec": 38.97,
+      "frame_appear": 562,
+      "frame_disappear": 1169,
+      "mass_g": 70.0,
+      "dims_mm": [
+        22.7,
+        27.3,
+        45.5
+      ],
+      "material": "rigid_composite",
+      "min_grip_force_n": 2.06,
+      "provider": "gemini_vision_grounded",
+      "gemini_model": "gemini-3.5-flash-lite",
+      "gemini_3d_model": "gemini-3.5-flash-lite",
+      "confidence": 0.9,
+      "obj_url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_obj2.obj",
+      "mesh_variants_scored": [
+        {
+          "id": "hunyuan3d",
+          "label": "Hunyuan3D-2mv / 2mini",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_obj2_hunyuan3d.obj",
+          "score": 0.802
+        },
+        {
+          "id": "sf3d",
+          "label": "TripoSR / SF3D",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_obj2_sf3d.obj",
+          "score": 0.747
+        },
+        {
+          "id": "gemini3d",
+          "label": "Gemini 3D CAD (Multi-View)",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_obj2_gemini3d.obj",
+          "score": 0.837
+        },
+        {
+          "id": "triposg",
+          "label": "TripoSG",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_obj2_triposg.obj",
+          "score": 0.695
+        },
+        {
+          "id": "silhouette",
+          "label": "Sculpted Silhouette",
+          "url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_obj2_silhouette.obj",
+          "score": 0.803
+        }
+      ],
+      "mesh_solver": "Hunyuan3D-2mv / 2mini (hunyuan3d=0.80, sf3d=0.75, gemini3d=0.84, triposg=0.69, silhouette=0.80) + sam2 6-Face Bake (6 views)",
+      "color_hex": "#f59e0b",
+      "intervals": [
+        {
+          "frame_in": 562,
+          "frame_out": 1169,
+          "t_in": 18.73,
+          "t_out": 38.97
+        }
+      ],
+      "multi_angle_count": 6,
+      "best_bbox": [
+        352,
+        216,
+        590,
+        617
+      ],
+      "best_frame_idx": 759,
+      "initial_quat_xyzw": [
+        0.56099,
+        -0.43046,
+        0.43046,
+        -0.56099
+      ],
+      "orientation_audit": {
+        "solved": true,
+        "score": 0.8825,
+        "silhouette_iou": 0.8069,
+        "color_polarity_score": 0.789,
+        "euler_deg_xyz": [
+          -90.0,
+          0.0,
+          -75.0
+        ]
+      }
+    }
+  ],
+  "visual_object_id": {
+    "identified_name": "American Lock 1100 red padlock",
+    "provider": "gemini_vision_grounded",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "confidence": 0.9,
+    "estimated_dims_mm": [
+      40,
+      20,
+      90
+    ],
+    "estimated_mass_g": 120.0
+  },
+  "physical_spec": {
+    "name": "American Lock 1100 Padlock",
+    "dims_mm": [
+      44.0,
+      19.0,
+      45.0
+    ],
+    "mass_g": 140.0,
+    "material": "anodized_aluminum_steel",
+    "density_g_cm3": 3.8,
+    "fill_factor": 0.78,
+    "friction_coeff": 0.4,
+    "volumetric_check_g": 111.51,
+    "source": "manufacturer_spec:american_lock_1100"
+  },
+  "obj_url": "/data/models/yt_StZCIDBKI-A_shot1_0s_39s_workpiece.obj",
+  "physics_warnings": [
+    {
+      "code": "FLOATING_UNHELD_OBJECT",
+      "severity": "warning",
+      "object_name": "American Lock 1100 Padlock",
+      "frame_count": 41,
+      "frame_ratio": 0.035,
+      "detail": "American Lock 1100 Padlock unheld in air without detected support on 41/1185 frames"
+    },
+    {
+      "code": "UNHELD_SELF_MOTION",
+      "severity": "warning",
+      "object_name": "American Lock 1100 Padlock",
+      "frame_count": 31,
+      "frame_ratio": 0.026,
+      "detail": "American Lock 1100 Padlock moving (>20 mm/s) without hand contact on 31/1185 frames"
+    },
+    {
+      "code": "ROLLING_ON_SUPPORT",
+      "severity": "info",
+      "object_name": "American Lock 1100 Padlock",
+      "frame_count": 79,
+      "frame_ratio": 0.067,
+      "detail": "American Lock 1100 Padlock rolling/sliding on support plane without hand contact (79 frames \u2014 physically allowed)"
+    },
+    {
+      "code": "MULTI_OBJECT_PLANE_DESYNC",
+      "severity": "warning",
+      "object_name": "Secondary Objects",
+      "frame_count": 12,
+      "frame_ratio": 0.01,
+      "detail": "Secondary object(s) >50 mm off primary workpiece Z-plane on 12 frame-instances"
+    }
+  ]
+}
