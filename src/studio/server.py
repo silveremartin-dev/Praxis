@@ -434,6 +434,7 @@ def load_active_clips(include_rejected: bool = False) -> List[Dict]:
                 "physical_spec": phys_spec,
                 "visual_objects": visual_objects,
                 "scene_objects": scene_objects,
+                "task_graph": meta.get("task_graph"),
                 "phases": phases,
             })
 
@@ -487,6 +488,24 @@ def get_rejected_clips():
     all_clips = load_active_clips(include_rejected=True)
     rejected = [c for c in all_clips if c.get("quality_gate_status") != "CERTIFIED"]
     return JSONResponse(rejected)
+
+
+@app.get("/api/skill-library")
+def get_skill_library(rebuild: bool = False):
+    """Returns the global cross-video Manipulation Skill Library (`data/skill_library/catalog.json`)."""
+    from src.semantics.skill_library import (
+        DEFAULT_SKILL_LIBRARY_PATH,
+        build_skill_library_catalog,
+        load_skill_library_catalog,
+    )
+    if rebuild or not os.path.isfile(DEFAULT_SKILL_LIBRARY_PATH):
+        catalog = build_skill_library_catalog(
+            processed_dir=DATA_PROCESSED_DIR,
+            clips_dir=DATA_CLIPS_DIR,
+            out_path=DEFAULT_SKILL_LIBRARY_PATH,
+        )
+        return JSONResponse(catalog)
+    return JSONResponse(load_skill_library_catalog(DEFAULT_SKILL_LIBRARY_PATH))
 
 
 @app.get("/api/clip/{clip_id}")

@@ -613,9 +613,13 @@
             </div>
           </div>
 
-          <div style="font-size: 10px; font-weight: 800; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px;">
-            Semantic Task Graph &amp; Phases (Click to Seek)
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+            <span style="font-size: 10px; font-weight: 800; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px;">
+              Semantic Task Graph &amp; Gestures (Click to Seek)
+            </span>
+            <span id="taskGraphDomainBadge" style="display:none; font-size:9px; font-family:monospace; padding:1px 6px; border-radius:4px; background:#1e293b; color:#a78bfa; text-transform:uppercase;"></span>
           </div>
+          <div id="taskGraphRecipeBanner" style="display:none; background:#0b1324; border:1px solid #1e3a5f; border-radius:5px; padding:6px 8px; font-size:10px; color:#e2e8f0; line-height:1.35;"></div>
           <div id="phasesList" style="display: flex; flex-direction: column; gap: 4px;"></div>
         </div>
       </div>
@@ -671,6 +675,17 @@
           <div style="display:flex; justify-content:space-between; font-family:monospace; font-size:9.5px; color:#94a3b8; padding-top:4px; border-top:1px solid #1e293b;">
             <span>Shot Audit:</span>
             <span id="lblShotAudit" style="color:#34d399; font-weight:700;">PASS (0 cuts)</span>
+          </div>
+        </div>
+
+        <!-- Global Cross-Video Manipulation Skill Library (Gesteme Catalog) -->
+        <div class="card" style="border-color:#312e81;">
+          <div class="card-title">
+            <span style="color:#c4b5fd;">Skill Library (Gesteme Catalog)</span>
+            <span id="skillLibrarySummaryBadge" style="font-size:9px; font-family:monospace; color:#94a3b8;">Loading...</span>
+          </div>
+          <div id="skillLibraryList" style="display:flex; flex-direction:column; gap:5px; font-size:10px;">
+            <span style="color:#64748b; font-style:italic;">Aggregating canonical manipulation primitives...</span>
           </div>
         </div>
       </div>
@@ -2928,7 +2943,8 @@
       showSolverOverlay = defaultShowSolver;
       showSolver3D = defaultShowSolver;
 
-      renderPhases(currentClip.phases || []);
+      renderPhases(currentClip.phases || [], currentClip.task_graph || null);
+      loadSkillLibraryCard();
       // Always use the primary active mesh (Hunyuan3D multi-view baked, with SF3D fallback)
       if (currentClip.obj_variants && currentClip.obj_variants.length > 0) {
         currentClip.obj_url = currentClip.obj_variants[0].url;
@@ -2939,15 +2955,64 @@
       requestRender();
     }
 
-    function renderPhases(phases) {
+    function renderPhases(phases, taskGraph = null) {
       phasesList.innerHTML = '';
+      const domainBadge = document.getElementById('taskGraphDomainBadge');
+      const recipeBanner = document.getElementById('taskGraphRecipeBanner');
+      if (taskGraph && taskGraph.recipe_title) {
+        if (domainBadge) {
+          domainBadge.textContent = taskGraph.domain || 'general';
+          domainBadge.style.display = 'inline-block';
+        }
+        if (recipeBanner) {
+          recipeBanner.innerHTML = `
+            <div style="font-weight:700; color:#f8fafc;">${taskGraph.recipe_title}</div>
+            ${taskGraph.summary ? `<div style="font-size:9.5px; color:#94a3b8; margin-top:2px;">${taskGraph.summary}</div>` : ''}
+          `;
+          recipeBanner.style.display = 'block';
+        }
+      } else {
+        if (domainBadge) domainBadge.style.display = 'none';
+        if (recipeBanner) recipeBanner.style.display = 'none';
+      }
+
+      const catColors = {
+        transport: { bg: '#064e3b', fg: '#6ee7b7' },
+        articulation: { bg: '#1e3a8a', fg: '#93c5fd' },
+        assembly: { bg: '#4c1d95', fg: '#ddd6fe' },
+        tool_use: { bg: '#78350f', fg: '#fde68a' },
+        inspection: { bg: '#1e293b', fg: '#cbd5e1' },
+        contact: { bg: '#0c4a6e', fg: '#7dd3fc' },
+      };
+
       phases.forEach((p, idx) => {
         const card = document.createElement('div');
         card.id = `phase-card-${idx}`;
         card.className = "phase-card";
+        card.style.flexDirection = 'column';
+        card.style.alignItems = 'stretch';
+        card.style.gap = '3px';
+        const c = catColors[p.category] || catColors.contact;
+        const skillPill = p.skill
+          ? `<span style="font-family:monospace; font-size:8.5px; font-weight:700; padding:1px 5px; border-radius:3px; background:${c.bg}; color:${c.fg};">${p.skill}</span>`
+          : '';
+        const handsPill = (p.hands && p.hands !== 'NONE')
+          ? `<span style="font-family:monospace; font-size:8.5px; padding:1px 4px; border-radius:3px; background:#0f172a; border:1px solid #334155; color:#94a3b8;">${p.hands}</span>`
+          : '';
+        const toolTarget = (p.tool && p.tool !== 'none' && p.target_object)
+          ? `<div style="font-size:9px; color:#cbd5e1; font-family:monospace;">🔧 ${p.tool} → ${p.target_object}</div>`
+          : (p.target_object ? `<div style="font-size:9px; color:#94a3b8; font-family:monospace;">🎯 ${p.target_object}</div>` : '');
+        const prePost = (p.precondition || p.postcondition)
+          ? `<div style="font-size:8.5px; color:#64748b; line-height:1.25;">${p.precondition || ''} → <span style="color:#94a3b8;">${p.postcondition || ''}</span></div>`
+          : '';
         card.innerHTML = `
-          <span class="phase-name">${p.name}</span>
-          <span class="phase-time">${p.time_range}</span>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+            <span class="phase-name" style="font-size:10px;">${p.name}</span>
+            <span class="phase-time">${p.time_range}</span>
+          </div>
+          ${(skillPill || handsPill) ? `<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center;">${skillPill}${handsPill}</div>` : ''}
+          ${toolTarget}
+          ${prePost}
         `;
         card.addEventListener('click', () => {
           const match = p.time_range.match(/([0-9.]+)s/);
@@ -2962,6 +3027,43 @@
         });
         phasesList.appendChild(card);
       });
+    }
+
+    let _skillLibraryLoadedOnce = false;
+    async function loadSkillLibraryCard(force = false) {
+      if (_skillLibraryLoadedOnce && !force) return;
+      const listEl = document.getElementById('skillLibraryList');
+      const badgeEl = document.getElementById('skillLibrarySummaryBadge');
+      if (!listEl) return;
+      try {
+        const res = await fetch('/api/skill-library');
+        if (!res.ok) return;
+        const cat = await res.json();
+        _skillLibraryLoadedOnce = true;
+        if (badgeEl) {
+          badgeEl.textContent = `${cat.unique_skills || 0} skills · ${cat.total_gesture_instances || 0} gestures`;
+        }
+        const entries = Object.values(cat.skills || {});
+        if (!entries.length) {
+          listEl.innerHTML = '<span style="color:#64748b; font-style:italic;">No extracted gestures yet.</span>';
+          return;
+        }
+        listEl.innerHTML = entries.slice(0, 14).map((s) => {
+          const objs = (s.objects_seen || []).slice(0, 3).join(', ');
+          return `
+            <div style="background:#070b14; border:1px solid #1e293b; border-radius:4px; padding:5px 7px; display:flex; flex-direction:column; gap:2px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <span style="font-family:monospace; font-weight:700; color:#c4b5fd;">${s.skill}</span>
+                <span style="font-family:monospace; font-size:9px; color:#34d399;">${s.certified_instance_count}/${s.instance_count} cert · ~${s.avg_duration_sec}s</span>
+              </div>
+              <div style="font-size:9px; color:#94a3b8;">${s.description || ''}</div>
+              ${objs ? `<div style="font-size:8.5px; font-family:monospace; color:#64748b;">Objects: ${objs}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+      } catch (e) {
+        // Ignore silent fetch errors
+      }
     }
 
     // ---------------- DYNAMIC MULTI-PART WORKPIECE & TOOL BUILDER (ALL 7 CLIPS) ----------------

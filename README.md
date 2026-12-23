@@ -3,7 +3,25 @@
 [![Open YouTube Ingestion in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/silveremartin-dev/Praxis/blob/main/notebooks/praxis_youtube_ingestion_gpu.ipynb)
 [![Open Solver Training in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/silveremartin-dev/Praxis/blob/main/notebooks/praxis_train_solver_gpu.ipynb)
 
-Automated data-engineering engine transforming monocular in-the-wild web videos (YouTube) into collision-free, contact-certified 3D physical digital twins and Hugging Face **LeRobot** datasets for humanoid robot manipulation.
+Automated data-engineering engine transforming monocular in-the-wild web videos (YouTube) into collision-free, contact-certified 3D physical digital twins, semantic gesture task graphs, and Hugging Face **LeRobot** datasets for humanoid robot manipulation.
+
+---
+
+## Live 1:1 Video-to-3D Hand & Object Superposition
+
+Real-time frame-by-frame superposition of the **21-joint osteological hand skeleton + translucent dermis envelope** (LH & RH) and **3D perspective glass-cage object bounds** directly over raw YouTube video frames (`SDF >= 0.5 mm`, `0.00 mm` interpenetration):
+
+![Praxis 1:1 Hand & Object Video Superposition](docs/images/praxis_hand_superposition.gif)
+
+### Praxis Studio — Interactive 3-Pane 3D Digital Twin & Physics Laboratory
+
+| Bimanual 2D Superposition + Synchronized 3D MANO Twin (`Victorinox`) | Multi-Object 3D Glass Cages & Live Physics States (`American Lock 1100`) |
+| :---: | :---: |
+| ![Praxis Studio — Victorinox Bimanual 3D](docs/images/praxis_studio_victorinox_3d.jpg) | ![Praxis Studio — American Lock Multi-Object](docs/images/praxis_studio_american_lock_multiobj.jpg) |
+
+| Semantic Task Graph & Global **Skill Library (Gesteme Catalog)** | `Object Infos` — Interactive 3D Turntable Previews & Global Quarantine |
+| :---: | :---: |
+| ![Praxis Studio — Skill Library](docs/images/praxis_studio_skill_library.jpg) | ![Praxis Studio — Object Info 3D Previews](docs/images/praxis_studio_object_info.jpg) |
 
 > [!IMPORTANT]
 > ### Prime Directive: Frame-by-Frame Real-Time Hand Synchronization
@@ -33,7 +51,9 @@ Praxis executes a modular, zero-hardcoding pipeline runnable locally (CPU) or at
    - Tracks multi-object lifecycles (`t_appear`, `t_disappear`, `held_by`, `role`, `function`, `mass_g`, `dims_mm`, `min_grip_force_n`) with pluggable **Gemini Vision / Google Vision / SerpApi Google Lens** + web physical grounding.
 5. **Rigid Whole-Hand SDF Barrier & Physical Laws (`src/physics_sanitizer/`)**:
    - Rigid bone-length & joint-limit invariance (`0.00 mm` bone stretching), wrist angular velocity bounds ($\le 10\text{ rad/s}$), solid tabletop support plane, analytical **Rigid SDF Non-Penetration Barrier** ($\text{SDF} \ge 0.5\text{ mm}$), and inter-hand separation ($\text{LH} \cap \text{RH} = \emptyset$, $\ge 8\text{ mm}$).
-6. **4-Gate Output Quality Filter, Quarantine & Incremental Colab Drive Sync (`src/feasibility/yield_filter.py`, `scripts/run_youtube_e2e_pipeline.py`)**:
+6. **Semantic Task Graph & Global Skill Library (`src/semantics/task_graph_extractor.py`, `skill_library.py`)**:
+   - Segments every clip along real physical contact transitions (`RESTING_ON_SUPPORT` ↔ `HELD_LH / HELD_RH / HELD_BIMANUAL` ↔ `NESTED_IN_CONTAINER`) and enriches each step via 1-call **Gemini Vision** storyboard analysis into canonical manipulation primitives (*gestemes*: `pick_up`, `place_on`, `slide_open`, `extract_from`, `insert_into`, `turn_twist`, `unscrew`, `pry_open`, etc.) with preconditions/postconditions stored directly in scene metadata and aggregated cross-video in `data/skill_library/catalog.json` (`/api/skill-library`).
+7. **4-Gate Output Quality Filter, Quarantine & Incremental Colab Drive Sync (`src/feasibility/yield_filter.py`, `scripts/run_youtube_e2e_pipeline.py`)**:
    - Isolates clips failing input or output gates into **Quarantine** (`/api/clips/rejected`) so they never pollute active clips or LeRobot exports.
    - CRLF-safe SHA-256 `pipeline_fingerprint` cache (`MyDrive/Praxis_Cache/clips/`), live per-clip export (`MyDrive/Praxis_Outputs/live/`), and atomic incremental `praxis_studio_bundle.zip` backup.
 
@@ -83,16 +103,9 @@ python scripts/praxis_cli.py merge ./parquets --out ./merged_lerobot_dataset
 
 Praxis Studio provides side-by-side synchronized video playback, 1:1 2D/3D skeleton superposition, centered Three.js 3D digital twin inspection (`MANO Mesh`, real-time glowing fingertip-to-object contacts), a dedicated **`Object Info`** tab with live 360° rotating 3D previews (inline + hover popup), a global header **`Quarantine`** dropdown, live 3D object engine comparison (`Hunyuan3D` / `TripoSG` / `SF3D` / `CAD`), robot hand retargeting (**Unitree H1**, **Tesla Optimus**, **ALOHA**, **Franka Panda**), and native **MuJoCo 3.x** forward physics verification.
 
-### Live Visual Showcase (YouTube In-the-Wild → 3D Digital Twin)
+### Multi-Clip 1:1 Superposition Contact Sheet
 
-**1. 1:1 Video-to-3D Hand Skeleton & Workpiece OBB Superposition**
 ![1:1 Video-to-3D Superposition on YouTube Clips](docs/images/youtube_superposition_showcase.png)
-
-**2. Full Praxis Studio — Synchronized 2D Video, Textured 3D Workpiece & MuJoCo 3.x Inspector**
-
-| Drop Key Rim Cylinder (2D Skeleton Overlay + Centered 3D MANO Mesh) | American Lock 1100 (`Object Info` 3D Turntable Previews + Global Quarantine) |
-| :---: | :---: |
-| ![Praxis Studio — Bimanual Drop Key](docs/images/praxis_studio_bimanual_dropkey.jpg) | ![Praxis Studio — Object Info 3D Previews](docs/images/praxis_studio_object_info.jpg) |
 
 ### Launch Praxis Studio & Download Full 20-Clip Demo Corpus
 

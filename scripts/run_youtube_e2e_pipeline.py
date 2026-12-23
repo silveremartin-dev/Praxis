@@ -784,6 +784,16 @@ def process_sliced_mp4(
     yield_audit = yfilter.audit_trajectory(traj)
     traj["yield_audit"] = yield_audit
 
+    # Pass 7: Semantic Task Graph ("Recipe") & Atomic Gesture ("Gesteme") Extraction
+    task_graph = None
+    try:
+        from src.semantics.task_graph_extractor import extract_semantic_task_graph
+        task_graph = extract_semantic_task_graph(traj, video_path=mp4_path, use_gemini=True)
+        traj["task_graph"] = task_graph
+        traj["phases"] = task_graph.get("steps") or []
+    except Exception as _tg_err:
+        print(f"  [!] Semantic task graph extraction skipped ({_tg_err})", flush=True)
+
     os.makedirs(PROCESSED_DIR, exist_ok=True)
     out_traj_path = os.path.join(PROCESSED_DIR, f"{clip_id}_trajectory.json")
     with open(out_traj_path, "w", encoding="utf-8") as f:
@@ -805,6 +815,14 @@ def process_sliced_mp4(
     c_meta["input_validation"] = input_val_dict
     c_meta["yield_audit"] = yield_audit
     c_meta["scene_objects"] = scene_objects_meta
+    if isinstance(task_graph, dict):
+        c_meta["task_graph"] = task_graph
+        c_meta["phases"] = task_graph.get("steps") or []
+        c_meta["movement_sense"] = task_graph.get("movement_sense") or ""
+        c_meta["pre_condition"] = task_graph.get("pre_condition") or ""
+        c_meta["post_condition"] = task_graph.get("post_condition") or ""
+        c_meta["vla_prompt"] = task_graph.get("vla_prompt") or ""
+        c_meta["action_verb"] = task_graph.get("recipe_title") or ""
     if visual_id_result:
         c_meta["visual_object_id"] = visual_id_result["visual_match"]
         c_meta["physical_spec"] = visual_id_result["physical_spec"]
@@ -814,6 +832,12 @@ def process_sliced_mp4(
         c_meta["obj_url"] = obj_url_out
     with open(meta_path, "w", encoding="utf-8") as mf:
         json.dump(c_meta, mf, indent=2)
+
+    try:
+        from src.semantics.skill_library import build_skill_library_catalog
+        build_skill_library_catalog(processed_dir=PROCESSED_DIR, clips_dir=CLIPS_DIR)
+    except Exception:
+        pass
 
     _save_clip_to_cache_dir(clip_id, current_fp, cache_dir)
     _export_clip_to_live_drive(clip_id, current_fp, live_export_dir, mp4_path=mp4_path)

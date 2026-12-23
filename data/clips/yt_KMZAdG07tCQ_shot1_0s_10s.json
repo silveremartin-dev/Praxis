@@ -344,5 +344,76 @@
     "source": "category_prior:rigid_box+vlm_dims"
   },
   "obj_url": "/data/models/yt_KMZAdG07tCQ_shot1_0s_10s_workpiece.obj",
-  "physics_warnings": []
+  "physics_warnings": [],
+  "task_graph": {
+    "schema_version": "1.0",
+    "clip_id": "yt_KMZAdG07tCQ_shot1_0s_10s",
+    "recipe_title": "Manipulate Victorinox Swiss Army Knife Collectors Society presentation box",
+    "domain": "general",
+    "summary": "Physical manipulation of Victorinox Swiss Army Knife Collectors Society presentation box across 1 contact-grounded gesture step(s).",
+    "provider": "physics_state_machine",
+    "objects": [
+      "Victorinox Swiss Army Knife Collectors Society presentation box",
+      "VSAKCS 2022 Club Knife Electrical Engineer"
+    ],
+    "skill_sequence": [
+      "present_inspect"
+    ],
+    "num_steps": 1,
+    "steps": [
+      {
+        "step_idx": 1,
+        "frame_start": 0,
+        "frame_end": 314,
+        "t_start": 0.0,
+        "t_end": 10.5,
+        "time_range": "0.0s - 10.5s",
+        "skill": "present_inspect",
+        "category": "inspection",
+        "name": "1. Display Victorinox Swiss Army Knife Collectors Society presentation box on support",
+        "hands": "NONE",
+        "tool": "none",
+        "target_object": "Victorinox Swiss Army Knife Collectors Society presentation box",
+        "physics_mode": "IDLE_ON_SUPPORT",
+        "displacement_mm": 29.0,
+        "rotation_deg": 0.0,
+        "precondition": "Victorinox Swiss Army Knife Collectors Society presentation box resting undisturbed on support",
+        "postcondition": "Victorinox Swiss Army Knife Collectors Society presentation box ready for next manipulation step",
+        "grasp_type": "none",
+        "source": "physics_state_machine"
+      }
+    ],
+    "pre_condition": "Victorinox Swiss Army Knife Collectors Society presentation box resting undisturbed on support",
+    "post_condition": "Victorinox Swiss Army Knife Collectors Society presentation box ready for next manipulation step",
+    "movement_sense": "present_inspect",
+    "vla_prompt": "Manipulate Victorinox Swiss Army Knife Collectors Society presentation box: Physical manipulation of Victorinox Swiss Army Knife Collectors Society presentation box across 1 contact-grounded gesture step(s)."
+  },
+  "phases": [
+    {
+      "step_idx": 1,
+      "frame_start": 0,
+      "frame_end": 314,
+      "t_start": 0.0,
+      "t_end": 10.5,
+      "time_range": "0.0s - 10.5s",
+      "skill": "present_inspect",
+      "category": "inspection",
+      "name": "1. Display Victorinox Swiss Army Knife Collectors Society presentation box on support",
+      "hands": "NONE",
+      "tool": "none",
+      "target_object": "Victorinox Swiss Army Knife Collectors Society presentation box",
+      "physics_mode": "IDLE_ON_SUPPORT",
+      "displacement_mm": 29.0,
+      "rotation_deg": 0.0,
+      "precondition": "Victorinox Swiss Army Knife Collectors Society presentation box resting undisturbed on support",
+      "postcondition": "Victorinox Swiss Army Knife Collectors Society presentation box ready for next manipulation step",
+      "grasp_type": "none",
+      "source": "physics_state_machine"
+    }
+  ],
+  "movement_sense": "present_inspect",
+  "pre_condition": "Victorinox Swiss Army Knife Collectors Society presentation box resting undisturbed on support",
+  "post_condition": "Victorinox Swiss Army Knife Collectors Society presentation box ready for next manipulation step",
+  "vla_prompt": "Manipulate Victorinox Swiss Army Knife Collectors Society presentation box: Physical manipulation of Victorinox Swiss Army Knife Collectors Society presentation box across 1 contact-grounded gesture step(s).",
+  "action_verb": "Manipulate Victorinox Swiss Army Knife Collectors Society presentation box"
 }
